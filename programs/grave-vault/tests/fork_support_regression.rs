@@ -785,3 +785,168 @@ fn p125_02_builder_is_deterministic_and_idempotent() {
     );
     assert_eq!(a.data, after_first);
 }
+
+// ---------------------------------------------------------------------
+// 9: P125-02 review follow-up — the synthetic-stale builder
+// ---------------------------------------------------------------------
+//
+// The untouched-state test can only observe the real V4 CalcPnlError-37
+// failure when the CAPTURED snapshot happens to be stale; a healthy
+// capture reports a fixture limitation. The NAMED
+// `synthetic_stale_v4_pool_fixture` builder CONSTRUCTS the stale
+// condition deterministically: ONLY the two calc_pnl u128 fields of the
+// in-memory target_orders COPY are rewritten to a mark strictly above
+// the current vault K (verified by the pure diagnostic before the state
+// is returned), fixture FILES are never touched, WithdrawOnly pools are
+// reported without rewriting, and degenerate numbers fail loudly. These
+// pins run FIXTURE-LESS in every workspace test run.
+
+use fork_support::{synthetic_stale_v4_pool_fixture, SyntheticStaleDelta};
+
+/// The healthy canonical shape (coin 1000 SOL / pc 100_000 USDC, no
+/// pending pnl, mark at the current K).
+fn synthetic_stale_fixture() -> (Account, Account, Account, Account) {
+    let pool = v4_pool_account(6, TEST_COIN_DEC, TEST_PC_DEC, TEST_SYSV, 0, 0);
+    let coin_vault = spl_token_account(1_000_000_000_000); // 1000 SOL
+    let pc_vault = spl_token_account(100_000_000_000); // 100_000 USDC
+    let target = v4_target_account(
+        (100_000_000_000u128 * TEST_SYSV as u128) / 10u128.pow(TEST_PC_DEC as u32), // 1e14
+        1_000_000_000_000, // raw, sysv == 10^9
+    );
+    (pool, coin_vault, pc_vault, target)
+}
+
+#[test]
+fn p125_02_synthetic_builder_constructs_a_verified_stale_mark() {
+    let (pool, coin_vault, pc_vault, mut target) = synthetic_stale_fixture();
+    let before = target.data.clone();
+
+    let delta: SyntheticStaleDelta =
+        synthetic_stale_v4_pool_fixture(&pool, &mut target, &coin_vault, &pc_vault);
+
+    assert!(delta.forced_stale, "the builder must establish staleness");
+    assert!(
+        !delta.withdraw_only,
+        "an Ordinary-status pool is not WithdrawOnly"
+    );
+    assert!(
+        delta.recorded_k > delta.current_k,
+        "the recorded mark K {} must strictly exceed the current vault K {}",
+        delta.recorded_k,
+        delta.current_k
+    );
+    assert!(
+        delta.recorded_k > 2 * delta.current_k,
+        "the doubled mark must give a wide staleness margin (rounding-proof)"
+    );
+    assert_eq!(
+        delta.changed_ranges,
+        vec![
+            (V4_TARGET_CALC_PNL_X_OFF, V4_TARGET_CALC_PNL_X_OFF + 16),
+            (V4_TARGET_CALC_PNL_Y_OFF, V4_TARGET_CALC_PNL_Y_OFF + 16),
+        ],
+        "the builder must rewrite EXACTLY the two u128 calc_pnl fields"
+    );
+    // Byte-level cross-check: every changed byte lies in those ranges and
+    // the length is untouched.
+    assert_eq!(target.data.len(), before.len());
+    for (i, (b, a)) in before.iter().zip(target.data.iter()).enumerate() {
+        if b != a {
+            assert!(
+                (V4_TARGET_CALC_PNL_X_OFF..V4_TARGET_CALC_PNL_X_OFF + 16).contains(&i)
+                    || (V4_TARGET_CALC_PNL_Y_OFF..V4_TARGET_CALC_PNL_Y_OFF + 16).contains(&i),
+                "byte {i} changed outside the calc_pnl fields"
+            );
+        }
+    }
+    // The pure diagnostic — evaluated on the rewritten copy — must confirm
+    // the stale condition the builder claims (verified staleness).
+    let status = stale_v4_pnl_mark_status(&pool, &target, &coin_vault, &pc_vault);
+    match status {
+        V4StalePnlStatus::Stale {
+            current_k,
+            recorded_k,
+        } => {
+            assert_eq!(current_k, delta.current_k);
+            assert_eq!(recorded_k, delta.recorded_k);
+            assert!(
+                recorded_k > current_k,
+                "the rewritten state must satisfy the exact V4 CalcPnlError condition"
+            );
+        }
+        other => panic!("the rewritten state must diagnose as Stale, got {other:?}"),
+    }
+}
+
+#[test]
+fn p125_02_synthetic_builder_is_deterministic_and_idempotent() {
+    // Determinism: two independent clones of the same healthy state get
+    // IDENTICAL synthetic stale bytes. Idempotence: the mark is computed
+    // from the VAULT amounts (never from the previous mark), so a second
+    // application rewrites the same bytes — repeated test execution is
+    // deterministic.
+    let (pool, coin_vault, pc_vault, mut a) = synthetic_stale_fixture();
+    let healthy_snapshot = a.data.clone();
+    let mut b = Account {
+        lamports: a.lamports,
+        data: a.data.clone(),
+        owner: a.owner,
+        executable: a.executable,
+        rent_epoch: a.rent_epoch,
+    };
+
+    let first = synthetic_stale_v4_pool_fixture(&pool, &mut a, &coin_vault, &pc_vault);
+    let second = synthetic_stale_v4_pool_fixture(&pool, &mut b, &coin_vault, &pc_vault);
+    assert_eq!(
+        a.data, b.data,
+        "the builder is deterministic across independent clones"
+    );
+    assert_eq!(first, second);
+    assert_ne!(
+        a.data, healthy_snapshot,
+        "the stale mark was actually constructed"
+    );
+
+    // Idempotence: re-applying on the already-synthetic state yields the
+    // same bytes (no drift across repeated runs).
+    let after_first = a.data.clone();
+    let again = synthetic_stale_v4_pool_fixture(&pool, &mut a, &coin_vault, &pc_vault);
+    assert_eq!(a.data, after_first, "the second pass must be a byte no-op");
+    assert_eq!(again, first);
+}
+
+#[test]
+fn p125_02_synthetic_builder_reports_withdraw_only_without_rewriting() {
+    // WithdrawOnly(3): V4's withdraw skips calc_take_pnl entirely, so no
+    // calc_pnl rewrite can deterministically fail that withdraw — the
+    // builder must report the limitation and leave the copy untouched.
+    let pool = v4_pool_account(3, TEST_COIN_DEC, TEST_PC_DEC, TEST_SYSV, 0, 0);
+    let coin_vault = spl_token_account(1_000_000_000_000);
+    let pc_vault = spl_token_account(100_000_000_000);
+    let mut target = v4_target_account(1_000_000_000_000_000, 1_000_000_000_000_000);
+    let before = target.data.clone();
+
+    let delta = synthetic_stale_v4_pool_fixture(&pool, &mut target, &coin_vault, &pc_vault);
+    assert!(delta.withdraw_only);
+    assert!(!delta.forced_stale);
+    assert!(delta.changed_ranges.is_empty());
+    assert_eq!(
+        target.data, before,
+        "a WithdrawOnly pool must not be rewritten"
+    );
+}
+
+#[test]
+#[should_panic(expected = "must diagnose as Stale")]
+fn p125_02_synthetic_builder_fails_loudly_on_degenerate_numbers() {
+    // sys_decimal_value = 1 against 9/6 native decimals collapses
+    // normalize() to zero: no calc_pnl rewrite can establish staleness.
+    // The builder must PANIC loudly instead of returning a state the
+    // real-withdraw test would silently mis-read.
+    let pool = v4_pool_account(6, TEST_COIN_DEC, TEST_PC_DEC, 1, 0, 0);
+    let coin_vault = spl_token_account(1);
+    let pc_vault = spl_token_account(1);
+    let mut target = v4_target_account(0, 0);
+
+    let _ = synthetic_stale_v4_pool_fixture(&pool, &mut target, &coin_vault, &pc_vault);
+}

@@ -73,7 +73,7 @@ use solana_sdk_ids::system_program;
 mod fork_support;
 use fork_support::{
     fixtures_dir, load_manifest, post_settlement_v4_pool_fixture, stale_v4_pnl_mark_status,
-    PostSettlementDelta, V4StalePnlStatus,
+    synthetic_stale_v4_pool_fixture, PostSettlementDelta, SyntheticStaleDelta, V4StalePnlStatus,
 };
 
 // GraveVault / GraveScanner placeholder program IDs (KEYS-003; same values as
@@ -255,6 +255,29 @@ struct ForkHarness {
     target_orders_file_bytes: Vec<u8>,
 }
 
+/// Which EXPLICIT (named) fixture transformation — if any — is applied to
+/// the target_orders IN-MEMORY COPY before genesis injection. The captured
+/// fixture FILES are never touched in ANY mode (P125-02).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TargetOrdersMode {
+    /// Byte-for-byte captured state, untouched (the default).
+    Untouched,
+    /// `post_settlement_v4_pool_fixture`: settle a stale mark (a documented
+    /// no-op on healthy/withdraw-only captures).
+    PostSettlement,
+    /// `synthetic_stale_v4_pool_fixture`: CONSTRUCT a verified stale mark
+    /// (deterministic CalcPnlError-37 evidence, independent of whether the
+    /// captured snapshot happens to be stale).
+    SyntheticStale,
+}
+
+/// The delta of whichever named builder ran (`None` in Untouched mode).
+enum FixtureDelta {
+    None,
+    PostSettlement(PostSettlementDelta),
+    SyntheticStale(SyntheticStaleDelta),
+}
+
 impl ForkHarness {
     /// Builds the genesis from the CAPTURED MAINNET STATE, UNTOUCHED
     /// (P125-02: no stale-PNL normalization anywhere in genesis setup).
@@ -262,7 +285,7 @@ impl ForkHarness {
     /// absent, so CI without fixtures stays green. `extra` accounts are
     /// injected into genesis (used by adversarial tests).
     fn try_new(cert_expires_at: i64, extra: Vec<(Pubkey, Account)>) -> Option<Self> {
-        Self::try_new_impl(cert_expires_at, extra, false).map(|(h, _)| h)
+        Self::try_new_impl(cert_expires_at, extra, TargetOrdersMode::Untouched).map(|(h, _)| h)
     }
 
     /// The EXPLICIT post-settlement scenario constructor: identical
@@ -275,14 +298,39 @@ impl ForkHarness {
         cert_expires_at: i64,
         extra: Vec<(Pubkey, Account)>,
     ) -> Option<(Self, PostSettlementDelta)> {
-        Self::try_new_impl(cert_expires_at, extra, true).map(|(h, delta)| (h, delta.unwrap()))
+        Self::try_new_impl(cert_expires_at, extra, TargetOrdersMode::PostSettlement).map(
+            |(h, delta)| match delta {
+                FixtureDelta::PostSettlement(d) => (h, d),
+                _ => unreachable!("PostSettlement mode returns a PostSettlement delta"),
+            },
+        )
+    }
+
+    /// The EXPLICIT synthetic-stale scenario constructor (review follow-up
+    /// to P125-02): identical genesis, except the NAMED
+    /// `synthetic_stale_v4_pool_fixture` builder CONSTRUCTS a verified
+    /// stale pnl mark in the target_orders COPY before injection —
+    /// deterministic CalcPnlError-37 evidence that does not depend on the
+    /// captured snapshot happening to be stale. Returns the exact delta so
+    /// the test can assert the mark was established and the rewrite stayed
+    /// confined to the calc_pnl fields.
+    fn try_new_synthetic_stale(
+        cert_expires_at: i64,
+        extra: Vec<(Pubkey, Account)>,
+    ) -> Option<(Self, SyntheticStaleDelta)> {
+        Self::try_new_impl(cert_expires_at, extra, TargetOrdersMode::SyntheticStale).map(
+            |(h, delta)| match delta {
+                FixtureDelta::SyntheticStale(d) => (h, d),
+                _ => unreachable!("SyntheticStale mode returns a SyntheticStale delta"),
+            },
+        )
     }
 
     fn try_new_impl(
         cert_expires_at: i64,
         extra: Vec<(Pubkey, Account)>,
-        post_settlement: bool,
-    ) -> Option<(Self, Option<PostSettlementDelta>)> {
+        mode: TargetOrdersMode,
+    ) -> Option<(Self, FixtureDelta)> {
         let manifest = load_manifest()?;
         let parsed = &manifest["parsed"];
 
@@ -354,15 +402,24 @@ impl ForkHarness {
             target_orders_acct.data, target_orders_file_bytes,
             "P125-02 fidelity: load_real_account must yield the byte-for-byte captured target_orders bytes"
         );
-        let post_settlement_delta = if post_settlement {
-            Some(post_settlement_v4_pool_fixture(
-                &pool_acct,
-                &mut target_orders_acct,
-                &coin_vault_acct,
-                &pc_vault_acct,
-            ))
-        } else {
-            None
+        let fixture_delta = match mode {
+            TargetOrdersMode::Untouched => FixtureDelta::None,
+            TargetOrdersMode::PostSettlement => {
+                FixtureDelta::PostSettlement(post_settlement_v4_pool_fixture(
+                    &pool_acct,
+                    &mut target_orders_acct,
+                    &coin_vault_acct,
+                    &pc_vault_acct,
+                ))
+            }
+            TargetOrdersMode::SyntheticStale => {
+                FixtureDelta::SyntheticStale(synthetic_stale_v4_pool_fixture(
+                    &pool_acct,
+                    &mut target_orders_acct,
+                    &coin_vault_acct,
+                    &pc_vault_acct,
+                ))
+            }
         };
 
         // ---- derived / forged identities
@@ -528,7 +585,7 @@ impl ForkHarness {
                 pnl_status,
                 target_orders_file_bytes,
             },
-            post_settlement_delta,
+            fixture_delta,
         ))
     }
 
@@ -1137,6 +1194,158 @@ async fn post_settlement_withdraw_succeeds_and_rewrites_only_calc_pnl() {
     assert!(
         h.coin_reserve > coin_after && h.pc_reserve > pc_after,
         "both sides must pay out"
+    );
+}
+
+#[tokio::test]
+async fn synthetic_stale_pnl_fixture_reverts_real_v4_withdraw_with_calc_pnl_error_37() {
+    // DETERMINISTIC STALE-PNL EVIDENCE (review follow-up to P125-02).
+    //
+    // `untouched_stale_mainnet_state_surfaces_calc_pnl_error_37` can only
+    // observe the real V4 failure when the CAPTURED Mainnet snapshot
+    // happens to exhibit the stale mark; a healthy capture reports a
+    // fixture limitation instead. THIS test establishes the failure
+    // condition DETERMINISTICALLY: the NAMED
+    // `synthetic_stale_v4_pool_fixture` builder constructs a verified
+    // stale mark (recorded K strictly above the current vault K) in an
+    // ISOLATED in-memory copy of target_orders, and the REAL V4 withdraw
+    // path — the real deployed Amm bytecode inside the VM — is then
+    // exercised against that state and MUST revert with the real
+    // CalcPnlError (custom 37).
+    //
+    // Isolation contracts: the captured fixture FILES stay byte-for-byte
+    // mainnet; the VM state differs from the captured bytes ONLY in the
+    // two calc_pnl fields; the untouched Mainnet fixture and the
+    // post-settlement scenario remain their own separate tests.
+    let Some((h, delta)) = ForkHarness::try_new_synthetic_stale(TS_VALID_UNTIL_2100, vec![]) else {
+        skip_or_fail!(
+            "required fork fixtures missing — run scripts/build_fork_harness.sh for the explicit fork workflow"
+        );
+    };
+
+    // ---- WithdrawOnly capture: V4's withdraw skips calc_take_pnl entirely,
+    // so no calc_pnl rewrite can deterministically fail the withdraw. Report
+    // the fixture limitation loudly (never fabricate) and leave.
+    if delta.withdraw_only {
+        eprintln!(
+            "SKIP: the captured pool is in WithdrawOnly status — V4's withdraw skips \
+             calc_take_pnl entirely, so the CalcPnlError-37 failure is unreachable on this \
+             snapshot regardless of the calc_pnl mark (fixture limitation, reported not \
+             fabricated)."
+        );
+        return;
+    }
+
+    // ---- the builder established the stale condition.
+    assert!(
+        delta.forced_stale,
+        "the synthetic-stale builder must establish a verified stale mark"
+    );
+    assert!(
+        delta.recorded_k > delta.current_k,
+        "the synthetic mark must record K {} strictly above the current vault K {}",
+        delta.recorded_k,
+        delta.current_k
+    );
+    assert_eq!(
+        delta.changed_ranges,
+        vec![
+            (
+                fork_support::V4_TARGET_CALC_PNL_X_OFF,
+                fork_support::V4_TARGET_CALC_PNL_X_OFF + 16
+            ),
+            (
+                fork_support::V4_TARGET_CALC_PNL_Y_OFF,
+                fork_support::V4_TARGET_CALC_PNL_Y_OFF + 16
+            ),
+        ],
+        "the synthetic-stale construction must rewrite EXACTLY the two calc_pnl u128 fields and nothing else"
+    );
+
+    let (mut client, h) = setup(h).await;
+
+    // ---- fixture FILE stays byte-for-byte mainnet (in-memory isolation).
+    let manifest = load_manifest().expect("fixtures present (try_new_synthetic_stale succeeded)");
+    assert_eq!(
+        fixture_file_bytes(&manifest, "target_orders"),
+        h.target_orders_file_bytes,
+        "the captured target_orders fixture FILE must remain byte-for-byte mainnet after the synthetic-stale build"
+    );
+
+    // ---- VM state differs from the captured bytes ONLY in the calc_pnl
+    // fields (the synthetic construction is field-scoped, asserted on the
+    // state the VM actually holds).
+    let vm_target = acct(&mut client, &h.target_orders).await;
+    assert_eq!(vm_target.data.len(), h.target_orders_file_bytes.len());
+    for (i, (captured, vm_byte)) in h
+        .target_orders_file_bytes
+        .iter()
+        .zip(vm_target.data.iter())
+        .enumerate()
+    {
+        if captured != vm_byte {
+            assert!(
+                (fork_support::V4_TARGET_CALC_PNL_X_OFF
+                    ..fork_support::V4_TARGET_CALC_PNL_X_OFF + 16)
+                    .contains(&i)
+                    || (fork_support::V4_TARGET_CALC_PNL_Y_OFF
+                        ..fork_support::V4_TARGET_CALC_PNL_Y_OFF + 16)
+                        .contains(&i),
+                "the synthetic-stale construction changed byte {i} outside the calc_pnl fields"
+            );
+        }
+    }
+
+    // ---- the VM state is STALE, re-diagnosed from the live VM accounts:
+    // pool + vaults + target_orders as the VM holds them must satisfy the
+    // exact V4 CalcPnlError condition (recorded K strictly above current K).
+    let vm_pool = acct(&mut client, &h.pool).await;
+    let vm_coin_vault = acct(&mut client, &h.coin_vault).await;
+    let vm_pc_vault = acct(&mut client, &h.pc_vault).await;
+    match stale_v4_pnl_mark_status(&vm_pool, &vm_target, &vm_coin_vault, &vm_pc_vault) {
+        V4StalePnlStatus::Stale {
+            current_k,
+            recorded_k,
+        } => {
+            assert_eq!(
+                current_k, delta.current_k,
+                "the VM's current vault K must match the builder's evaluation"
+            );
+            assert_eq!(
+                recorded_k, delta.recorded_k,
+                "the VM's recorded mark K must match the builder's rewritten mark"
+            );
+            eprintln!(
+                "SYNTHETIC-STALE SCENARIO: the VM holds a verified stale mark (recorded K \
+                 {recorded_k} > current vault K {current_k}) — the real withdraw below is \
+                 expected to FAIL with the real V4 CalcPnlError 37."
+            );
+        }
+        other => panic!(
+            "the VM-injected state must diagnose as Stale, got {other:?} — the synthetic-stale construction did not reach the VM"
+        ),
+    }
+
+    // ---- the REAL withdraw on the VM's stale state reverts with the REAL
+    // V4 CalcPnlError 37: deterministic production-relevant failure
+    // evidence, established by construction instead of by capture luck.
+    let err = send(
+        &mut client,
+        &h.salvor,
+        &[salvage_ix(&h, &default_salvage_opts(&h, h.lp_burn_plan))],
+    )
+    .await
+    .expect_err(
+        "a real withdraw on the SYNTHETIC stale-PNL state must revert with the real V4 CalcPnlError 37 — if this succeeds, the stale mark did not reach the VM",
+    );
+    expect_custom(
+        err,
+        AMM_ERR_CALC_PNL,
+        "the synthetic stale state must surface the real V4 CalcPnlError 37 (deterministic production-relevant failure evidence)",
+    );
+    eprintln!(
+        "SYNTHETIC-STALE SCENARIO: the real V4 withdraw on the constructed stale state reverted \
+         with CalcPnlError 37 — deterministic failure-path evidence established."
     );
 }
 

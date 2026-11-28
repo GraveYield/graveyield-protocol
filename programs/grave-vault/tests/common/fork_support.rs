@@ -639,3 +639,231 @@ pub fn post_settlement_v4_pool_fixture(
         changed_ranges,
     }
 }
+
+/// What `synthetic_stale_v4_pool_fixture` changed in the target-orders
+/// account (and whether it could establish staleness at all).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyntheticStaleDelta {
+    /// true when the calc_pnl fields were rewritten into a VERIFIED stale
+    /// mark (recorded K > current K, re-confirmed by the pure diagnostic
+    /// after the rewrite). false when staleness could not be established.
+    pub forced_stale: bool,
+    /// true when the pool is in WithdrawOnly status — V4's withdraw skips
+    /// calc_take_pnl entirely, so no calc_pnl rewrite can deterministically
+    /// fail that withdraw and NOTHING was rewritten (a reported fixture
+    /// limitation, never a fabricated failure).
+    pub withdraw_only: bool,
+    /// The current vault product K (ex-need_take pc * ex-need_take coin).
+    pub current_k: u128,
+    /// The recorded (rewritten) calc_pnl K — strictly greater than
+    /// `current_k` when `forced_stale` is true.
+    pub recorded_k: u128,
+    /// The exact byte ranges rewritten (empty when nothing was rewritten):
+    /// the two u128 calc_pnl fields.
+    pub changed_ranges: Vec<(usize, usize)>,
+}
+
+/// P125-02 (review follow-up): the EXPLICIT, NAMED synthetic-stale fixture
+/// builder — deterministic CalcPnlError-37 evidence that does not depend
+/// on the captured Mainnet snapshot happening to be stale.
+///
+/// Motivation: `untouched_stale_mainnet_state_surfaces_calc_pnl_error_37`
+/// can only observe the real V4 failure when the CAPTURED state actually
+/// exhibits the stale mark; a healthy capture (the common case) reports a
+/// fixture limitation instead. This builder CONSTRUCTS the stale condition:
+/// it takes the byte-for-byte captured accounts and rewrites ONLY the two
+/// `calc_pnl` u128 fields in the caller's `target_orders` IN-MEMORY COPY
+/// to a mark strictly above the current vault product K — the exact state
+/// shape that made the real deployed V4 bytecode revert with CalcPnlError
+/// 37 in fork-harness CI (job 140886613649). The real withdraw path is
+/// then exercised against this state by the dedicated test in
+/// `raydium_v4_fork.rs`.
+///
+/// Loudness and isolation contracts (same discipline as
+/// `post_settlement_v4_pool_fixture`):
+///
+///   * the captured fixture FILES are never touched — only the caller's
+///     in-memory copy is rewritten, and only inside the two calc_pnl
+///     fields (asserted byte-exactly);
+///   * the result is verified stale BEFORE it is returned: the pure
+///     diagnostic `stale_v4_pnl_mark_status` must report
+///     `Stale { recorded_k > current_k }` on the rewritten copy — if the
+///     rewrite cannot establish staleness (degenerate fixture numbers),
+///     the builder panics loudly instead of returning a state the test
+///     would then silently mis-read;
+///   * WithdrawOnly pools are reported (`withdraw_only = true`, nothing
+///     rewritten): V4 skips calc_take_pnl entirely in that status, so no
+///     calc_pnl rewrite can deterministically fail the withdraw — a
+///     fixture limitation, reported not fabricated;
+///   * deterministic and idempotent: the mark is computed from the vault
+///     amounts (never from the previous mark), so repeated application
+///     yields identical bytes.
+pub fn synthetic_stale_v4_pool_fixture(
+    pool: &Account,
+    target_orders: &mut Account,
+    coin_vault: &Account,
+    pc_vault: &Account,
+) -> SyntheticStaleDelta {
+    let no_change = |withdraw_only: bool, current_k: u128| SyntheticStaleDelta {
+        forced_stale: false,
+        withdraw_only,
+        current_k,
+        recorded_k: 0,
+        changed_ranges: Vec::new(),
+    };
+
+    let status = v4_read_u64(&pool.data, V4_AMM_STATUS_OFF, "status", "pool.bin");
+    if status == V4_STATUS_WITHDRAW_ONLY {
+        eprintln!(
+            "SYNTHETIC-STALE FIXTURE BUILDER (P125-02): pool is in WithdrawOnly status — V4's \
+             withdraw skips calc_take_pnl entirely, so a synthetic stale mark CANNOT \
+             deterministically fail the withdraw. Nothing rewritten; the scenario is reported \
+             as a fixture limitation, not fabricated."
+        );
+        return no_change(true, 0);
+    }
+
+    let coin_decimals = v4_read_u64(
+        &pool.data,
+        V4_AMM_COIN_DECIMALS_OFF,
+        "coin_decimals",
+        "pool.bin",
+    ) as u32;
+    let pc_decimals = v4_read_u64(
+        &pool.data,
+        V4_AMM_PC_DECIMALS_OFF,
+        "pc_decimals",
+        "pool.bin",
+    ) as u32;
+    let sys_decimal_value = v4_read_u64(
+        &pool.data,
+        V4_AMM_SYS_DECIMAL_VALUE_OFF,
+        "sys_decimal_value",
+        "pool.bin",
+    ) as u128;
+    assert!(
+        sys_decimal_value > 0,
+        "FORK-FIXTURE: pool.bin sys_decimal_value is zero — not a valid Raydium v4 amm account"
+    );
+
+    let need_take_coin = v4_read_u64(
+        &pool.data,
+        V4_AMM_NEED_TAKE_PNL_COIN_OFF,
+        "need_take_pnl_coin",
+        "pool.bin",
+    );
+    let need_take_pc = v4_read_u64(
+        &pool.data,
+        V4_AMM_NEED_TAKE_PNL_PC_OFF,
+        "need_take_pnl_pc",
+        "pool.bin",
+    );
+    let coin_vault_amount = v4_read_u64(
+        &coin_vault.data,
+        V4_TOKEN_ACCOUNT_AMOUNT_OFF,
+        "amount",
+        "coin_vault.bin",
+    );
+    let pc_vault_amount = v4_read_u64(
+        &pc_vault.data,
+        V4_TOKEN_ACCOUNT_AMOUNT_OFF,
+        "amount",
+        "pc_vault.bin",
+    );
+    assert!(
+        coin_vault_amount >= need_take_coin && pc_vault_amount >= need_take_pc,
+        "FORK-FIXTURE: need_take_pnl (coin={need_take_coin}, pc={need_take_pc}) exceeds the vault balances (coin={coin_vault_amount}, pc={pc_vault_amount}) — broken fixture state; V4's own checked_sub would reject this withdraw too"
+    );
+    let total_coin_without_take_pnl = (coin_vault_amount - need_take_coin) as u128;
+    let total_pc_without_take_pnl = (pc_vault_amount - need_take_pc) as u128;
+    let current_k = total_pc_without_take_pnl
+        .checked_mul(total_coin_without_take_pnl)
+        .expect("FORK-FIXTURE: vault product overflows u128 — corrupt fixture");
+
+    // The synthetic stale mark: the SETTLED mark (the normalized ex-need_take
+    // vault amounts — exactly what a mainnet settlement would record), with
+    // BOTH sides doubled. The doubled mark restores to ≈ 2× the current
+    // vault amounts on each side, so the recorded product K is ≈ 4× the
+    // current K — strictly stale with a wide, rounding-proof margin. The
+    // values are computed from the VAULT amounts (never from the previous
+    // mark), so the builder is deterministic and idempotent.
+    let stale_x = v4_normalize_decimal(total_pc_without_take_pnl, pc_decimals, sys_decimal_value)
+        .checked_mul(2)
+        .expect("FORK-FIXTURE: synthetic calc_pnl_x overflows u128 — corrupt fixture");
+    let stale_y = v4_normalize_decimal(
+        total_coin_without_take_pnl,
+        coin_decimals,
+        sys_decimal_value,
+    )
+    .checked_mul(2)
+    .expect("FORK-FIXTURE: synthetic calc_pnl_y overflows u128 — corrupt fixture");
+
+    let x_end = V4_TARGET_CALC_PNL_X_OFF + 16;
+    let y_end = V4_TARGET_CALC_PNL_Y_OFF + 16;
+    assert!(
+        target_orders.data.len() >= y_end,
+        "FORK-FIXTURE: target_orders data is {} bytes, too short for the calc_pnl fields — broken fixture state",
+        target_orders.data.len()
+    );
+    let before = target_orders.data.clone();
+    target_orders.data[V4_TARGET_CALC_PNL_X_OFF..x_end].copy_from_slice(&stale_x.to_le_bytes());
+    target_orders.data[V4_TARGET_CALC_PNL_Y_OFF..y_end].copy_from_slice(&stale_y.to_le_bytes());
+
+    // Builder contract check: the rewrite MUST be confined to the two
+    // calc_pnl fields (byte-exactly, same discipline as the post-settlement
+    // builder).
+    for (i, (b, a)) in before.iter().zip(target_orders.data.iter()).enumerate() {
+        if b != a {
+            assert!(
+                (V4_TARGET_CALC_PNL_X_OFF..x_end).contains(&i)
+                    || (V4_TARGET_CALC_PNL_Y_OFF..y_end).contains(&i),
+                "P125-02 CONTRACT VIOLATION: byte {i} changed outside the calc_pnl fields — the synthetic-stale builder touched non-calc_pnl state"
+            );
+        }
+    }
+    let changed_ranges = vec![
+        (V4_TARGET_CALC_PNL_X_OFF, x_end),
+        (V4_TARGET_CALC_PNL_Y_OFF, y_end),
+    ];
+
+    // VERIFIED STALENESS: the pure diagnostic must confirm the rewritten
+    // copy is stale with recorded_k > current_k. A rewrite that cannot
+    // establish staleness (degenerate fixture numbers where normalize/restore
+    // rounding collapses the mark to zero) is a loud construction failure —
+    // never a state the test would silently mis-read.
+    let recorded_k = match stale_v4_pnl_mark_status(pool, target_orders, coin_vault, pc_vault) {
+        V4StalePnlStatus::Stale {
+            current_k: diag_current,
+            recorded_k,
+        } => {
+            assert_eq!(
+                diag_current, current_k,
+                "FORK-FIXTURE: the diagnostic's current_k diverged from the builder's — inconsistent fixture reads"
+            );
+            assert!(
+                recorded_k > current_k,
+                "FORK-FIXTURE: the synthetic mark did not establish staleness (recorded K {recorded_k} <= current K {current_k}) — degenerate fixture numbers (normalize/restore rounding collapsed the mark); refusing to return a state the test would mis-read"
+            );
+            recorded_k
+        }
+        other => panic!(
+            "FORK-FIXTURE: the synthetic mark must diagnose as Stale, got {other:?} — the rewrite failed to establish the CalcPnlError-37 condition"
+        ),
+    };
+
+    eprintln!(
+        "SYNTHETIC-STALE FIXTURE BUILDER (P125-02): a DETERMINISTIC stale Raydium v4 pnl mark was \
+         constructed in the in-memory target_orders COPY — calc_pnl_x/y rewritten at byte ranges \
+         {changed_ranges:?} so the recorded K {recorded_k} strictly exceeds the current vault K \
+         {current_k}. The resulting state is SYNTHETIC STALE (in-memory only); fixture FILES remain \
+         byte-for-byte mainnet, and the untouched-state behavior of the captured snapshot is \
+         covered by the dedicated untouched-state tests in raydium_v4_fork.rs."
+    );
+    SyntheticStaleDelta {
+        forced_stale: true,
+        withdraw_only: false,
+        current_k,
+        recorded_k,
+        changed_ranges,
+    }
+}
