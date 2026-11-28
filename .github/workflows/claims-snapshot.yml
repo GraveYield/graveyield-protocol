@@ -84,9 +84,31 @@ jobs:
     name: run grave-snapshotter-cli (read-only) + upload claims artifact
     runs-on: ubuntu-latest
     steps:
+      # ── FAIL-CLOSED BRANCH GATE (P125-01) ────────────────────────────
+      # The producer may execute ONLY on the protected `main` branch.
+      # Any dispatch whose github.ref is not exactly `refs/heads/main`
+      # (feature branches, tags, PR refs) is REJECTED before checkout,
+      # before build, and before any RPC access. The ref crosses into
+      # the shell ONLY as env (GitHub expands env:, never shell text);
+      # a job-level `if:` is deliberately NOT used, because a skipped
+      # job would surface as a successful run — an explicit failure is
+      # required so a feature-branch dispatch can never be mistaken for
+      # a trusted producer run by the indexer's handoff.
+      - name: Fail closed unless dispatched on the protected main branch
+        env:
+          EXPECTED_REF: refs/heads/main
+          ACTUAL_REF: ${{ github.ref }}
+        run: |
+          set -eu
+          fail() { echo "FAIL-CLOSED: $1" >&2; exit 1; }
+          # github.ref must be EXACTLY refs/heads/main — anything else is
+          # refused BEFORE checkout, build, or any RPC access (P125-01).
+          [ "$ACTUAL_REF" = "$EXPECTED_REF" ] || fail "producer dispatch refused: github.ref is ${ACTUAL_REF}, not the protected refs/heads/main"
+
       # ── FAIL-CLOSED INPUT GATE (before checkout, before build) ──
       # Every required input must be non-empty; the RPC secret must be
-      # configured. The gate runs FIRST so a misconfigured dispatch can
+      # configured. The gate runs after the branch gate and still BEFORE
+      # checkout/build/any network call so a misconfigured dispatch can
       # never reach the build or any network call. Values cross into the
       # shell ONLY as env (GitHub expands env:, never shell text) and are
       # consumed as quoted "$VAR" — a value with shell metacharacters

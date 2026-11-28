@@ -12,9 +12,14 @@
 //   * workflow_dispatch is the ONLY trigger (no push/PR/schedule
 //     producer runs);
 //   * least-privilege permissions (contents: read, nothing else);
+//   * FAIL-CLOSED BRANCH GATE (P125-01): the FIRST step rejects every
+//     dispatch whose github.ref is not exactly refs/heads/main — proven
+//     BEHAVIORALLY by executing the extracted gate script (feature
+//     branch / tag ref ⇒ non-zero exit; main ⇒ passes) — and the gate
+//     runs before checkout, build, and any RPC access;
 //   * REQUIRED governed inputs, fail-closed on empty/missing — the
-//     sink ledger and the RPC secret gate run FIRST, before build and
-//     before any network call;
+//     sink ledger and the RPC secret gate run immediately after, still
+//     before build and before any network call;
 //   * the RPC URL crosses into the shell ONLY as env, is consumed only
 //     as a quoted "$SNAP_RPC_URL", and is never echoed;
 //   * no dispatch input or secret reaches a run script via ${{ }}
@@ -112,18 +117,45 @@ describe("claims-snapshot producer workflow — security-critical structure (I-0
     assert.equal(job.permissions, undefined, "the job does not elevate permissions");
   });
 
-  test("the fail-closed input gate is the FIRST step and runs before checkout/build", () => {
+  test("the fail-closed BRANCH gate is step 1 and the input gate step 2 — both before checkout/build", () => {
     const steps = job.steps;
-    const gateIdx = steps.findIndex((s) => String(s["name"] ?? "").includes("Fail closed"));
-    assert.equal(gateIdx, 0, "the input gate is step 1");
+    const branchIdx = steps.findIndex((s) => String(s["name"] ?? "").includes("main branch"));
+    const gateIdx = steps.findIndex((s) => String(s["name"] ?? "").includes("required inputs"));
+    assert.equal(branchIdx, 0, "the branch gate (P125-01) is step 1");
+    assert.equal(gateIdx, 1, "the input gate is step 2, immediately after the branch gate");
     const checkoutIdx = steps.findIndex((s) =>
       String(s["uses"] ?? "").startsWith("actions/checkout"),
     );
     const buildIdx = steps.findIndex((s) =>
       (s["name"] as string | undefined)?.includes("Build grave-snapshotter-cli"),
     );
-    assert.ok(checkoutIdx > gateIdx && buildIdx > gateIdx, "gate runs before checkout and build");
-    const gateRun = runBlocks(job)[0]!;
+    assert.ok(
+      branchIdx < checkoutIdx && branchIdx < buildIdx,
+      "the branch gate runs before checkout and build",
+    );
+    assert.ok(
+      checkoutIdx > gateIdx && buildIdx > gateIdx,
+      "input gate runs before checkout and build",
+    );
+
+    // Branch gate structure: github.ref crosses into the shell ONLY as
+    // env, is compared by EXACT equality against refs/heads/main, and
+    // exits non-zero otherwise (an explicit failure, never a skip).
+    const branchStep = steps[branchIdx]!;
+    const branchEnv = stepEnv(branchStep);
+    assert.equal(branchEnv["EXPECTED_REF"], "refs/heads/main");
+    assert.equal(branchEnv["ACTUAL_REF"], "${{ github.ref }}");
+    const branchRun = runBlocks(job)[0]!;
+    assert.ok(!branchRun.includes("${{"), "no expression inside the branch-gate script");
+    assert.ok(
+      branchRun.includes('"$ACTUAL_REF" = "$EXPECTED_REF"'),
+      "the ref is compared by exact equality",
+    );
+    assert.ok(branchRun.includes("exit 1"), "a non-main ref is an explicit failure (never a skip)");
+    assert.ok(branchStep["if"] === undefined, "no job/step `if` — a skip would look like success");
+
+    // Input gate structure (unchanged by P125-01).
+    const gateRun = runBlocks(job)[1]!;
     for (const check of [
       "SNAP_POOL",
       "SNAP_AMM",
@@ -139,6 +171,52 @@ describe("claims-snapshot producer workflow — security-critical structure (I-0
       /SNAPSHOTTER_RPC_URL secret is not configured/.test(gateRun),
       "a missing RPC secret is refused",
     );
+  });
+
+  // ── P125-01 REGRESSION: the branch gate is executed BEHAVIORALLY.
+  // The extracted step script runs under bash with a controlled
+  // ACTUAL_REF; a feature-branch (or tag) dispatch must exit non-zero
+  // with an explicit FAIL-CLOSED rejection.
+  function runBranchGate(actualRef: string): { status: number; stderr: string } {
+    const branchStep = job.steps[0]!;
+    assert.ok(
+      String(branchStep["name"] ?? "").includes("main branch"),
+      "step 1 is the branch gate",
+    );
+    const script = String(branchStep["run"]);
+    try {
+      const out = execFileSync("bash", ["-c", script], {
+        encoding: "utf8",
+        env: { ...process.env, ACTUAL_REF: actualRef, EXPECTED_REF: "refs/heads/main" },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      return { status: 0, stderr: String(out) };
+    } catch (err) {
+      const e = err as { status?: number; stderr?: string | Buffer };
+      return { status: e.status ?? -1, stderr: String(e.stderr ?? "") };
+    }
+  }
+
+  test("REGRESSION (P125-01): a feature-branch dispatch is REJECTED by the branch gate", () => {
+    const feature = runBranchGate("refs/heads/feat/claims-improvements");
+    assert.notEqual(feature.status, 0, "a feature-branch ref must exit non-zero");
+    assert.ok(
+      feature.stderr.includes("FAIL-CLOSED"),
+      "the failure is an explicit fail-closed rejection",
+    );
+    assert.ok(
+      feature.stderr.includes("refs/heads/main"),
+      "the refusal names the required protected ref",
+    );
+    const tag = runBranchGate("refs/tags/v1.2.3");
+    assert.notEqual(tag.status, 0, "a tag ref must also be refused");
+    const prRef = runBranchGate("refs/pull/125/merge");
+    assert.notEqual(prRef.status, 0, "a PR merge ref must also be refused");
+  });
+
+  test("REGRESSION (P125-01): the protected main-branch dispatch passes the branch gate", () => {
+    const main = runBranchGate("refs/heads/main");
+    assert.equal(main.status, 0, "the protected main ref passes the gate");
   });
 
   test("the RPC URL crosses into the shell ONLY as env, consumed quoted, never echoed", () => {
