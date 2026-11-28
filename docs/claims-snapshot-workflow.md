@@ -67,7 +67,25 @@ owner approval — that remains a D-04-D process control.
   checked for presence WITHOUT being printed, and is consumed only as a
   quoted `"$SNAP_RPC_URL"`. The CLI's logging path is structurally
   unable to log the URL (D1-01). A missing secret fails closed at the
-  first step — before checkout, build, or any network call.
+  input gate — before checkout, build, or any network call.
+
+## Branch gate (fail closed)
+
+Producer execution is permitted ONLY when the dispatch ref is exactly
+`refs/heads/main`. The branch gate (P125-01) is the workflow's FIRST
+step — before the input gate, before checkout, before build, and before
+any RPC access — so a feature-branch, tag, or otherwise non-main
+dispatch is rejected before the producer binary is ever built or an RPC
+endpoint is touched. The dispatch ref crosses into the shell ONLY as an
+env var (`ACTUAL_REF`) and is compared against the exact string
+`refs/heads/main` (`EXPECTED_REF`); a non-main ref exits nonzero with a
+FAIL-CLOSED message, never a skipped job (a job-level `if:` is
+deliberately NOT used — a skipped job would surface as a successful
+run). The rejection path never references or prints the
+`SNAPSHOTTER_RPC_URL` secret. The gate's rejection behavior is pinned
+structurally AND exercised behaviorally by
+`sdk/test/claimsSnapshotWorkflow.test.ts` (the extracted gate script is
+executed under bash against feature-branch, tag, and main refs).
 
 ## Provenance
 
@@ -87,8 +105,9 @@ run's `head_sha` against the publication's `source_commit`. A
 
 | Situation | Behavior |
 | --- | --- |
-| Missing/empty pool, amm, lp_mint, commitment outside the choice, or empty sink ledger | run aborts at step 1 (before checkout/build) |
-| `SNAPSHOTTER_RPC_URL` secret unset | run aborts at step 1 |
+| Dispatch on any ref other than exactly `refs/heads/main` | run aborts at step 1 (the branch gate), before checkout/build/RPC |
+| Missing/empty pool, amm, lp_mint, commitment outside the choice, or empty sink ledger | run aborts at step 2 (the input gate; before checkout/build) |
+| `SNAPSHOTTER_RPC_URL` secret unset | run aborts at step 2 |
 | Malformed/unsupported/duplicate/ambiguous/mismatched sink ledger | `grave-snapshotter-cli` aborts; no artifact is uploaded |
 | Locker evidence unavailable/malformed/unsupported | `grave-snapshotter-cli` aborts (never degrades to an empty lock list) |
 | Artifact missing/empty/not format-v2 | run aborts before upload |
@@ -110,6 +129,9 @@ else.
 
 ## Safety envelope
 
+* MAIN-BRANCH ONLY: producer execution is permitted only from
+  `refs/heads/main`; all other dispatches are rejected fail-closed at
+  step 1.
 * READ-ONLY on-chain access (JSON-RPC reads only). The workflow never
   signs, never submits a transaction, never runs salvage.
 * ARTIFACT-ONLY: no release, no git ref/tag, no stable pointer. The
