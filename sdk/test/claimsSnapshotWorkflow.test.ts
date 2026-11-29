@@ -282,8 +282,14 @@ describe("claims-snapshot producer workflow — security-critical structure (I-0
     // sink ledger (retrieved by the indexer handoff from the SAME run).
     assert.equal(uploads.length, 3, "artifact + provenance + sink-ledger uploads exist");
     const names = uploads.map((u) => (u["with"] as Record<string, unknown>)["name"]);
-    assert.ok(names.includes("claims-artifact.json"), "the handoff artifact name matches the indexer pin (GY_CLAIMS_ARTIFACT_NAME)");
-    assert.ok(names.includes("sink-ledger.json"), "the governed sink ledger is transported under its pinned name (indexer handoff R4)");
+    assert.ok(
+      names.includes("claims-artifact.json"),
+      "the handoff artifact name matches the indexer pin (GY_CLAIMS_ARTIFACT_NAME)",
+    );
+    assert.ok(
+      names.includes("sink-ledger.json"),
+      "the governed sink ledger is transported under its pinned name (indexer handoff R4)",
+    );
     for (const u of uploads) {
       assert.equal(
         (u["with"] as Record<string, unknown>)["if-no-files-found"],
