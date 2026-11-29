@@ -261,3 +261,20 @@ jobs:
             claims-artifact-provenance.json
           if-no-files-found: error
           retention-days: 30
+
+      # R4 (D5 sink-ledger transport): the EXACT governed ledger bytes this
+      # run was dispatched with are uploaded as a run artifact under the
+      # pinned name `sink-ledger.json`. The indexer's publication handoff
+      # retrieves these bytes from THIS run, authenticates them by SHA-256
+      # digest match against the artifact's provenance
+      # `sink_ledger.input_sha256` (recorded above), and supplies them to
+      # the mandatory independent revalidation gate — so a sink-bearing
+      # artifact can never be published without the exact governed ledger
+      # it was produced with. if-no-files-found: error — an incomplete
+      # upload can never look like success.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sink-ledger.json
+          path: sink-ledger.json
+          if-no-files-found: error
+          retention-days: 30
