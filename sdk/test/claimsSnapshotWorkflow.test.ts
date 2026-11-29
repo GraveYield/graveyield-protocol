@@ -274,15 +274,16 @@ describe("claims-snapshot producer workflow — security-critical structure (I-0
     );
   });
 
-  test("the Actions artifact is named EXACTLY claims-artifact.json with if-no-files-found: error", () => {
+  test("the Actions artifacts are named EXACTLY claims-artifact.json + sink-ledger.json with if-no-files-found: error", () => {
     const uploads = job.steps.filter((s) =>
       String(s["uses"] ?? "").startsWith("actions/upload-artifact"),
     );
-    assert.equal(uploads.length, 2, "artifact + provenance uploads exist");
-    const main = uploads
-      .map((u) => (u["with"] as Record<string, unknown>)["name"])
-      .includes("claims-artifact.json");
-    assert.ok(main, "the handoff artifact name matches the indexer pin (GY_CLAIMS_ARTIFACT_NAME)");
+    // R4 (D5 sink-ledger transport): artifact + provenance + the governed
+    // sink ledger (retrieved by the indexer handoff from the SAME run).
+    assert.equal(uploads.length, 3, "artifact + provenance + sink-ledger uploads exist");
+    const names = uploads.map((u) => (u["with"] as Record<string, unknown>)["name"]);
+    assert.ok(names.includes("claims-artifact.json"), "the handoff artifact name matches the indexer pin (GY_CLAIMS_ARTIFACT_NAME)");
+    assert.ok(names.includes("sink-ledger.json"), "the governed sink ledger is transported under its pinned name (indexer handoff R4)");
     for (const u of uploads) {
       assert.equal(
         (u["with"] as Record<string, unknown>)["if-no-files-found"],
