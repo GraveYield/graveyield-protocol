@@ -26,6 +26,12 @@ canon outside this list is either superseded or unrelated to the project.
 | Liquidity Salvage Visual Deck | — | `published/GraveYield_Liquidity_Salvage.pdf` |
 | GhostPools Research WP-2026-001r4 | [`ghostpools-research.md`](ghostpools-research.md) | [`published/GhostPools_Research_Paper_WP-2026-001r4.pdf`](published/GhostPools_Research_Paper_WP-2026-001r4.pdf) |
 
+## Execution roadmap
+
+| Topic | Document |
+|-------|----------|
+| Revised Engineering and M1 Execution Roadmap v1.4 (2026-11-30; owner-provided governing roadmap for workstream status and the §5.2 D5 operational acceptance gates, committed here as the canonical copy for traceability per the D5 correction addendum §10 item 1; governance wording yields to `M1_EXECUTION_SPEC.md` and owner-approved decisions) | [`GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md`](GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md) |
+
 ## Decision records
 
 | Topic | Document |
@@ -61,6 +67,8 @@ anything below disagrees with the canonical spec set, the canonical set wins.
 |-------|----------|
 | Phase 3 readiness assessment (independent repo/CI/test verification before the P3-A pass) | [`assessments/phase3-assessment.md`](assessments/phase3-assessment.md) |
 | Next-milestone assessment, post-Phase 3 (state re-verification, on-chain account census, blocker register, W1 recommendation; 2026-10-27) | [`assessments/phase4-assessment.md`](assessments/phase4-assessment.md) |
+| D5 operational acceptance readiness audit (read-only, source-backed; nine-gate acceptance matrix, prerequisites, dependency-ordered execution plan, evidence-bundle structure; 2026-12-03; verdict: **NOT READY** to schedule the genuine producer run) | [`assessments/D5_Operational_Acceptance_Readiness_Audit.md`](assessments/D5_Operational_Acceptance_Readiness_Audit.md) |
+| Correction addendum v1.1 to the D5 readiness audit (2026-12-03; corrects the D6-4/D6-5 implementation-record status, narrows the actionability-gate statement to repository evidence, and resolves the gate-4 interpretation per Roadmap v1.4 §5.2 — anchor ≥ snapshot slot, no on-chain anchor transaction required; D5 verdict preserved) | [`assessments/D5_Readiness_Audit_Correction_Addendum_v1.1.md`](assessments/D5_Readiness_Audit_Correction_Addendum_v1.1.md) |
 | Phase 2 engineering handoff volume (indexer pipeline architecture, oracle interface, live evidence; 2026-10-26, docx) | [`handoffs/GraveYield_Engineering_Handoff_Phase2_2026-10-26.docx`](handoffs/GraveYield_Engineering_Handoff_Phase2_2026-10-26.docx) |
 
 ## Operations
