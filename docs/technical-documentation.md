@@ -140,7 +140,10 @@ keys for activity (C1) and launch-price (C2) attestations. It does not
 currently use Pyth as the price-collapse oracle described in the old
 technical document. On-chain signature validation is implemented; hosting,
 archival history derivation, key custody/rotation and downtime response
-remain operational requirements.
+remain operational requirements. The D5 reconciliation of this statement
+with the v3.0 legacy description (SOL/USD and base-asset USD price/oracle
+functions) and with the owner's Pyth selection — consumer and purpose
+unresolved — is recorded in [`ops/pyth-oracle-integration.md`](ops/pyth-oracle-integration.md) §1.1.
 
 ## 3. GraveScanner program
 

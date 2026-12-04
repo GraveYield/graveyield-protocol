@@ -1,9 +1,21 @@
 # GraveYield M1 Execution Specification
 
 - **Document ID:** `GY-M1-SPEC-001`
-- **Version:** 1.0.0
+- **Version:** 1.0.1
 - **Status:** OWNER-AUTHORIZED SPECIFICATION — NOT EXECUTION AUTHORIZATION
 - **Date:** 2026-11-19 (UTC+8)
+- **Amendment (2026-12-04, `GY-D5-AGENT-REVIEW-001`):** every requirement of
+  this specification for an "independent reviewer" — countersignature,
+  review, or execution role — may be satisfied by a qualified independent
+  AGENT reviewer (separate agent invocation from the producer/operator
+  invocation, fresh context, read-only access to the evidence reviewed,
+  independent verification of hashes/reconciliation/fail-closed results,
+  reproducible attestation per the §5 fields of that decision record). Agent
+  review is never represented as a human signature, and the producer must
+  not review its own work. Owner approvals (sink exclusions D-04-D,
+  execution authorization, acceptance) remain mandatory and owner-only.
+  Historical statements in this document are not rewritten; this note
+  governs interpretation from the amendment date.
 - **Decision basis:** `DR-003`, `GY-M1-ODR-001`, `GY-M1-CR-001`
 
 ## 0. Purpose and authority
@@ -138,20 +150,20 @@ Each stage requires a dated evidence record. The stage order below preserves the
 This stage completes before Phase 2 certification submission, as required by `docs/ops/GY-OPS-RB-05.md` R9.
 
 - Independently verify each criterion and its source.
-- Complete the protocol-wide manual locker screening in `docs/ops/GY-OPS-RB-05.md` with operator execution and independent reviewer countersignature.
+- Complete the protocol-wide manual locker screening in `docs/ops/GY-OPS-RB-05.md` with operator execution and an independent-agent reviewer attestation per `GY-D5-AGENT-REVIEW-001` (runbook v1.1.0 / schema `gy.locker-screening.v2` requires the independent-agent attestation; a human countersignature satisfies only the historical runbook v1.0.0 contract).
 - Confirm no detected non-UNCX lock and no unknown custodian.
 - Confirm D-01 M1 sourcing predicate.
 - Confirm no missing, synthetic, stale, or contradictory evidence.
 
-**Gate:** a qualified locker-screening PASS carrying the mandatory best-effort limitation, with independent reviewer countersignature, must be complete before Phase 2 certification is submitted. Phase 2 certification must not be submitted until this gate is satisfied.
+**Gate:** a qualified locker-screening PASS carrying the mandatory best-effort limitation, with an independent-agent reviewer attestation per `GY-D5-AGENT-REVIEW-001` (the v2 contract requires independent-agent review; a human countersignature alone cannot satisfy this gate for a v2 artifact), must be complete before Phase 2 certification is submitted. Phase 2 certification must not be submitted until this gate is satisfied.
 
 ### Stage 7 — Phase 2 evaluation and certification submission
 
 - Obtain a fresh C1 attestation within the valid SlotHashes window.
 - Re-run the identical evaluator.
 - Verify C1–C6 bitmap equality and successful Phase 2 certification.
-- Confirm the Stage 6 qualified locker-screening PASS and independent countersignature are complete and remain within the valid evidence window at submission.
-- Preserve signatures, account state, attestation bytes, epoch evidence, verifier output, and the countersigned screening artifact.
+- Confirm the Stage 6 qualified locker-screening PASS and the independent-agent reviewer attestation per `GY-D5-AGENT-REVIEW-001` (the v2 contract requires independent-agent review) are complete and remain within the valid evidence window at submission.
+- Preserve signatures, account state, attestation bytes, epoch evidence, verifier output, and the reviewer-attested screening artifact.
 
 **Gate:** submission requires the completed Stage 6 screening gate. The screening result is re-verified within the certification TTL before salvage when it is not bundled into the same valid evidence window (`docs/ops/GY-OPS-RB-05.md` R9).
 
@@ -235,7 +247,7 @@ Retain a complete evidence bundle:
 - RPC endpoint, commitment, slots, timestamps, epoch transitions;
 - oracle messages/signatures and source history;
 - snapshot artifacts, Merkle proofs, hashes, and sink ledger;
-- locker-screening artifact and independent countersignature;
+- locker-screening artifact and independent-agent reviewer attestation per `GY-D5-AGENT-REVIEW-001` (v2 contract; a human countersignature satisfies only the historical v1.0.0 contract);
 - ELF digests, source commit SHAs, toolchain versions;
 - simulation/verifier outputs;
 - settlement and claim reconciliation;
@@ -272,7 +284,7 @@ At minimum:
 7. Validate Mainnet-compatible Jupiter quote/route and successful fork-only execution.
 8. Implement cluster identity plumbing and fail-closed fork guards across deploy, SDK, bots, and console.
 9. Implement Salvor project-wallet watchlist and no-claim monitoring for P2.
-10. Execute GY-OPS-RB-05 with operator and independent reviewer.
+10. Execute GY-OPS-RB-05 with operator and independent-agent reviewer (agent attestation per `GY-D5-AGENT-REVIEW-001` — never the producer/operator agent reviewing its own work; a human countersignature satisfies only the historical runbook v1.0.0 contract).
 11. Record key custody, oracle rotation, funded payer, and live submission path.
 12. Complete all tests and preserve CI evidence.
 

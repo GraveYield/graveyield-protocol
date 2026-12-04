@@ -1,7 +1,24 @@
 # GY-OPS-RB-05 — Manual Locker Screening Runbook
 
-- **Version:** 1.0.0
+- **Version:** 1.1.0
 - **Status:** OWNER-RATIFIED FOR M1
+- **Amendment (2026-12-04, GY-D5-AGENT-REVIEW-001; revision 2):** the independent
+  reviewer role (§2, R8) may be filled by a qualified independent AGENT
+  reviewer (separate invocation, fresh context, read-only evidence,
+  independent verification, reproducible attestation). Agent review is never
+  represented as a human signature. Artifacts produced from this amendment
+  date use schema `gy.locker-screening.v2`
+  (`docs/ops/locker-screening-v2.schema.json`), whose reviewer contract —
+  tightened in decision-record revision 2 — REQUIRES the structured
+  independent-agent attestation: `reviewer_kind` is fixed to
+  `independent-agent` and a human reviewer identity or countersignature is
+  NOT a permitted v2 attestation (the human countersignature satisfies only
+  the historical runbook v1.0.0 wording below and `gy.locker-screening.v1`,
+  the contract for artifacts produced under runbook v1.0.0, whose meaning is
+  not redefined). The normative, non-circular digest calculation boundaries
+  for the review digests are defined in `GY-D5-AGENT-REVIEW-001` §6 and are
+  enforced in CI with committed test vectors. Owner approvals (inventory
+  ratification, benign-custody reclassification) are unchanged.
 - **Decision:** DR-003 / D-05 / Q-04
 - **Scope:** Protocol-wide, inventory-scoped best-effort screening
 - **Mandatory limitation:** Best-effort screening against a ratified inventory — not universal detection.
@@ -15,8 +32,8 @@ A PASS is always qualified. It means no lock was found within the exact queried 
 ## 2. Roles
 
 - **Operator:** performs the checks, captures raw responses, produces the artifact, and signs the result.
-- **Independent reviewer:** independently re-executes the UNCX check, samples per-locker queries and generic custody enumeration, verifies the hashes and inventory version, and countersigns.
-- A single-signature record is incomplete and cannot be used as a qualified PASS.
+- **Independent reviewer:** independently re-executes the UNCX check, samples per-locker queries and generic custody enumeration, verifies the hashes and inventory version, and attests the determination — for runbook v1.1.0 artifacts (`gy.locker-screening.v2`) the reviewer MUST be an independent agent reviewer producing the structured attestation required by schema `gy.locker-screening.v2` (per `GY-D5-AGENT-REVIEW-001`: separate agent identity, separate invocation with fresh context, read-only evidence, independent re-verification, reproducible attestation; never a human signature, and never a human countersignature — that satisfies only the historical v1.0.0 contract).
+- A record without both operator signature and independent reviewer attestation is incomplete and cannot be used as a qualified PASS.
 
 ## 3. Required inputs
 
@@ -127,7 +144,7 @@ Any non-UNCX lock or unknown custodian disqualifies the candidate.
 
 ### R7 — Evidence artifact
 
-Create one artifact per `(run_id, pool)` using schema `gy.locker-screening.v1`, defined in `docs/ops/locker-screening.schema.json`. Include:
+Create one artifact per `(run_id, pool)` using schema `gy.locker-screening.v2` (runbook v1.1.0 onward; artifacts produced under runbook v1.0.0 used `gy.locker-screening.v1`), defined in `docs/ops/locker-screening-v2.schema.json` / `docs/ops/locker-screening.schema.json`. Include:
 - pool, AMM, LP mint, token program, cluster;
 - RPC endpoint identity, commitment, timestamps, response slots;
 - inventory version and inventory hash;
@@ -137,7 +154,7 @@ Create one artifact per `(run_id, pool)` using schema `gy.locker-screening.v1`, 
 - snapshotter cross-check and reconciliation status;
 - determination and disqualifying evidence;
 - limitations acknowledgement;
-- operator signature and reviewer countersignature;
+- operator signature and the mandatory independent-agent reviewer attestation of the v2 schema (a human countersignature satisfies only the historical v1.0.0 contract);
 - deterministic SHA-256 manifest (recipe below) and retention date.
 
 **Deterministic manifest hashing (mandatory).** `manifest_sha256` is computed over the completed artifact itself, never over the separate evidence files it references:
@@ -146,7 +163,7 @@ Create one artifact per `(run_id, pool)` using schema `gy.locker-screening.v1`, 
 2. Canonicalize the remaining object per RFC 8785 (JSON Canonicalization Scheme): UTF-8 output; object members sorted recursively by UTF-16 code-unit order (not Unicode code-point order — the two orders differ for keys containing characters outside the BMP); no insignificant whitespace; ECMAScript `Number::toString` number serialization (shortest round-trip decimal, minus zero as `0`); JCS string escaping (quotation mark, backslash, and C0 control characters only; every other character emitted literally as UTF-8). The artifact schema constrains every nested value — including the versioned `getProgramAccounts` filter objects in `per_locker_queries` — to strings, booleans, integers within the interoperable safe-integer range `-(2^53 - 1) <= n <= 2^53 - 1` (ECMAScript `Number.MIN_SAFE_INTEGER`/`Number.MAX_SAFE_INTEGER`), null, arrays, and ASCII-keyed objects, so non-integral numbers, out-of-range integers, and non-ASCII property names cannot occur in a conforming artifact; the canonicalizer nevertheless implements full RFC 8785 number and string handling and additionally rejects any integer that is not exactly representable as an IEEE 754 double. String data must be valid Unicode: unpaired UTF-16 surrogate code units are invalid input, and canonicalization fails closed rather than escaping them. Artifact inputs are also parsed with strict JSON parsing that rejects duplicate object keys at every nesting level, so the object that is validated is always the object that is hashed. Naive key sorting by Unicode code points (for example Python `json.dumps(..., sort_keys=True)`) is not RFC 8785-compliant and must not be relied upon.
 3. Set `manifest_sha256` to the lowercase hex SHA-256 of those exact UTF-8 bytes.
 
-The manifest is therefore reproducible from the artifact alone. Verification is symmetric and external to the schema, which records the digest but cannot recompute it: the independent reviewer (R8) re-canonicalizes the artifact minus `manifest_sha256`, recomputes the digest, and rejects the artifact on any mismatch, and `scripts/validate-locker-docs-schemas.py` performs the same recomputation in CI on the committed example. An artifact whose manifest cannot be reproduced from its own contents is tampered or incomplete evidence and fails closed.
+The manifest is therefore reproducible from the artifact alone. Verification is symmetric and external to the schema, which records the digest but cannot recompute it: the independent reviewer (R8) re-canonicalizes the artifact minus `manifest_sha256`, recomputes the digest, and rejects the artifact on any mismatch, and `scripts/validate-locker-docs-schemas.py` performs the same recomputation in CI on the committed v1 and v2 examples. An artifact whose manifest cannot be reproduced from its own contents is tampered or incomplete evidence and fails closed.
 
 Reproducible test vectors — covering non-ASCII (UTF-16) property ordering, numeric serialization, nested structures, string escaping, the safe-integer boundary (`2^53 - 1` as the maximum permitted integer), and the exclusion of `manifest_sha256` itself, each with the expected canonical UTF-8 bytes, byte length, and SHA-256 — are committed at `docs/ops/manifest-test-vectors.json`. Rejection behaviour (integers beyond the safe-integer range, unpaired UTF-16 surrogates, duplicate JSON member keys) is enforced fail-closed by the CI validator's negative-test matrix. Their expected values were generated with an independent RFC 8785 implementation (Node.js `JSON.stringify` over UTF-16-sorted copies — the ECMAScript serialization normatively referenced by RFC 8785 §3.2.2.3) and pinned against the RFC 8785 Appendix B.2 number vectors; the CI validator enforces them and, when Node.js is available, live-cross-checks the Python canonicalizer against that independent implementation on every run.
 
@@ -154,13 +171,25 @@ Retain for the certification lifetime plus at least two years, or longer if a la
 
 ### R8 — Independent review
 
-The reviewer must:
-1. re-execute R2;
-2. sample and verify R3 queries and filters;
-3. independently sample R4 owner aggregation and classifications;
-4. verify the artifact hashes and manifest;
-5. confirm that no unknown custodian was passed;
-6. countersign the determination.
+The reviewer must be a qualified independent agent reviewer (separate
+invocation from the producer/operator with fresh context and read-only access
+to the evidence reviewed, per the amendment above; a human countersignature
+satisfies only the historical runbook v1.0.0 contract and cannot attest a
+v1.1.0 / v2 artifact). The reviewer:
+1. re-executes R2;
+2. samples and verifies R3 queries and filters;
+3. independently samples R4 owner aggregation and classifications;
+4. verifies the artifact hashes and manifest;
+5. confirms that no unknown custodian was passed;
+6. attests the determination — the independent agent reviewer records the
+   structured attestation of the v2 schema (`reviewer_attestation`: agent
+   identity and model/version, invocation identity, review scope,
+   review-procedure name/version/digest, evidence-bundle digest, per-artifact
+   digests, findings, verdict, attestation-record digest, and the pinned
+   integrity-limits note). The attestation is an agent record, never a human
+   signature; its digests are integrity references, not identity
+   authentication, and are computed per the non-circular recipes of
+   `GY-D5-AGENT-REVIEW-001` §6.
 
 ### R9 — Lifecycle placement
 
@@ -190,7 +219,7 @@ Do not issue PASS if:
 - custody owner is unknown or unresolved;
 - a non-UNCX lock is detected;
 - token-program coverage is incomplete;
-- operator/reviewer signatures or hashes are missing;
+- operator signature or reviewer-attestation fields are missing, incomplete, or altered;
 - evidence is stale relative to the certification window.
 
 ## 6. M1 cluster note

@@ -1,6 +1,7 @@
 # D5 run-day checklist (blocker-closure plan Track A-2)
 
-- **Version:** 1.0.0 (preparation checklist; nothing operational is executed by this document).
+- **Version:** 1.0.2 (preparation checklist; nothing operational is executed by this document).
+- **Amendment note (2026-12-04, revision 2):** per the owner's reviewer-independence amendment (`docs/decisions/GY-D5-AGENT-REVIEW-001.md`, §5; revision 2), screening artifacts use schema `gy.locker-screening.v2` with a structured `reviewer_attestation` that REQUIRES an independent-agent reviewer (a human reviewer identity or countersignature is not a permitted v2 attestation and satisfies only the historical runbook v1.0.0 / `gy.locker-screening.v1` contract); the "independent reviewer" role referenced throughout this checklist (RC-0.1, RC-0.5, RC-0.7, RC-6.2 and the **[REVIEWER]** items) may be filled only by an independent agent reviewer satisfying that record's requirements (separate agent identity, separate invocation with fresh context, read-only evidence, independent verification, reproducible attestation). Agent review is never represented as a human signature, and owner approvals (RC-0.5, RC-0.8, acceptance) are unchanged. Historical rows below are not rewritten; the amendment notes govern interpretation from the amendment date.
 - **Purpose:** make a future owner-authorized genuine producer run executable
   and auditable in one pass: every fail-closed gate of
   `claims-snapshot.yml` is checked BEFORE dispatch so a mis-input cannot
@@ -25,13 +26,13 @@ against verbal confirmation.
 
 | ID | Precondition | Role | Decision / blocker | Verified by |
 |---|---|---|---|---|
-| RC-0.1 | Independent reviewer appointed; bundle retention location + duration recorded | Owner | OD-1 / B-1 (BL-04) | Owner decision record |
-| RC-0.2 | Two genuinely independent RPC providers selected; written independence attestation exists (no URLs/credentials) | Owner | OD-2 / B-2 (BL-02) | Attestation file destined for `02-revalidation/` |
+| RC-0.1 | Independent reviewer appointed; bundle retention location + duration recorded (per `GY-D5-AGENT-REVIEW-001`, the reviewer may be an independent agent reviewer meeting §2 of that record) | Owner | OD-1 / B-1 (BL-04) | Owner decision record |
+| RC-0.2 | Two genuinely independent RPC providers selected; written independence attestation exists (no URLs/credentials). Working allocation owner-confirmed: Helius (producer, `SNAPSHOTTER_RPC_URL`) / Alchemy (revalidation, `GY_REVALIDATION_RPC_URL`) — see `rpc-provider-allocation.md`; the infrastructure-independence attestation itself remains UNVERIFIED until the owner records it | Owner | OD-2 / B-2 (BL-02) | Attestation file destined for `02-revalidation/` |
 | RC-0.3 | `SNAPSHOTTER_RPC_URL` (protocol), `GY_REVALIDATION_RPC_URL`, `GY_CLAIMS_PRODUCER_TOKEN` (actions:read on protocol only), `GY_CLAIMS_GITHUB_TOKEN` (indexer) provisioned; presence verified via the workflows' own fail-closed gates ONLY — values never read or printed | Owner / ops | B-3 (BL-02, BL-03) | Workflow gates pass their presence checks |
 | RC-0.4 | `graveyield-protocol` `main` branch-protected (branches API `protected: true`) | Owner | OD-8 (BL-03) | Read-only branches API check |
 | RC-0.5 | Governed `gy.sink-ledger.v1` ledger for the candidate pool approved (D-04-D) and independently reviewed; explicit-empty ledger equally valid under the same discipline | Owner + reviewer | OD-3 / B-4, D-1 (BL-05) | Ledger document + approval record + reviewer sign-off |
 | RC-0.6 | Production parameters fixed by owner record: pool, AMM program, LP mint, token program; commitment chosen (`confirmed` \| `finalized`) | Owner | OD-4 / B-5 (BL-07) | Owner dispatch-authorization record |
-| RC-0.7 | GY-OPS-RB-05 locker screening executed and countersigned; determination recorded with limits stated (best-effort within the ratified inventory; UNCX is the only query-authoritative locker; not universal detection) | Operator + reviewer | C-1 / D-2 (BL-06) | `gy.locker-screening.v1` artifact with `manifest_sha256` + dual signature |
+| RC-0.7 | GY-OPS-RB-05 locker screening executed and independently reviewed (reviewer attestation per schema `gy.locker-screening.v2`: the required independent-agent attestation per `GY-D5-AGENT-REVIEW-001` §5 — a human countersignature satisfies only the historical v1.0.0 contract and is rejected by the v2 schema); determination recorded with limits stated (best-effort within the ratified inventory; UNCX is the only query-authoritative locker; not universal detection) | Operator + reviewer | C-1 / D-2 (BL-06) | `gy.locker-screening.v2` artifact with `manifest_sha256` + complete `reviewer_attestation` |
 | RC-0.8 | Explicit owner authorization for THIS genuine producer run (dispatch authorization record naming the authorized run and its governed inputs) | Owner | OD-5 / B-6 (BL-01) | Owner decision record |
 | RC-0.9 | Publication authorization deliberately NOT required yet — separate decision (OD-6 / B-7), needed only after gates 1-5 have evidence | Owner | OD-6 / B-7 (BL-08) | Owner decision record (later) |
 
@@ -86,7 +87,7 @@ attempt).
 | RC-4.1 | Run `claimsRevalidationCli` (`claims:revalidate`, `GY_REVALIDATION_RPC_URL`, fail-closed absent; URL never logged) against the EXACT `claims-artifact.json` bytes copied in RC-3.2 — standalone, or via the publication sequence's required `revalidate-independent` gate | `02-revalidation/claims-artifact-revalidation.json` (the CLI writes it; never hand-transcribe) |
 | RC-4.2 | Verify in the record: `anchor_slot >= artifact_snapshot_slot` (gate 4; `anchor-behind-snapshot` otherwise); supply reads ×2 with served slots; enumeration totals; `merkle.root` equality; `sink_ledger.verified` + digest; `endpoint_kind` recorded, URL absent | Verification note + the record itself |
 | RC-4.3 | Store the secret-redacted CLI log as `revalidation-cli-log.txt` | `02-revalidation/revalidation-cli-log.txt` |
-| RC-4.4 | Complete `03-reconciliation/`: holder/balance/supply/Merkle cross-check report with enumeration-completeness evidence (account counts, GPA context slots, pagination limitations per `GY-OPS-RB-05.md:67`) and the custody/locker report; attach the countersigned screening artifact | `03-reconciliation/` files |
+| RC-4.4 | Complete `03-reconciliation/`: holder/balance/supply/Merkle cross-check report with enumeration-completeness evidence (account counts, GPA context slots, pagination limitations per `GY-OPS-RB-05.md:67`) and the custody/locker report; attach the reviewer-attested screening artifact | `03-reconciliation/` files |
 
 ## Phase 5 — Publication and readback (operator, only under separate OD-6/B-7 authorization)
 
