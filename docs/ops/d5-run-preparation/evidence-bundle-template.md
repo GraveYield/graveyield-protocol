@@ -159,7 +159,7 @@ OWNER-DECISION do not exist yet and MUST NOT be invented.
 | `review` | reviewer GitHub identity, verdict refs, "what was NOT witnessed" statement ref, sign-off ref | OWNER-DECISION + RUN-TIME |
 | `owner_acceptance` | acceptance record ref; `GY_D6_D5_ACCEPTANCE_REF` value — recorded ONLY after reviewer sign-off (OD-7/B-8) | OWNER-DECISION (post-acceptance) |
 | `gate_checklist[]` | nine entries, one per Roadmap §5.2 item: gate id, short name, `status` (PASS \| PARTIAL \| FAIL \| NOT DEMONSTRATED — per the blocker-closure plan §3 vocabulary), `evidence_refs[]` | RUN-TIME (graded on the genuine run) |
-| `constraints` | attestations recorded at assembly: `actionability_gate_off` (console posture; runtime read-back remains an owner-side D6-track action), `no_secrets_in_bundle`, `retention_location`, `retention_duration` | OWNER-DECISION (retention per OD-1) + RUN-TIME |
+| `constraints` | attestations recorded at assembly: `actionability_gate` (`expected_posture` / `runtime_readback_status` / `runtime_evidence_ref` — expected posture is a documented configuration, NOT an observed runtime fact; runtime read-back remains an owner-side D6-track action), `no_secrets_in_bundle`, `retention_location`, `retention_duration` | OWNER-DECISION (retention per OD-1) + RUN-TIME |
 
 ### Placeholder convention (no fabricated values)
 
@@ -168,6 +168,9 @@ OWNER-DECISION do not exist yet and MUST NOT be invented.
 - `OWNER-DECISION-REQUIRED` — the value is an outstanding owner decision
   (OD-1..OD-8 in the blocker-closure plan §5); only an owner decision record
   can supply it.
+- `OWNER-READBACK-REQUIRED` — the value requires an authorized owner-side
+  read-back of a deployed runtime setting; it is not observable from
+  repository inspection or preparation work.
 - Any template row found filled with a real value outside an authorized run
   window is treated as fabricated evidence and fails review.
 

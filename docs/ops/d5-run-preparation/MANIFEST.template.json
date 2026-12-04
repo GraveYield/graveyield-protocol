@@ -2,7 +2,7 @@
   "bundle": {
     "schema": "graveyield.d5-acceptance-bundle-manifest.v1",
     "template_version": "1.0.0",
-    "template_note": "PREPARATION TEMPLATE ONLY. Every value that does not yet exist is the literal placeholder TO-BE-CAPTURED-AT-RUN-TIME or OWNER-DECISION-REQUIRED. Populating real values is an owner-authorized operational action (blocker-closure plan Track C). Do not invent, estimate, or pre-fill any placeholder. See evidence-bundle-template.md for the field contract and recipes.",
+    "template_note": "PREPARATION TEMPLATE ONLY. Every value that does not yet exist is the literal placeholder TO-BE-CAPTURED-AT-RUN-TIME, OWNER-DECISION-REQUIRED, or OWNER-READBACK-REQUIRED. Populating real values is an owner-authorized operational action (blocker-closure plan Track C). Do not invent, estimate, or pre-fill any placeholder. See evidence-bundle-template.md for the field contract and recipes.",
     "run_date": "TO-BE-CAPTURED-AT-RUN-TIME",
     "run_id": "TO-BE-CAPTURED-AT-RUN-TIME",
     "run_attempt": "TO-BE-CAPTURED-AT-RUN-TIME"
@@ -298,8 +298,12 @@
     }
   ],
   "constraints": {
-    "actionability_gate_off": true,
-    "actionability_gate_note": "GY_CLAIMS_ACTIONABILITY_GATE stays OFF. The committed parser defaults fail-closed to off; the deployed runtime value remains UNVERIFIED pending owner-side read-back (addendum v1.1 Correction 3).",
+    "actionability_gate": {
+      "expected_posture": "OFF",
+      "runtime_readback_status": "UNVERIFIED",
+      "runtime_evidence_ref": "OWNER-READBACK-REQUIRED",
+      "note": "expected_posture is the documented fail-closed configuration, NOT an observed fact. runtime_readback_status records that the deployed GY_CLAIMS_ACTIONABILITY_GATE value has not been read back; populating runtime_evidence_ref requires an authorized owner-side runtime read-back (addendum v1.1 Correction 3). The committed parser defaults fail-closed to off."
+    },
     "no_secrets_in_bundle": true,
     "retention_location": "OWNER-DECISION-REQUIRED",
     "retention_duration": "OWNER-DECISION-REQUIRED",

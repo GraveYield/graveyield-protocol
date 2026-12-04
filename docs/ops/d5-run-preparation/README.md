@@ -16,9 +16,10 @@ owner-authorized** D5 operational acceptance run. It does **not** constitute:
   (ODR §6): merged PRs, green CI, mocked workflows, and synthetic runs are
   explicitly not acceptance evidence — and that rule applies to these
   preparation documents as well;
-- any change to `GY_CLAIMS_ACTIONABILITY_GATE` (which stays OFF / fail-closed;
-  the committed parser default and the runtime value are both untouched by
-  this work);
+- any change to `GY_CLAIMS_ACTIONABILITY_GATE` (the expected posture is OFF /
+  fail-closed, which is a documented configuration, not an observed fact; the
+  deployed runtime value remains UNVERIFIED pending an owner-side read-back
+  and is untouched by this work);
 - any secret handling. Secret **names** are referenced only where the
   governing records already name them; no secret value is requested, read,
   recorded, or transmitted anywhere in these materials.
@@ -34,7 +35,7 @@ fields carry explicit placeholder tokens instead of invented values.
 | File | Blocker-closure plan step | Purpose |
 |---|---|---|
 | [`evidence-bundle-template.md`](evidence-bundle-template.md) | A-1 | Evidence-bundle directory specification, MANIFEST field-by-field specification, digest recipes, and alignment mapping to the producer provenance sidecar (`.github/workflows/claims-snapshot.yml`, provenance step) and the `graveyield.claims-revalidation.v1` evidence record (`grave-indexer` `src/claimsRevalidation.ts:733-755`), plus the unresolved-fields register. |
-| [`MANIFEST.template.json`](MANIFEST.template.json) | A-1 | Machine-readable MANIFEST skeleton with explicit `TO-BE-CAPTURED-AT-RUN-TIME` / `OWNER-DECISION-REQUIRED` placeholders. |
+| [`MANIFEST.template.json`](MANIFEST.template.json) | A-1 | Machine-readable MANIFEST skeleton with explicit `TO-BE-CAPTURED-AT-RUN-TIME` / `OWNER-DECISION-REQUIRED` / `OWNER-READBACK-REQUIRED` placeholders. |
 | [`run-day-checklist.md`](run-day-checklist.md) | A-2 | Ordered run-day checklist separating preparation steps from owner-authorized actions; dispatch-input validation with digest capture; artifact copy-out procedure; retention gap analysis. |
 | [`fail-closed-demonstration-matrix.md`](fail-closed-demonstration-matrix.md) | A-3 | The ten §5.2 gate-8 failure classes mapped to test conditions, expected fail-closed behavior, implementation/test locations, evidence to capture, existing automated coverage, and the operational demonstrations still required. |
 
