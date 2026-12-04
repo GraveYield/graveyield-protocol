@@ -29,25 +29,12 @@ sys.modules["gy_validator"] = mod
 spec.loader.exec_module(mod)
 
 jcs_canonicalize = mod.jcs_canonicalize
-BUNDLE_DIGEST_SCHEMA = "graveyield.d5-evidence-bundle-digest.v1"
-
-
-def bundle_digest(files):
-    entries = sorted(
-        (
-            {"path": f["path"], "byte_length": f["byte_length"], "sha256": f["sha256"]}
-            for f in files
-        ),
-        key=lambda entry: entry["path"].encode("utf-8"),
-    )
-    preimage = {
-        "schema": BUNDLE_DIGEST_SCHEMA,
-        "file_count": len(entries),
-        "files": entries,
-    }
-    canonical = jcs_canonicalize(preimage)
-    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-    return digest, canonical
+# Delegate to the validator's ENFORCED bundle-digest helper (single source
+# of truth): it fail-closed-validates the permitted frozen-bundle path set
+# (GY-D5-AGENT-REVIEW-001 §6.2, evidence-bundle-template.md §1) before
+# hashing, then sorts entries by UTF-8 relative path and RFC 8785-
+# canonicalizes the preimage.
+bundle_digest = mod.bundle_digest
 
 
 def h(seed: str) -> str:

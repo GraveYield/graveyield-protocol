@@ -158,9 +158,16 @@ the owner and the independent reviewer outside the binary). Owner approval
 
 This section defines the exact, non-circular calculation boundaries for the
 two review digests. Every rule below is enforced by
-`scripts/validate-locker-docs-schemas.py` (matrix D-1..D-9, T10) against the
+`scripts/validate-locker-docs-schemas.py` (matrix D-1..D-9, including the
+fail-closed frozen-bundle path-set rejections D-3a..D-3f, T10) against the
 committed vectors in `docs/ops/manifest-test-vectors.json` (`bundle_digest_vectors`,
-`attestation_record_vectors`). A digest provides integrity checking only: it
+`attestation_record_vectors`). The permitted frozen-bundle path set of §6.2
+(the bundle directory specification of `evidence-bundle-template.md` §1) is
+enforced FAIL-CLOSED by the digest helper: duplicate paths, `MANIFEST.json`,
+anything under `06-review/` or `07-owner-acceptance/`, and any path outside
+the directory specification raise a validation error — invalid entries are
+never silently filtered out before hashing. A digest provides integrity
+checking only: it
 does NOT authenticate the reviewer's identity or independence and is NOT a
 cryptographic signature (§5.1 limits apply verbatim to every digest in this
 section).

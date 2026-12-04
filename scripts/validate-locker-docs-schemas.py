@@ -340,11 +340,139 @@ def manifest_digest(artifact):
 
 BUNDLE_DIGEST_SCHEMA = "graveyield.d5-evidence-bundle-digest.v1"
 
+# §6.2 boundary rule 1: included files are EXACTLY the frozen files under
+# sections 01-producer-run/ … 05-publication-readback/ that appear in the
+# bundle directory specification (docs/ops/d5-run-preparation/
+# evidence-bundle-template.md §1). No other file is included; hidden files,
+# OS metadata, and editor artifacts are never included. The parameterized
+# screening artifact (gy-locker-screening-<run_id>.json) is the only
+# pattern-permitted name (§1, section 03).
+BUNDLE_INCLUDED_SECTIONS = (
+    "01-producer-run/",
+    "02-revalidation/",
+    "03-reconciliation/",
+    "04-fail-closed-demonstrations/",
+    "05-publication-readback/",
+)
+# §6.1 / §6.2 boundary rules 2-3: post-review records are excluded from the
+# frozen pre-review bundle — fail-closed, never silently filtered.
+BUNDLE_EXCLUDED_PREFIXES = ("06-review/", "07-owner-acceptance/")
+BUNDLE_PERMITTED_FILENAMES = {
+    "01-producer-run/": {
+        "claims-artifact.json",
+        "claims-artifact.sha256",
+        "claims-artifact.bytes",
+        "claims-artifact-provenance.json",
+        "sink-ledger.json",
+        "workflow-metadata.json",
+        "ci-log.txt",
+    },
+    "02-revalidation/": {
+        "claims-artifact-revalidation.json",
+        "revalidation-cli-log.txt",
+        "provider-independence-attestation.md",
+    },
+    "03-reconciliation/": {
+        "reconciliation-report.md",
+        "custody-locker-report.md",
+        # plus the parameterized gy-locker-screening-<run_id>.json (below)
+    },
+    "04-fail-closed-demonstrations/": {
+        "operational-cases.md",
+        "test-coverage-index.md",
+    },
+    "05-publication-readback/": {
+        "release-evidence.json",
+        "claims-artifact-manifest.json",
+        "stable-pointer.json",
+        "readback-report.md",
+    },
+}
+SCREENING_ARTIFACT_DIR = "03-reconciliation/"
+SCREENING_ARTIFACT_PREFIX = "gy-locker-screening-"
+SCREENING_ARTIFACT_SUFFIX = ".json"
+
+
+def bundle_path_set_error(files):
+    """GY-D5-AGENT-REVIEW-001 §6.2: fail-closed validation of the frozen
+    bundle's path set. Returns an error message for the first violation, or
+    None if every entry is a permitted pre-review evidence path. Duplicate
+    paths, excluded post-review records (MANIFEST.json, anything under
+    06-review/ or 07-owner-acceptance/), and any path outside the bundle
+    directory specification are violations — they must produce a validation
+    failure, never be silently filtered."""
+    seen = set()
+    for f in files:
+        path = f["path"]
+        if path in seen:
+            return (
+                f"duplicate bundle path: {path!r} appears more than once "
+                "(each frozen file is listed exactly once)"
+            )
+        seen.add(path)
+        if path == "MANIFEST.json" or path.endswith("/MANIFEST.json"):
+            return (
+                f"excluded path in frozen bundle: {path!r} — MANIFEST.json "
+                "is finalized after the review (§6.1 step 7) and is "
+                "integrity-pinned by its detached self-digest (§6.1 step 8), "
+                "never by the frozen bundle digest"
+            )
+        if path.startswith(BUNDLE_EXCLUDED_PREFIXES):
+            return (
+                f"excluded path in frozen bundle: {path!r} — post-review "
+                "records under 06-review/ and 07-owner-acceptance/ are "
+                "written after the bundle digest exists and must never "
+                "enter its preimage (§6.2 boundary rules 2-3)"
+            )
+        if not path.startswith(BUNDLE_INCLUDED_SECTIONS):
+            return (
+                f"unexpected path in frozen bundle: {path!r} — only frozen "
+                "pre-review evidence files under "
+                + ", ".join(s.rstrip('/') for s in BUNDLE_INCLUDED_SECTIONS)
+                + " appear in the bundle directory specification "
+                "(evidence-bundle-template.md §1); hidden files, OS "
+                "metadata, and editor artifacts are never included"
+            )
+        if (
+            "\\" in path
+            or path.startswith("/")
+            or ".." in path.split("/")
+            or any(component == "" for component in path.split("/"))
+        ):
+            return (
+                f"malformed bundle path: {path!r} — paths are relative "
+                "POSIX paths exactly as in the bundle directory "
+                "specification"
+            )
+        directory, filename = path.rsplit("/", 1)
+        permitted = BUNDLE_PERMITTED_FILENAMES.get(directory + "/", set())
+        is_screening_artifact = (
+            directory + "/" == SCREENING_ARTIFACT_DIR
+            and filename.startswith(SCREENING_ARTIFACT_PREFIX)
+            and filename.endswith(SCREENING_ARTIFACT_SUFFIX)
+            and len(filename)
+            > len(SCREENING_ARTIFACT_PREFIX) + len(SCREENING_ARTIFACT_SUFFIX)
+        )
+        if filename not in permitted and not is_screening_artifact:
+            return (
+                f"unexpected path in frozen bundle: {path!r} — not in the "
+                "bundle directory specification "
+                "(evidence-bundle-template.md §1)"
+            )
+    return None
+
 
 def bundle_digest(files):
     """GY-D5-AGENT-REVIEW-001 §6.2: evidence-bundle digest over the frozen
     pre-review bundle. `files` is a list of {path, byte_length, sha256}
-    entries (order-independent; sorted here by UTF-8 relative path)."""
+    entries (order-independent; sorted here by UTF-8 relative path). The
+    path set is validated FIRST (§6.2 boundaries): duplicates, excluded
+    post-review records (MANIFEST.json, 06-review/, 07-owner-acceptance/),
+    and paths outside the bundle directory specification raise ValueError —
+    invalid entries are never silently filtered out before hashing."""
+    violation = bundle_path_set_error(files)
+    if violation is not None:
+        raise ValueError("frozen bundle path set rejected: " + violation)
     entries = sorted(
         (
             {
@@ -1228,51 +1356,151 @@ def main():
     )
 
     # D-3: adding, removing, renaming, or substituting an included file is
-    # detected.
+    # detected. Add/remove/rename keep the path set within the permitted
+    # bundle directory specification (an in-spec file the vector set omits;
+    # a fresh screening-artifact run_id), so the digest itself changes;
+    # renaming to a NON-permitted name must instead fail closed (D-3e).
     d3_added = bundle_vector_files + [
         {
-            "path": "05-publication-readback/extra-readback-note.md",
+            "path": "05-publication-readback/readback-report.md",
             "byte_length": 12,
             "sha256": "ab" * 32,
         }
     ]
     d3_removed = bundle_vector_files[:-1]
     d3_renamed = copy.deepcopy(bundle_vector_files)
-    d3_renamed[0]["path"] = d3_renamed[0]["path"] + ".bak"
+    screening_idx = next(
+        i
+        for i, f in enumerate(d3_renamed)
+        if f["path"].startswith("03-reconciliation/gy-locker-screening-")
+    )
+    # the screening artifact is the only parameterized name in the
+    # directory specification: a different run_id is a permitted rename
+    d3_renamed[screening_idx]["path"] = (
+        "03-reconciliation/gy-locker-screening-renamed-run.json"
+    )
     d3_substituted = copy.deepcopy(bundle_vector_files)
     d3_substituted[1]["sha256"] = "cd" * 32  # same path, same length, other bytes
-    report(
-        "D-3 adding, removing, renaming, or substituting an included file "
-        "changes the bundle digest (file_count and entries both bind)",
+    d3_ok = (
         bundle_digest(d3_added)[0] != d1_digest
         and bundle_digest(d3_removed)[0] != d1_digest
         and bundle_digest(d3_renamed)[0] != d1_digest
-        and bundle_digest(d3_substituted)[0] != d1_digest,
+        and bundle_digest(d3_substituted)[0] != d1_digest
+    )
+    report(
+        "D-3 adding, removing, renaming, or substituting an included file "
+        "changes the bundle digest (file_count and entries both bind; "
+        "add/rename stay within the permitted directory specification)",
+        d3_ok,
     )
 
-    # D-4: post-review records are excluded — modifying them does not alter
-    # the digest of the frozen pre-review bundle.
+    # D-3x (fail-closed path set): the digest helper validates the permitted
+    # frozen-bundle path set FIRST (GY-D5-AGENT-REVIEW-001 §6.2, evidence-
+    # bundle-template.md §1) and raises ValueError on any violation — invalid
+    # entries are never silently filtered out before hashing.
+    def assert_path_rejected(name, files):
+        try:
+            bundle_digest(files)
+            report(name, False, "bundle_digest accepted an invalid path set")
+        except ValueError:
+            report(name, True)
+
+    d3x_dup = copy.deepcopy(bundle_vector_files)
+    d3x_dup.append(dict(d3x_dup[0]))
+    assert_path_rejected(
+        "D-3a a duplicate path in the frozen bundle listing is rejected "
+        "(fail closed — never silently de-duplicated)",
+        d3x_dup,
+    )
+    assert_path_rejected(
+        "D-3b MANIFEST.json is rejected as a frozen-bundle input "
+        "(finalized after the review; pinned by its detached self-digest)",
+        bundle_vector_files
+        + [{"path": "MANIFEST.json", "byte_length": 10, "sha256": "11" * 32}],
+    )
+    assert_path_rejected(
+        "D-3c a file under 06-review/ is rejected as a frozen-bundle input "
+        "(post-review record; must never enter the preimage)",
+        bundle_vector_files
+        + [
+            {
+                "path": "06-review/independent-review-report.md",
+                "byte_length": 999,
+                "sha256": "ee" * 32,
+            }
+        ],
+    )
+    assert_path_rejected(
+        "D-3d a file under 07-owner-acceptance/ is rejected as a "
+        "frozen-bundle input (post-review owner record; must never enter "
+        "the preimage)",
+        bundle_vector_files
+        + [
+            {
+                "path": "07-owner-acceptance/D5-ACCEPTANCE-RECORD.md",
+                "byte_length": 500,
+                "sha256": "22" * 32,
+            }
+        ],
+    )
+    assert_path_rejected(
+        "D-3e an unexpected path is rejected as a frozen-bundle input "
+        "(not in the bundle directory specification: a new file inside a "
+        "permitted section and a file in an unlisted section both fail "
+        "closed)",
+        bundle_vector_files
+        + [
+            {
+                "path": "05-publication-readback/extra-readback-note.md",
+                "byte_length": 12,
+                "sha256": "ab" * 32,
+            }
+        ]
+        + [
+            {
+                "path": "00-pre-review/notes.md",
+                "byte_length": 5,
+                "sha256": "33" * 32,
+            }
+        ],
+    )
+    assert_path_rejected(
+        "D-3f renaming an included file to a non-permitted name "
+        "(claims-artifact.json.bak — editor artifact) is rejected",
+        [dict(f, path=f["path"] + ".bak") for f in bundle_vector_files[:1]],
+    )
+
+    # D-4: post-review records are excluded — the frozen digest is
+    # independent of them, and they cannot enter the digest input at all.
     d4_after_review = copy.deepcopy(bundle_vector_files)
     report(
         "D-4a recomputing the frozen bundle digest after the post-review "
         "records exist yields the identical digest (MANIFEST.json, "
-        "06-review/, 07-owner-acceptance/ are not preimage inputs)",
+        "06-review/, 07-owner-acceptance/ are not preimage inputs — and "
+        "cannot be: D-3b/D-3c/D-3d reject them fail-closed)",
         bundle_digest(d4_after_review)[0] == d1_digest,
     )
-    d4_with_report = bundle_vector_files + [
-        {
-            "path": "06-review/independent-review-report.md",
-            "byte_length": 999,
-            "sha256": "ee" * 32,
-        }
-    ]
+    d4b_rejected = False
+    try:
+        bundle_digest(
+            bundle_vector_files
+            + [
+                {
+                    "path": "06-review/independent-review-report.md",
+                    "byte_length": 999,
+                    "sha256": "ee" * 32,
+                }
+            ]
+        )
+    except ValueError:
+        d4b_rejected = True
     report(
-        "D-4b had the reviewer-attestation records been included, inserting "
-        "the final attestation WOULD have changed the digest — pinning that "
-        "the recipe's exclusion of 06-review/ + 07-owner-acceptance/ is "
-        "load-bearing (the digest of the frozen bundle is independent of "
-        "post-review record bytes)",
-        bundle_digest(d4_with_report)[0] != d1_digest,
+        "D-4b inserting the final attestation into the bundle input is "
+        "rejected fail-closed — the exclusion of 06-review/ + "
+        "07-owner-acceptance/ is load-bearing: the digest of the frozen "
+        "pre-review bundle is independent of post-review record bytes "
+        "because those records can never enter its preimage",
+        d4b_rejected,
     )
 
     # D-5: frozen screening form — the post-review attestation completion
@@ -1394,8 +1622,18 @@ def main():
             "signoff_ref": "06-review/sign-off.md",
         },
     }
-    wf_manifest_bytes = jcs_canonicalize(wf_manifest).encode("utf-8")
-    wf_manifest_self_digest = hashlib.sha256(wf_manifest_bytes).hexdigest()
+    # The MANIFEST self-digest (§6.1 step 8) is the lowercase-hex SHA-256 of
+    # the EXACT final MANIFEST.json bytes as written — no JCS
+    # canonicalization, reserialization, whitespace normalization, or any
+    # other transformation. The final bytes here are the 2-space-indented
+    # UTF-8 JSON the MANIFEST template writes (with a trailing newline),
+    # whose member order is the written order, NOT the RFC 8785 sorted
+    # order — so the raw-byte digest and the canonical-serialization digest
+    # of the same object differ, and D-9e pins that distinction.
+    wf_manifest_final_bytes = (
+        json.dumps(wf_manifest, indent=2, ensure_ascii=False) + "\n"
+    ).encode("utf-8")
+    wf_manifest_self_digest = hashlib.sha256(wf_manifest_final_bytes).hexdigest()
     wf_signoff_text = (
         "attestation_record_digest_sha256: " + wf_record_digest + "\n"
         "MANIFEST self-digest: " + wf_manifest_self_digest + "\n"
@@ -1404,7 +1642,7 @@ def main():
         # every stored digest recomputes from its defined preimage
         manifest_digest(wf_completed)[0] == wf_manifest_sha
         and hashlib.sha256(wf_report_text.encode("utf-8")).hexdigest() == wf_record_digest
-        and hashlib.sha256(wf_manifest_bytes).hexdigest() == wf_manifest_self_digest
+        and hashlib.sha256(wf_manifest_final_bytes).hexdigest() == wf_manifest_self_digest
         # the frozen bundle digest is still recomputable AFTER all
         # post-review records exist (no circular dependency)
         and bundle_digest(wf_frozen_files)[0] == wf_bundle_digest
@@ -1444,10 +1682,24 @@ def main():
     )
     wf_tampered_manifest = copy.deepcopy(wf_manifest)
     wf_tampered_manifest["review"]["evidence_bundle_digest_sha256"] = "00" * 32
+    wf_tampered_manifest_final_bytes = (
+        json.dumps(wf_tampered_manifest, indent=2, ensure_ascii=False) + "\n"
+    ).encode("utf-8")
     report(
         "D-9d tampering a covered MANIFEST review field invalidates the "
-        "detached MANIFEST self-digest",
-        hashlib.sha256(jcs_canonicalize(wf_tampered_manifest).encode("utf-8")).hexdigest()
+        "detached MANIFEST self-digest (SHA-256 over the exact final bytes "
+        "of the tampered MANIFEST.json no longer matches)",
+        hashlib.sha256(wf_tampered_manifest_final_bytes).hexdigest()
+        != wf_manifest_self_digest,
+    )
+    report(
+        "D-9e the MANIFEST self-digest is the SHA-256 of the EXACT final "
+        "MANIFEST.json bytes — not of a canonicalized or reserialized form: "
+        "the RFC 8785 canonicalization of the same object hashes to a "
+        "DIFFERENT value, pinning the raw-byte recipe of §6.1 step 8 (the "
+        "evidence-bundle digest recipe of §6.2, which IS canonicalized, is "
+        "a distinct procedure and is unchanged)",
+        hashlib.sha256(jcs_canonicalize(wf_manifest).encode("utf-8")).hexdigest()
         != wf_manifest_self_digest,
     )
 
