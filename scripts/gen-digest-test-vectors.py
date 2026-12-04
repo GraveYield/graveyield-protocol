@@ -14,7 +14,6 @@ of CI.)
 import hashlib
 import importlib.util
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -187,7 +186,6 @@ def build():
     # available locally, tell the maintainer to run it before committing.
     raw = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
     VECTORS_PATH.write_text(raw, encoding="utf-8")
-    formatted = False
     try:
         subprocess.run(
             ["npx", "--no-install", "prettier", "--write", str(VECTORS_PATH)],
@@ -195,7 +193,6 @@ def build():
             capture_output=True,
             text=True,
         )
-        formatted = True
         print("formatted with: npx prettier --write")
     except (OSError, subprocess.CalledProcessError) as exc:
         print(
