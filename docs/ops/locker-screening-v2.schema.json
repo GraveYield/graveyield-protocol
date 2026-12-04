@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "gy.locker-screening.v2",
   "title": "GY manual locker-screening artifact (gy.locker-screening.v2)",
-  "description": "Validation schema for the per-(run_id, pool) screening evidence artifact required by docs/ops/GY-OPS-RB-05.md R7 (runbook v1.1.0). Version 2 was introduced by the owner-directed independent-agent-review amendment (docs/decisions/GY-D5-AGENT-REVIEW-001.md, 2026-12-04): the v1 reviewer countersignature object is replaced by a structured reviewer_attestation that may record either a human reviewer (countersignature) or an independent agent reviewer (reproducible attestation fields). The v1 schema (gy.locker-screening.v1) remains unchanged as the contract for artifacts produced under runbook v1.0.0; the meaning of v1 is NOT redefined. Independent review remains mandatory for a qualified PASS in both versions; owner approvals remain separate and are never granted by a reviewer attestation.",
+  "description": "Validation schema for the per-(run_id, pool) screening evidence artifact required by docs/ops/GY-OPS-RB-05.md R7 (runbook v1.1.0). Version 2 was introduced by the owner-directed independent-agent-review amendment (docs/decisions/GY-D5-AGENT-REVIEW-001.md, 2026-12-04) and tightened in its revision 2: the structured reviewer_attestation REQUIRES an independent agent reviewer (separate fresh-context invocation, read-only evidence, reproducible attestation fields). A human reviewer identity or countersignature is NOT a permitted v2 reviewer kind — it satisfies only the historical gy.locker-screening.v1 contract for artifacts produced under runbook v1.0.0, whose meaning is NOT redefined. Independent review remains mandatory for a qualified PASS; owner approvals remain separate and are never granted by a reviewer attestation. Digest calculation boundaries for evidence_bundle_digest_sha256 and attestation_record_digest_sha256 are defined normatively in docs/decisions/GY-D5-AGENT-REVIEW-001.md §6 (non-circular, detached-digest design).",
   "type": "object",
   "required": [
     "schema",
@@ -343,8 +343,8 @@
       "additionalProperties": false,
       "properties": {
         "reviewer_kind": {
-          "enum": ["independent-agent", "human"],
-          "description": "Which reviewer type produced this attestation. independent-agent: a separate agent invocation per GY-D5-AGENT-REVIEW-001 (never the producer/operator agent, never a human signature). human: a human independent reviewer countersigning per GY-OPS-RB-05 v1.0.0 R8 precedent."
+          "const": "independent-agent",
+          "description": "The reviewer kind of every v2 attestation: independent-agent — a separate agent invocation per GY-D5-AGENT-REVIEW-001 (never the producer/operator agent, never a human signature). Revision 2 tightening: \"human\" is not a permitted v2 reviewer kind; a human reviewer countersignature satisfies only the historical gy.locker-screening.v1 contract (runbook v1.0.0 artifacts), never this v2 contract."
         },
         "reviewed_at": {
           "type": "string",
@@ -392,7 +392,7 @@
         },
         "evidence_bundle_digest_sha256": {
           "$ref": "#/$defs/sha256",
-          "description": "SHA-256 of the exact evidence bundle (or bundle manifest) bytes reviewed (required for independent-agent)."
+          "description": "SHA-256 of the frozen pre-review evidence bundle reviewed, computed per the non-circular recipe of GY-D5-AGENT-REVIEW-001 §6: over the RFC 8785 (JCS) canonicalization of {schema: graveyield.d5-evidence-bundle-digest.v1, file_count, files[]} where files[] lists every frozen bundle file under sections 01-05 (relative path, exact byte_length, lowercase-hex content sha256), sorted by UTF-8 relative path. Excluded from the preimage: MANIFEST.json itself, all 06-review/ and 07-owner-acceptance/ records, and any file not in the bundle directory specification. The screening artifact's entry records its frozen form — the artifact minus manifest_sha256 and minus reviewer_attestation, RFC 8785 canonicalized — so the post-review completion of reviewer_attestation does not alter the digest of the frozen pre-review bundle (required for independent-agent)."
         },
         "evidence_artifact_digests": {
           "type": "array",
@@ -425,65 +425,29 @@
         },
         "attestation_record_digest_sha256": {
           "$ref": "#/$defs/sha256",
-          "description": "SHA-256 of the durable attestation record this object summarizes (06-review/independent-review-report.md) — a later reviewer recomputes it to establish whether the record has changed since the attestation was produced (required for independent-agent)."
+          "description": "SHA-256 of the exact UTF-8 bytes of the durable attestation record this object summarizes (06-review/independent-review-report.md) — a later reviewer recomputes it from the retained record bytes to establish whether the record has changed since the attestation was produced. Detached, non-circular design per GY-D5-AGENT-REVIEW-001 §6: the record itself MUST NOT contain this digest; the digest is stored only in detached locations (this field, the MANIFEST review object, and 06-review/sign-off.md). A digest is an integrity reference only: it does not authenticate the reviewer's identity or independence and is not a cryptographic signature (required for independent-agent)."
         },
         "integrity_limits_note": {
           "const": "Digests in this attestation are integrity references only: they detect record tampering but do not authenticate the reviewer's identity or independence and are not cryptographic signatures. This attestation is not a human signature. Owner approval is a separate, owner-only act and is not granted by this verdict.",
           "description": "Mandatory integrity-limits acknowledgement (exact wording enforced)."
-        },
-        "identity": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Human reviewer identity (required for the human variant)."
-        },
-        "countersignature": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Human reviewer countersignature record (required for the human variant; RB-05 v1.0.0 R8 precedent)."
         }
       },
-      "allOf": [
-        {
-          "if": {
-            "required": ["reviewer_kind"],
-            "properties": {
-              "reviewer_kind": {
-                "const": "independent-agent"
-              }
-            }
-          },
-          "then": {
-            "required": [
-              "reviewed_at",
-              "agent_identity",
-              "agent_model_version",
-              "reviewer_invocation_identity",
-              "review_scope",
-              "review_procedure",
-              "evidence_bundle_digest_sha256",
-              "evidence_artifact_digests",
-              "findings",
-              "verdict",
-              "attestation_record_digest_sha256",
-              "integrity_limits_note"
-            ]
-          }
-        },
-        {
-          "if": {
-            "required": ["reviewer_kind"],
-            "properties": {
-              "reviewer_kind": {
-                "const": "human"
-              }
-            }
-          },
-          "then": {
-            "required": ["reviewed_at", "identity", "countersignature"]
-          }
-        }
+      "required": [
+        "reviewer_kind",
+        "reviewed_at",
+        "agent_identity",
+        "agent_model_version",
+        "reviewer_invocation_identity",
+        "review_scope",
+        "review_procedure",
+        "evidence_bundle_digest_sha256",
+        "evidence_artifact_digests",
+        "findings",
+        "verdict",
+        "attestation_record_digest_sha256",
+        "integrity_limits_note"
       ],
-      "description": "Independent reviewer attestation (R8). Required, non-null, and internally complete for a qualified PASS; enforced by the conditional below. Per GY-OPS-RB-05 v1.1.0 and GY-D5-AGENT-REVIEW-001: an agent attestation must never be formatted or worded as a human signature; digest fields provide integrity checking, not identity authentication. Owner approval is separate."
+      "description": "Independent-agent reviewer attestation (R8), mandatory for a qualified PASS. Revision 2: the complete agent-attestation structure is required for every attestation object — reviewer_kind is fixed to the single value independent-agent, so a human reviewer identity or human countersignature alone (or at all) cannot satisfy the v2 reviewer requirement; missing, empty, malformed, or incomplete agent-attestation fields fail validation. Per GY-OPS-RB-05 v1.1.0 and GY-D5-AGENT-REVIEW-001: the reviewer must be a separate invocation from the producer/operator with fresh context and read-only access to the evidence reviewed; an agent attestation must never be formatted or worded as a human signature; digest fields provide integrity checking, not identity authentication. Owner approval (acceptance OD-7/B-8, sink exclusions D-04-D, producer/publication authorization) remains separate, mandatory, and owner-only."
     }
   },
   "allOf": [

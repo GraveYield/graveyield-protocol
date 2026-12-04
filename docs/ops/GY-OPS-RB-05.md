@@ -2,18 +2,23 @@
 
 - **Version:** 1.1.0
 - **Status:** OWNER-RATIFIED FOR M1
-- **Amendment (2026-12-04, GY-D5-AGENT-REVIEW-001):** the independent
+- **Amendment (2026-12-04, GY-D5-AGENT-REVIEW-001; revision 2):** the independent
   reviewer role (§2, R8) may be filled by a qualified independent AGENT
   reviewer (separate invocation, fresh context, read-only evidence,
   independent verification, reproducible attestation). Agent review is never
   represented as a human signature. Artifacts produced from this amendment
   date use schema `gy.locker-screening.v2`
-  (`docs/ops/locker-screening-v2.schema.json`, structured
-  `reviewer_attestation` supporting human or independent-agent reviewers);
-  the v1.0.0 wording below records the human-countersignature precedent and
-  `gy.locker-screening.v1` remains the contract for artifacts produced under
-  runbook v1.0.0. Owner approvals (inventory ratification, benign-custody
-  reclassification) are unchanged.
+  (`docs/ops/locker-screening-v2.schema.json`), whose reviewer contract —
+  tightened in decision-record revision 2 — REQUIRES the structured
+  independent-agent attestation: `reviewer_kind` is fixed to
+  `independent-agent` and a human reviewer identity or countersignature is
+  NOT a permitted v2 attestation (the human countersignature satisfies only
+  the historical runbook v1.0.0 wording below and `gy.locker-screening.v1`,
+  the contract for artifacts produced under runbook v1.0.0, whose meaning is
+  not redefined). The normative, non-circular digest calculation boundaries
+  for the review digests are defined in `GY-D5-AGENT-REVIEW-001` §6 and are
+  enforced in CI with committed test vectors. Owner approvals (inventory
+  ratification, benign-custody reclassification) are unchanged.
 - **Decision:** DR-003 / D-05 / Q-04
 - **Scope:** Protocol-wide, inventory-scoped best-effort screening
 - **Mandatory limitation:** Best-effort screening against a ratified inventory — not universal detection.
@@ -27,7 +32,7 @@ A PASS is always qualified. It means no lock was found within the exact queried 
 ## 2. Roles
 
 - **Operator:** performs the checks, captures raw responses, produces the artifact, and signs the result.
-- **Independent reviewer:** independently re-executes the UNCX check, samples per-locker queries and generic custody enumeration, verifies the hashes and inventory version, and attests the determination — a human reviewer countersigns; an independent agent reviewer produces the structured attestation required by schema `gy.locker-screening.v2` (per `GY-D5-AGENT-REVIEW-001`: separate agent identity, separate invocation with fresh context, read-only evidence, independent re-verification, reproducible attestation; never a human signature).
+- **Independent reviewer:** independently re-executes the UNCX check, samples per-locker queries and generic custody enumeration, verifies the hashes and inventory version, and attests the determination — for runbook v1.1.0 artifacts (`gy.locker-screening.v2`) the reviewer MUST be an independent agent reviewer producing the structured attestation required by schema `gy.locker-screening.v2` (per `GY-D5-AGENT-REVIEW-001`: separate agent identity, separate invocation with fresh context, read-only evidence, independent re-verification, reproducible attestation; never a human signature, and never a human countersignature — that satisfies only the historical v1.0.0 contract).
 - A record without both operator signature and independent reviewer attestation is incomplete and cannot be used as a qualified PASS.
 
 ## 3. Required inputs
@@ -149,7 +154,7 @@ Create one artifact per `(run_id, pool)` using schema `gy.locker-screening.v2` (
 - snapshotter cross-check and reconciliation status;
 - determination and disqualifying evidence;
 - limitations acknowledgement;
-- operator signature and reviewer attestation (human countersignature, or the structured independent-agent attestation of the v2 schema);
+- operator signature and the mandatory independent-agent reviewer attestation of the v2 schema (a human countersignature satisfies only the historical v1.0.0 contract);
 - deterministic SHA-256 manifest (recipe below) and retention date.
 
 **Deterministic manifest hashing (mandatory).** `manifest_sha256` is computed over the completed artifact itself, never over the separate evidence files it references:
@@ -166,21 +171,25 @@ Retain for the certification lifetime plus at least two years, or longer if a la
 
 ### R8 — Independent review
 
-The reviewer must (human reviewer or independent agent reviewer per the
-amendment above):
-1. re-execute R2;
-2. sample and verify R3 queries and filters;
-3. independently sample R4 owner aggregation and classifications;
-4. verify the artifact hashes and manifest;
-5. confirm that no unknown custodian was passed;
-6. attest the determination — a human reviewer countersigns; an independent
-   agent reviewer records the structured attestation of the v2 schema
-   (`reviewer_attestation`: agent identity and model/version, invocation
-   identity, review scope, review-procedure name/version/digest,
-   evidence-bundle digest, per-artifact digests, findings, verdict,
-   attestation-record digest, and the pinned integrity-limits note). The
-   attestation is an agent record, never a human signature; its digests are
-   integrity references, not identity authentication.
+The reviewer must be a qualified independent agent reviewer (separate
+invocation from the producer/operator with fresh context and read-only access
+to the evidence reviewed, per the amendment above; a human countersignature
+satisfies only the historical runbook v1.0.0 contract and cannot attest a
+v1.1.0 / v2 artifact). The reviewer:
+1. re-executes R2;
+2. samples and verifies R3 queries and filters;
+3. independently samples R4 owner aggregation and classifications;
+4. verifies the artifact hashes and manifest;
+5. confirms that no unknown custodian was passed;
+6. attests the determination — the independent agent reviewer records the
+   structured attestation of the v2 schema (`reviewer_attestation`: agent
+   identity and model/version, invocation identity, review scope,
+   review-procedure name/version/digest, evidence-bundle digest, per-artifact
+   digests, findings, verdict, attestation-record digest, and the pinned
+   integrity-limits note). The attestation is an agent record, never a human
+   signature; its digests are integrity references, not identity
+   authentication, and are computed per the non-circular recipes of
+   `GY-D5-AGENT-REVIEW-001` §6.
 
 ### R9 — Lifecycle placement
 

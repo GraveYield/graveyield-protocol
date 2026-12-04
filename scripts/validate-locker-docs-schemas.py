@@ -34,6 +34,18 @@ Checks performed:
      owner-approval key is rejected, and the integrity-limits wording
      recording that a verdict never grants owner approval is pinned by a
      const constraint.
+ 10. Digest calculation boundaries (GY-D5-AGENT-REVIEW-001 §6, revision 2):
+     committed bundle-digest vectors (frozen pre-review bundle preimage
+     graveyield.d5-evidence-bundle-digest.v1, entries sorted by UTF-8 path)
+     and attestation-record vectors (SHA-256 of the record's exact UTF-8
+     bytes) reproduce, with live Node.js cross-checks; the D matrix proves
+     determinism, tamper detection, exclusion of post-review records, frozen
+     screening-form stability, non-circularity, and the cycle-free workflow
+     order; the MANIFEST template contains no field carrying its own digest.
+ 11. v2 reviewer contract (revision 2): reviewer_kind is const
+     independent-agent; a complete human countersignature attestation is
+     REJECTED for v2; no human identity/countersignature channel exists in
+     the v2 attestation contract; the v1 schema contract is unchanged.
 
 Negative-test matrix (fail-closed constraints must actually reject):
   T1  qualified PASS without a reviewer countersignature is rejected
@@ -41,6 +53,20 @@ Negative-test matrix (fail-closed constraints must actually reject):
   T1v2 qualified PASS without a complete reviewer_attestation is rejected
       under gy.locker-screening.v2 (absent / null / empty required fields /
       malformed digests / unknown reviewer_kind / altered integrity note)
+  T8  v2 attestation completeness matrix; T8k/T8l (revision 2): a human
+      reviewer_kind attestation — even complete — and any attestation
+      carrying a countersignature field are REJECTED (v2 requires
+      independent-agent review)
+  T10 structural contract checks: v2 requires independent-agent review with
+      the full field set; the v1 contract (human countersignature for
+      runbook v1.0.0 artifacts) is unchanged and contains no v2 concepts;
+      the MANIFEST template review object contains no self-digest field
+  D   digest-boundary matrix (GY-D5-AGENT-REVIEW-001 §6): determinism,
+      content-change detection, add/remove/rename/substitute detection,
+      post-review-record exclusion, frozen screening-form stability,
+      attestation-record reproducibility, self-reference impossibility,
+      covered-field tamper detection, and the cycle-free freeze → review →
+      attestation → MANIFEST → sign-off workflow
   T2  marker_present=true without TokenLock evidence is rejected
       (absent / null / empty array / malformed hash accepted case included)
   T3  Token-2022 mint without explicit extension records is rejected
@@ -290,6 +316,69 @@ def manifest_digest(artifact):
 
 
 # --------------------------------------------------------------------------
+# Digest calculation boundaries (GY-D5-AGENT-REVIEW-001 §6, revision 2).
+#
+# evidence_bundle_digest_sha256 — the frozen pre-review bundle digest. The
+# preimage is a single RFC 8785-canonicalized JSON object: the preimage schema
+# literal (domain separation), the exact file count, and one entry per frozen
+# bundle file {path, byte_length, sha256} sorted by UTF-8 relative path.
+# MANIFEST.json itself and all 06-review/ + 07-owner-acceptance/ records are
+# EXCLUDED (they do not exist at freeze time / are post-review), and the
+# screening artifact's entry records its FROZEN FORM (the artifact minus
+# manifest_sha256 and minus reviewer_attestation, RFC 8785 canonicalized) so
+# that the post-review attestation completion cannot alter the digest of the
+# frozen pre-review bundle.
+#
+# attestation_record_digest_sha256 — SHA-256 over the exact UTF-8 bytes of
+# 06-review/independent-review-report.md. The record never contains its own
+# digest; the digest is stored only in detached locations (the screening
+# artifact's reviewer_attestation, the MANIFEST review object, sign-off.md).
+#
+# Both digests are integrity references only: they do not authenticate
+# reviewer identity or independence and are not cryptographic signatures.
+# --------------------------------------------------------------------------
+
+BUNDLE_DIGEST_SCHEMA = "graveyield.d5-evidence-bundle-digest.v1"
+
+
+def bundle_digest(files):
+    """GY-D5-AGENT-REVIEW-001 §6.2: evidence-bundle digest over the frozen
+    pre-review bundle. `files` is a list of {path, byte_length, sha256}
+    entries (order-independent; sorted here by UTF-8 relative path)."""
+    entries = sorted(
+        (
+            {
+                "path": f["path"],
+                "byte_length": f["byte_length"],
+                "sha256": f["sha256"],
+            }
+            for f in files
+        ),
+        key=lambda entry: entry["path"].encode("utf-8"),
+    )
+    preimage = {
+        "schema": BUNDLE_DIGEST_SCHEMA,
+        "file_count": len(entries),
+        "files": entries,
+    }
+    canonical = jcs_canonicalize(preimage)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest(), canonical
+
+
+def frozen_screening_digest(artifact):
+    """GY-D5-AGENT-REVIEW-001 §6.2 boundary rule 4: the frozen form of a
+    screening artifact — the artifact minus manifest_sha256 and minus
+    reviewer_attestation, RFC 8785 canonicalized. Returns (digest, byte_length)
+    of that canonical frozen form."""
+    body = copy.deepcopy(artifact)
+    body.pop("manifest_sha256", None)
+    body.pop("reviewer_attestation", None)
+    canonical = jcs_canonicalize(body)
+    encoded = canonical.encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest(), len(encoded)
+
+
+# --------------------------------------------------------------------------
 # Strict JSON parsing (GY-OPS-RB-05 R7 input hygiene).
 #
 # Python's json.loads() silently accepts duplicate object keys (last value
@@ -411,6 +500,24 @@ const schemaV2 = JSON.parse(fs.readFileSync('docs/ops/locker-screening-v2.schema
 const exV2 = JSON.parse(JSON.stringify(schemaV2.examples[0]));
 delete exV2.manifest_sha256;
 out.exampleV2 = { canonical: jcs(exV2), sha256: sha(jcs(exV2)) };
+// evidence-bundle digest vectors (GY-D5-AGENT-REVIEW-001 §6.2): entries sorted
+// by UTF-8 relative path, then RFC 8785 canonicalization of the preimage object
+out.bundleVectors = {};
+for (const v of vectors.bundle_digest_vectors || []) {
+  const entries = v.files
+    .slice()
+    .sort((a, b) => Buffer.compare(Buffer.from(a.path, 'utf8'), Buffer.from(b.path, 'utf8')))
+    .map(f => ({ path: f.path, byte_length: f.byte_length, sha256: f.sha256 }));
+  const preimage = { schema: 'graveyield.d5-evidence-bundle-digest.v1', file_count: entries.length, files: entries };
+  out.bundleVectors[v.name] = { canonical: jcs(preimage), sha256: sha(jcs(preimage)) };
+}
+// attestation-record digest vectors (§6.3): SHA-256 of the exact UTF-8 bytes
+out.recordVectors = {};
+for (const v of vectors.attestation_record_vectors || []) {
+  out.recordVectors[v.name] = {
+    sha256: crypto.createHash('sha256').update(Buffer.from(v.record_utf8, 'utf8')).digest('hex'),
+  };
+}
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -619,6 +726,50 @@ def main():
         "; ".join(vector_failures),
     )
 
+    # ---- Committed evidence-bundle digest vectors (GADR-001 §6.2) ----------
+    bundle_vector_results = {}
+    bundle_failures = []
+    for vector in vectors_doc.get("bundle_digest_vectors", []):
+        name = vector["name"]
+        digest, canonical = bundle_digest(vector["files"])
+        bundle_vector_results[name] = digest
+        ok = (
+            canonical == vector["expected_preimage_canonical"]
+            and digest == vector["expected_sha256"]
+            and len(canonical.encode("utf-8")) == vector["expected_preimage_byte_length"]
+        )
+        if not ok:
+            bundle_failures.append(
+                f"{name}: canonical_match={canonical == vector['expected_preimage_canonical']} "
+                f"digest_match={digest == vector['expected_sha256']} "
+                f"len_match={len(canonical.encode('utf-8')) == vector['expected_preimage_byte_length']}"
+            )
+    report(
+        f"F1e committed evidence-bundle digest vectors reproduce the frozen "
+        f"pre-review preimage, byte length, and SHA-256 ({len(bundle_vector_results)} vectors)",
+        not bundle_failures,
+        "; ".join(bundle_failures),
+    )
+
+    # ---- Committed attestation-record digest vectors (GADR-001 §6.3) -------
+    record_vector_results = {}
+    record_failures = []
+    for vector in vectors_doc.get("attestation_record_vectors", []):
+        name = vector["name"]
+        digest = hashlib.sha256(vector["record_utf8"].encode("utf-8")).hexdigest()
+        record_vector_results[name] = digest
+        if (
+            digest != vector["expected_sha256"]
+            or len(vector["record_utf8"].encode("utf-8")) != vector["expected_byte_length"]
+        ):
+            record_failures.append(f"{name}: digest or byte length mismatch")
+    report(
+        f"F1f committed attestation-record digest vectors reproduce the exact "
+        f"UTF-8 byte digests ({len(record_vector_results)} vectors)",
+        not record_failures,
+        "; ".join(record_failures),
+    )
+
     # ---- Screening example manifest (R7) ------------------------------------
     stated = screening_example["manifest_sha256"]
     recomputed, canonical_example = manifest_digest(screening_example)
@@ -692,9 +843,26 @@ def main():
                 node_failures.append("screening example digest differs from Node")
             if node_out["exampleV2"]["sha256"] != stated_v2:
                 node_failures.append("screening v2 example digest differs from Node")
+            for name, got in node_out.get("bundleVectors", {}).items():
+                if got["sha256"] != bundle_vector_results.get(name):
+                    node_failures.append(f"bundle vector {name}: sha256 differs from Node")
+                expected_canonical = next(
+                    (
+                        v["expected_preimage_canonical"]
+                        for v in vectors_doc["bundle_digest_vectors"]
+                        if v["name"] == name
+                    ),
+                    None,
+                )
+                if got["canonical"] != expected_canonical:
+                    node_failures.append(f"bundle vector {name}: canonical differs from Node")
+            for name, got in node_out.get("recordVectors", {}).items():
+                if got["sha256"] != record_vector_results.get(name):
+                    node_failures.append(f"record vector {name}: sha256 differs from Node")
             report(
                 "F1d independent Node.js RFC 8785 cross-check (vectors, RFC "
-                "numbers, string cases, v1+v2 example digests)",
+                "numbers, string cases, v1+v2 example digests, bundle+record "
+                "digest vectors)",
                 not node_failures,
                 "; ".join(node_failures[:6]),
             )
@@ -842,7 +1010,9 @@ def main():
         broken,
     )
 
-    # v2 human variant: identity + countersignature required and sufficient.
+    # v2 requires independent-agent review (revision 2): a complete human
+    # countersignature attestation is NOT a permitted v2 reviewer kind, and
+    # no human-signature channel exists anywhere in the v2 contract.
     v2_human = copy.deepcopy(v2base)
     v2_human["reviewer_attestation"] = {
         "reviewer_kind": "human",
@@ -850,18 +1020,40 @@ def main():
         "identity": "EXAMPLE-human-reviewer",
         "countersignature": "EXAMPLE-countersignature",
     }
-    assert_accepted(
+    assert_rejected(
         "T8k v2 qualified PASS with a complete human reviewer countersignature "
-        "is accepted (human variant preserved)",
+        "attestation is rejected (v2 requires independent-agent review; a human "
+        "countersignature satisfies only the historical v1 contract)",
         screening_v2_validator,
         v2_human,
     )
-    v2_human_broken = copy.deepcopy(v2_human)
-    del v2_human_broken["reviewer_attestation"]["countersignature"]
+    v2_human_minimal = copy.deepcopy(v2_human)
+    del v2_human_minimal["reviewer_attestation"]["countersignature"]
+    del v2_human_minimal["reviewer_attestation"]["identity"]
     assert_rejected(
-        "T8l v2 human variant without countersignature is rejected",
+        "T8l v2 human reviewer identity alone (countersignature without an "
+        "agent attestation, or either human field in any combination) is "
+        "rejected — no human field can satisfy the v2 reviewer requirement",
         screening_v2_validator,
-        v2_human_broken,
+        v2_human_minimal,
+    )
+    v2_agent_plus_counter = copy.deepcopy(v2base)
+    v2_agent_plus_counter["reviewer_attestation"]["countersignature"] = (
+        "EXAMPLE-countersignature"
+    )
+    assert_rejected(
+        "T8l2 v2 attestation carrying a countersignature field is rejected "
+        "(additionalProperties: the v2 contract has no human-signature channel)",
+        screening_v2_validator,
+        v2_agent_plus_counter,
+    )
+    v2_agent_plus_identity = copy.deepcopy(v2base)
+    v2_agent_plus_identity["reviewer_attestation"]["identity"] = "EXAMPLE-human"
+    assert_rejected(
+        "T8l3 v2 attestation carrying a human identity field is rejected "
+        "(additionalProperties: the v2 contract has no human-identity channel)",
+        screening_v2_validator,
+        v2_agent_plus_identity,
     )
 
     # ---- T9: owner-approval separation (v2) ---------------------------------
@@ -901,6 +1093,362 @@ def main():
         "attestation (mirror of the v1 contract)",
         screening_v2_validator,
         v2_non_pass,
+    )
+
+    # ---- T10: v2 requires independent-agent review (structural contract) ----
+    ra_schema = screening_v2_schema["properties"]["reviewer_attestation"]
+    kind_schema = ra_schema["properties"]["reviewer_kind"]
+    report(
+        "T10a v2 reviewer_kind is fixed to the single value independent-agent "
+        "(const; no enum with a human alternative)",
+        kind_schema.get("const") == "independent-agent" and "enum" not in kind_schema,
+        f"reviewer_kind schema: {json.dumps(kind_schema)[:120]}",
+    )
+    leaked = {"identity", "countersignature"} & set(ra_schema["properties"])
+    report(
+        "T10b v2 attestation contract has no human identity/countersignature "
+        "fields (no human-signature channel exists in the v2 contract)",
+        not leaked,
+        f"unexpected keys: {sorted(leaked)}",
+    )
+    required_att = set(ra_schema.get("required", []))
+    expected_required = {
+        "reviewer_kind",
+        "reviewed_at",
+        "agent_identity",
+        "agent_model_version",
+        "reviewer_invocation_identity",
+        "review_scope",
+        "review_procedure",
+        "evidence_bundle_digest_sha256",
+        "evidence_artifact_digests",
+        "findings",
+        "verdict",
+        "attestation_record_digest_sha256",
+        "integrity_limits_note",
+    }
+    report(
+        "T10c the complete agent-attestation structure (all 13 fields) is "
+        "required for every v2 attestation object",
+        expected_required <= required_att,
+        f"missing from required: {sorted(expected_required - required_att)}",
+    )
+    report(
+        "T10d v2 schema description states the independent-agent requirement "
+        "and preserves the v1 historical boundary",
+        "REQUIRES an independent agent reviewer" in screening_v2_schema["description"]
+        and "NOT redefined" in screening_v2_schema["description"],
+    )
+
+    # v1 historical compatibility: the v1 contract is unchanged and contains
+    # no v2 concepts. The v1 qualified-PASS conditional still requires the
+    # reviewer countersignature object (identity + signature).
+    v1_pass_conditional = next(
+        c
+        for c in screening_schema["allOf"]
+        if c.get("if", {})
+        .get("properties", {})
+        .get("determination", {})
+        .get("const")
+        == "QUALIFIED_PASS_WITHIN_QUERIED_INVENTORY"
+    )
+    v1_reviewer_required = set(
+        v1_pass_conditional["then"]["properties"]["reviewer"]["required"]
+    )
+    report(
+        "T10e v1 contract unchanged: a v1 qualified PASS still requires the "
+        "independent reviewer countersignature object (identity + signature)",
+        v1_reviewer_required == {"identity", "signature"},
+        f"v1 reviewer required: {sorted(v1_reviewer_required)}",
+    )
+    report(
+        "T10f v1 schema contains no reviewer_attestation field (v2 concepts "
+        "did not leak into the historical v1 contract)",
+        "reviewer_attestation" not in screening_schema["properties"]
+        and "reviewer_attestation"
+        not in v1_pass_conditional["then"]["properties"]["reviewer"],
+    )
+    report(
+        "T10g v1 schema reviewer object still defines exactly the human "
+        "countersignature fields identity+signature (runbook v1.0.0 precedent "
+        "preserved verbatim)",
+        set(v1_pass_conditional["then"]["properties"]["reviewer"]["properties"])
+        == {"identity", "signature"},
+    )
+
+    # MANIFEST template: no field may carry the MANIFEST's own digest.
+    manifest_template = strict_json_loads(
+        (REPO_ROOT / "docs" / "ops" / "d5-run-preparation" / "MANIFEST.template.json").read_text()
+    )
+    report(
+        "T10h MANIFEST template review object contains no field carrying the "
+        "MANIFEST's own digest (bundle_manifest_sha256 removed as circular)",
+        "bundle_manifest_sha256" not in manifest_template["review"],
+        f"review keys: {sorted(manifest_template['review'])}",
+    )
+    report(
+        "T10i MANIFEST template signoff_ref is a detached path reference to "
+        "06-review/sign-off.md (never a hash of sign-off bytes — that would "
+        "create a sign-off/MANIFEST cycle)",
+        "06-review/sign-off.md" in manifest_template["review"]["signoff_ref"],
+        f"signoff_ref: {manifest_template['review']['signoff_ref'][:120]}",
+    )
+    report(
+        "T10j MANIFEST template review object records the independent-agent "
+        "reviewer contract (no human alternative)",
+        "independent-agent" in manifest_template["review"]["reviewer_kind"]
+        and "human countersignature satisfies only the historical" in manifest_template["review"]["reviewer_kind"],
+    )
+
+    # ---- D matrix: digest calculation boundaries (GADR-001 §6) --------------
+    bundle_vector_files = vectors_doc["bundle_digest_vectors"][0]["files"]
+
+    # D-1: determinism (same frozen bundle -> same digest), order-independent.
+    d1_digest, _ = bundle_digest(bundle_vector_files)
+    d1_shuffled, _ = bundle_digest(list(reversed(bundle_vector_files)))
+    report(
+        "D-1 the same frozen bundle always produces the same digest "
+        "(entry order in the listing is irrelevant)",
+        d1_digest
+        == d1_shuffled
+        == bundle_vector_results[vectors_doc["bundle_digest_vectors"][0]["name"]],
+    )
+
+    # D-2: changing an included file changes the bundle digest (content and
+    # length mutations).
+    d2_content = copy.deepcopy(bundle_vector_files)
+    d2_content[0]["sha256"] = "ff" * 32
+    d2_length = copy.deepcopy(bundle_vector_files)
+    d2_length[0]["byte_length"] = d2_length[0]["byte_length"] + 1
+    report(
+        "D-2 changing an included file's content digest or byte length "
+        "changes the bundle digest",
+        bundle_digest(d2_content)[0] != d1_digest
+        and bundle_digest(d2_length)[0] != d1_digest,
+    )
+
+    # D-3: adding, removing, renaming, or substituting an included file is
+    # detected.
+    d3_added = bundle_vector_files + [
+        {
+            "path": "05-publication-readback/extra-readback-note.md",
+            "byte_length": 12,
+            "sha256": "ab" * 32,
+        }
+    ]
+    d3_removed = bundle_vector_files[:-1]
+    d3_renamed = copy.deepcopy(bundle_vector_files)
+    d3_renamed[0]["path"] = d3_renamed[0]["path"] + ".bak"
+    d3_substituted = copy.deepcopy(bundle_vector_files)
+    d3_substituted[1]["sha256"] = "cd" * 32  # same path, same length, other bytes
+    report(
+        "D-3 adding, removing, renaming, or substituting an included file "
+        "changes the bundle digest (file_count and entries both bind)",
+        bundle_digest(d3_added)[0] != d1_digest
+        and bundle_digest(d3_removed)[0] != d1_digest
+        and bundle_digest(d3_renamed)[0] != d1_digest
+        and bundle_digest(d3_substituted)[0] != d1_digest,
+    )
+
+    # D-4: post-review records are excluded — modifying them does not alter
+    # the digest of the frozen pre-review bundle.
+    d4_after_review = copy.deepcopy(bundle_vector_files)
+    report(
+        "D-4a recomputing the frozen bundle digest after the post-review "
+        "records exist yields the identical digest (MANIFEST.json, "
+        "06-review/, 07-owner-acceptance/ are not preimage inputs)",
+        bundle_digest(d4_after_review)[0] == d1_digest,
+    )
+    d4_with_report = bundle_vector_files + [
+        {
+            "path": "06-review/independent-review-report.md",
+            "byte_length": 999,
+            "sha256": "ee" * 32,
+        }
+    ]
+    report(
+        "D-4b had the reviewer-attestation records been included, inserting "
+        "the final attestation WOULD have changed the digest — pinning that "
+        "the recipe's exclusion of 06-review/ + 07-owner-acceptance/ is "
+        "load-bearing (the digest of the frozen bundle is independent of "
+        "post-review record bytes)",
+        bundle_digest(d4_with_report)[0] != d1_digest,
+    )
+
+    # D-5: frozen screening form — the post-review attestation completion
+    # does not change the frozen entry; operational changes do.
+    frozen_digest, frozen_len = frozen_screening_digest(screening_v2_example)
+    manual_frozen = copy.deepcopy(screening_v2_example)
+    del manual_frozen["manifest_sha256"]
+    del manual_frozen["reviewer_attestation"]
+    manual_frozen_encoded = jcs_canonicalize(manual_frozen).encode("utf-8")
+    report(
+        "D-5a the frozen form of the screening artifact is exactly the "
+        "artifact minus manifest_sha256 and minus reviewer_attestation "
+        "(RFC 8785 canonicalized)",
+        frozen_digest == hashlib.sha256(manual_frozen_encoded).hexdigest()
+        and frozen_len == len(manual_frozen_encoded),
+    )
+    d5_att = copy.deepcopy(screening_v2_example)
+    d5_att["reviewer_attestation"]["verdict"] = (
+        d5_att["reviewer_attestation"]["verdict"] + " amended post-freeze"
+    )
+    report(
+        "D-5b completing or amending reviewer_attestation after the freeze "
+        "does NOT change the frozen-bundle entry for the screening artifact",
+        frozen_screening_digest(d5_att)[0] == frozen_digest,
+    )
+    d5_op = copy.deepcopy(screening_v2_example)
+    d5_op["run_id"] = d5_op["run_id"] + "-OPERATIONAL-CHANGE"
+    report(
+        "D-5c an operational-field change in the screening artifact DOES "
+        "change its frozen-bundle entry",
+        frozen_screening_digest(d5_op)[0] != frozen_digest,
+    )
+    d5_att2 = copy.deepcopy(screening_v2_example)
+    d5_att2["reviewer_attestation"]["findings"] = (
+        d5_att2["reviewer_attestation"]["findings"] + " altered"
+    )
+    report(
+        "D-5d the completed artifact's own RFC 8785 manifest_sha256 still "
+        "covers the reviewer_attestation (any post-freeze attestation change "
+        "invalidates the artifact digest)",
+        manifest_digest(d5_att2)[0] != stated_v2,
+    )
+
+    # D-6/D-7: attestation-record digest — independently reproducible from
+    # the defined preimage; a record can never contain its own digest.
+    d6_vector = next(
+        v for v in vectors_doc["attestation_record_vectors"] if v["name"] == "D-V3"
+    )
+    d6_recomputed = hashlib.sha256(d6_vector["record_utf8"].encode("utf-8")).hexdigest()
+    report(
+        "D-6 the attestation-record digest is independently reproducible from "
+        "the defined preimage (exact UTF-8 bytes of the record)",
+        d6_recomputed == d6_vector["expected_sha256"] == record_vector_results["D-V3"],
+    )
+    d7_self_ref = d6_vector["record_utf8"] + (
+        "attestation_record_digest_sha256: " + d6_recomputed + "\n"
+    )
+    d7_vector = next(
+        v for v in vectors_doc["attestation_record_vectors"] if v["name"] == "D-V4"
+    )
+    report(
+        "D-7 a record containing its own digest can never verify (embedding "
+        "the digest changes the bytes hashed); the committed D-V4 vector "
+        "pins the self-reference demonstration",
+        hashlib.sha256(d7_self_ref.encode("utf-8")).hexdigest() != d6_recomputed
+        and d7_vector["expected_sha256"] != d6_vector["expected_sha256"]
+        and d7_vector["record_utf8"].startswith(d6_vector["record_utf8"]),
+    )
+
+    # D-8: modifying any covered attestation field invalidates the digest.
+    d8_tampered = d6_vector["record_utf8"].replace(
+        "verdict: EXAMPLE", "verdict: TAMPERED"
+    )
+    d8_tampered2 = d6_vector["record_utf8"].replace(
+        "agent_identity: EXAMPLE", "agent_identity: TAMPERED"
+    )
+    report(
+        "D-8 modifying any covered attestation field in the record "
+        "(verdict, agent identity, or any other byte) invalidates the stored "
+        "digest",
+        hashlib.sha256(d8_tampered.encode("utf-8")).hexdigest() != d6_recomputed
+        and hashlib.sha256(d8_tampered2.encode("utf-8")).hexdigest() != d6_recomputed,
+    )
+
+    # D-9: the complete workflow from bundle freeze through independent
+    # review and final attestation, without circular dependencies. Each step
+    # consumes only values fixed earlier; every stored digest recomputes.
+    wf_frozen_files = [
+        f for f in bundle_vector_files
+        if f["path"] != "03-reconciliation/gy-locker-screening-run1.json"
+    ]
+    wf_frozen_files.append(
+        {
+            "path": "03-reconciliation/gy-locker-screening-run1.json",
+            "byte_length": frozen_len,
+            "sha256": frozen_digest,
+        }
+    )
+    wf_bundle_digest, _ = bundle_digest(wf_frozen_files)
+    wf_report_text = (
+        "# Independent review report\n\n"
+        "reviewer_invocation_identity: EXAMPLE fresh-context reviewer invocation\n"
+        "evidence_bundle_digest_sha256: " + wf_bundle_digest + "\n"
+        "verdict: EXAMPLE verdict (never an owner approval)\n"
+        "integrity_limits_note: digests are integrity references only\n"
+    )
+    wf_record_digest = hashlib.sha256(wf_report_text.encode("utf-8")).hexdigest()
+    wf_completed = copy.deepcopy(screening_v2_example)
+    wf_completed["reviewer_attestation"]["attestation_record_digest_sha256"] = (
+        wf_record_digest
+    )
+    wf_manifest_sha, _ = manifest_digest(wf_completed)
+    wf_completed["manifest_sha256"] = wf_manifest_sha  # post-review recomputation
+    wf_manifest = {
+        "artifacts": [],
+        "review": {
+            "evidence_bundle_digest_sha256": wf_bundle_digest,
+            "attestation_record_digest_sha256": wf_record_digest,
+            "signoff_ref": "06-review/sign-off.md",
+        },
+    }
+    wf_manifest_bytes = jcs_canonicalize(wf_manifest).encode("utf-8")
+    wf_manifest_self_digest = hashlib.sha256(wf_manifest_bytes).hexdigest()
+    wf_signoff_text = (
+        "attestation_record_digest_sha256: " + wf_record_digest + "\n"
+        "MANIFEST self-digest: " + wf_manifest_self_digest + "\n"
+    )
+    d9_ok = (
+        # every stored digest recomputes from its defined preimage
+        manifest_digest(wf_completed)[0] == wf_manifest_sha
+        and hashlib.sha256(wf_report_text.encode("utf-8")).hexdigest() == wf_record_digest
+        and hashlib.sha256(wf_manifest_bytes).hexdigest() == wf_manifest_self_digest
+        # the frozen bundle digest is still recomputable AFTER all
+        # post-review records exist (no circular dependency)
+        and bundle_digest(wf_frozen_files)[0] == wf_bundle_digest
+        # the attestation record contains no self-digest field
+        and "attestation_record_digest_sha256" not in wf_report_text
+        # the MANIFEST review object contains no field carrying the
+        # MANIFEST's own digest
+        and "bundle_manifest_sha256" not in wf_manifest["review"]
+        # detached storage: record digest stored outside the record, bundle
+        # digest stored in the report (a later-frozen value)
+        and wf_bundle_digest in wf_report_text
+        and wf_record_digest in wf_completed["reviewer_attestation"]["attestation_record_digest_sha256"]
+        and wf_record_digest in wf_signoff_text
+        and wf_manifest_self_digest in wf_signoff_text
+    )
+    report(
+        "D-9 the complete freeze → review → attestation → MANIFEST → "
+        "sign-off workflow follows the §6.1 computation order without "
+        "circular dependencies (every stored digest recomputes; the frozen "
+        "bundle digest is stable after all post-review records exist)",
+        d9_ok,
+    )
+    errors = list(screening_v2_validator.iter_errors(wf_completed))
+    report(
+        "D-9b the completed post-review artifact (record digest bound into "
+        "reviewer_attestation, manifest_sha256 recomputed) validates against "
+        "the v2 schema",
+        not errors,
+        "; ".join(e.message for e in errors[:3]),
+    )
+    wf_tampered_report = wf_report_text.replace("EXAMPLE verdict", "TAMPERED verdict")
+    report(
+        "D-9c in the completed workflow, tampering the attestation record "
+        "invalidates the stored record digest",
+        hashlib.sha256(wf_tampered_report.encode("utf-8")).hexdigest()
+        != wf_record_digest,
+    )
+    wf_tampered_manifest = copy.deepcopy(wf_manifest)
+    wf_tampered_manifest["review"]["evidence_bundle_digest_sha256"] = "00" * 32
+    report(
+        "D-9d tampering a covered MANIFEST review field invalidates the "
+        "detached MANIFEST self-digest",
+        hashlib.sha256(jcs_canonicalize(wf_tampered_manifest).encode("utf-8")).hexdigest()
+        != wf_manifest_self_digest,
     )
 
     # ---- T2: marker_present=true requires TokenLock evidence ---------------

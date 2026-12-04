@@ -1,8 +1,8 @@
 {
   "bundle": {
     "schema": "graveyield.d5-acceptance-bundle-manifest.v1",
-    "template_version": "1.1.0",
-    "template_note": "PREPARATION TEMPLATE ONLY. Every value that does not yet exist is the literal placeholder TO-BE-CAPTURED-AT-RUN-TIME, OWNER-DECISION-REQUIRED, or OWNER-READBACK-REQUIRED. Populating real values is an owner-authorized operational action (blocker-closure plan Track C). Do not invent, estimate, or pre-fill any placeholder. See evidence-bundle-template.md for the field contract and recipes. Version 1.1.0: reviewer records restructured per GY-D5-AGENT-REVIEW-001 §5 (structured independent-agent attestation; never a human signature) and screening artifacts use gy.locker-screening.v2 (runbook v1.1.0).",
+    "template_version": "1.2.0",
+    "template_note": "PREPARATION TEMPLATE ONLY. Every value that does not yet exist is the literal placeholder TO-BE-CAPTURED-AT-RUN-TIME, OWNER-DECISION-REQUIRED, or OWNER-READBACK-REQUIRED. Populating real values is an owner-authorized operational action (blocker-closure plan Track C). Do not invent, estimate, or pre-fill any placeholder. See evidence-bundle-template.md for the field contract and recipes. Version 1.1.0: reviewer records restructured per GY-D5-AGENT-REVIEW-001 §5 (structured independent-agent attestation; never a human signature) and screening artifacts use gy.locker-screening.v2 (runbook v1.1.0). Version 1.2.0 (revision 2): the v2 reviewer contract requires an independent-agent reviewer (a human countersignature satisfies only the historical v1 contract); the former review.bundle_manifest_sha256 field is REMOVED — it would have made the MANIFEST contain its own digest, which is circular; the MANIFEST self-digest is recorded detached in 06-review/sign-off.md per GY-D5-AGENT-REVIEW-001 §6.1 step 8; the evidence-bundle and attestation-record digest recipes are defined normatively in GY-D5-AGENT-REVIEW-001 §6.2/§6.3.",
     "run_date": "TO-BE-CAPTURED-AT-RUN-TIME",
     "run_id": "TO-BE-CAPTURED-AT-RUN-TIME",
     "run_attempt": "TO-BE-CAPTURED-AT-RUN-TIME"
@@ -149,9 +149,9 @@
     "operator_signature_present": "TO-BE-CAPTURED-AT-RUN-TIME",
     "reviewer_attestation": {
       "present": "TO-BE-CAPTURED-AT-RUN-TIME",
-      "reviewer_kind": "TO-BE-CAPTURED-AT-RUN-TIME (independent-agent | human)",
-      "attestation_record_digest_sha256": "TO-BE-CAPTURED-AT-RUN-TIME",
-      "note": "Independent-agent attestation fields per GY-D5-AGENT-REVIEW-001 §5: agent identity, model/version, invocation identity, review scope, review procedure name/version/digest, evidence-bundle digest, per-artifact digests, findings, verdict, attestation-record digest, and the pinned integrity-limits note (digests are integrity references, not identity authentication or signatures; owner approval is separate)."
+      "reviewer_kind": "TO-BE-CAPTURED-AT-RUN-TIME (independent-agent — the v2 contract requires an independent-agent reviewer; a human countersignature satisfies only the historical gy.locker-screening.v1 contract and is rejected in v2)",
+      "attestation_record_digest_sha256": "TO-BE-CAPTURED-AT-RUN-TIME (per GY-D5-AGENT-REVIEW-001 §6.3: SHA-256 of the exact UTF-8 bytes of 06-review/independent-review-report.md; the record never contains its own digest)",
+      "note": "Independent-agent attestation fields per GY-D5-AGENT-REVIEW-001 §5 (the only permitted v2 attestation shape): agent identity, model/version, invocation identity, review scope, review procedure name/version/digest, evidence-bundle digest (recipe §6.2), per-artifact digests (frozen forms, §6.4), findings, verdict, attestation-record digest (recipe §6.3), and the pinned integrity-limits note (digests are integrity references, not identity authentication or signatures; owner approval is separate)."
     },
     "limitation": "Best-effort screening against a ratified inventory — not universal detection (GY-OPS-RB-05 R6/R10). UNCX is the only query-authoritative locker in locker-inventory.json v1.0.0."
   },
@@ -227,7 +227,7 @@
     }
   ],
   "review": {
-    "reviewer_kind": "OWNER-DECISION-REQUIRED (independent-agent | human)",
+    "reviewer_kind": "OWNER-DECISION-REQUIRED (independent-agent — the v2 contract requires independent-agent review; a human countersignature satisfies only the historical runbook v1.0.0 / v1-schema contract, never this MANIFEST review object)",
     "agent_identity": "TO-BE-CAPTURED-AT-RUN-TIME",
     "agent_model_version": "TO-BE-CAPTURED-AT-RUN-TIME",
     "reviewer_invocation_identity": "TO-BE-CAPTURED-AT-RUN-TIME (separate fresh-context invocation; never the producer/operator agent)",
@@ -237,16 +237,15 @@
       "version": "TO-BE-CAPTURED-AT-RUN-TIME",
       "digest_sha256": "TO-BE-CAPTURED-AT-RUN-TIME"
     },
-    "evidence_bundle_digest_sha256": "TO-BE-CAPTURED-AT-RUN-TIME",
-    "evidence_artifact_digests": "TO-BE-CAPTURED-AT-RUN-TIME (array of {name, sha256})",
+    "evidence_bundle_digest_sha256": "TO-BE-CAPTURED-AT-RUN-TIME (per GY-D5-AGENT-REVIEW-001 §6.2: frozen pre-review bundle — sections 01-05 only; MANIFEST.json and all 06-review/ + 07-owner-acceptance/ records excluded; RFC 8785 canonical preimage graveyield.d5-evidence-bundle-digest.v1)",
+    "evidence_artifact_digests": "TO-BE-CAPTURED-AT-RUN-TIME (array of {name, sha256} — frozen forms per GY-D5-AGENT-REVIEW-001 §6.4)",
     "findings": "TO-BE-CAPTURED-AT-RUN-TIME",
     "verdict": "TO-BE-CAPTURED-AT-RUN-TIME (a verdict never constitutes owner approval)",
-    "attestation_record_digest_sha256": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "attestation_record_digest_sha256": "TO-BE-CAPTURED-AT-RUN-TIME (per GY-D5-AGENT-REVIEW-001 §6.3; detached — the attestation record never contains its own digest, and this MANIFEST contains no field carrying its own digest)",
     "integrity_limits_note": "Digests in this attestation are integrity references only: they detect record tampering but do not authenticate the reviewer's identity or independence and are not cryptographic signatures. This attestation is not a human signature. Owner approval is a separate, owner-only act and is not granted by this verdict.",
     "per_gate_verdicts": "TO-BE-CAPTURED-AT-RUN-TIME",
     "not_witnessed_statement": "TO-BE-CAPTURED-AT-RUN-TIME",
-    "signoff_ref": "TO-BE-CAPTURED-AT-RUN-TIME",
-    "bundle_manifest_sha256": "TO-BE-CAPTURED-AT-RUN-TIME"
+    "signoff_ref": "TO-BE-CAPTURED-AT-RUN-TIME (path 06-review/sign-off.md only — never a hash of the sign-off bytes; the MANIFEST self-digest is recorded detached inside sign-off.md per GY-D5-AGENT-REVIEW-001 §6.1 step 8)"
   },
   "owner_acceptance": {
     "acceptance_record_ref": "OWNER-DECISION-REQUIRED",
