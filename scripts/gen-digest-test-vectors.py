@@ -4,12 +4,18 @@ recipes (evidence-bundle digest + attestation-record digest) and write them
 into docs/ops/manifest-test-vectors.json.
 
 Run from the repository root: python3 scripts/gen-digest-test-vectors.py
-(This is a maintenance script, not part of CI.)
+followed by `npx prettier --write docs/ops/manifest-test-vectors.json`
+(CI enforces prettier formatting via `pnpm fmt:ts:check`). The script is
+idempotent: the description sentence is appended only when absent, and the
+digest values are deterministic. (This is a maintenance script, not part
+of CI.)
 """
 
 import hashlib
 import importlib.util
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -105,19 +111,24 @@ RECORD_V3_SELF_REF = RECORD_V3 + (
     "attestation_record_digest_sha256: EXAMPLE-IF-A-RECORD-CARRIED-ITS-OWN-DIGEST\n"
 )
 
+REVISION_2_SENTENCE = (
+    " Revision 2 (2026-12-04) adds bundle_digest_vectors and"
+    " attestation_record_vectors pinning the non-circular digest recipes of"
+    " docs/decisions/GY-D5-AGENT-REVIEW-001.md §6: the evidence-bundle digest"
+    " (RFC 8785 canonicalization of {schema: graveyield.d5-evidence-bundle-digest.v1,"
+    " file_count, files[]} over the frozen pre-review bundle, entries sorted by UTF-8"
+    " relative path) and the attestation-record digest (SHA-256 of the record's exact"
+    " UTF-8 bytes; the record never contains its own digest)."
+)
+
 
 def build():
     doc = json.loads(VECTORS_PATH.read_text())
-    doc["description"] = (
-        doc["description"].rstrip()
-        + " Revision 2 (2026-12-04) adds bundle_digest_vectors and"
-        " attestation_record_vectors pinning the non-circular digest recipes of"
-        " docs/decisions/GY-D5-AGENT-REVIEW-001.md §6: the evidence-bundle digest"
-        " (RFC 8785 canonicalization of {schema: graveyield.d5-evidence-bundle-digest.v1,"
-        " file_count, files[]} over the frozen pre-review bundle, entries sorted by UTF-8"
-        " relative path) and the attestation-record digest (SHA-256 of the record's exact"
-        " UTF-8 bytes; the record never contains its own digest)."
-    )
+    # Idempotent: append the revision sentence only when not already present,
+    # so repeated runs never duplicate it.
+    description = doc["description"].rstrip()
+    if REVISION_2_SENTENCE.strip() not in description:
+        doc["description"] = description + REVISION_2_SENTENCE
 
     bundle_vectors = []
     for name, files in (("D-V1", FILES_V1), ("D-V2", FILES_V2)):
@@ -170,9 +181,28 @@ def build():
     doc["bundle_digest_vectors"] = bundle_vectors
     doc["attestation_record_vectors"] = record_vectors
 
-    VECTORS_PATH.write_text(
-        json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    # Write the values deterministically, then normalize formatting with
+    # prettier (CI runs `pnpm fmt:ts:check` = `prettier --check .` over the
+    # whole repository, including this JSON file). If prettier is not
+    # available locally, tell the maintainer to run it before committing.
+    raw = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
+    VECTORS_PATH.write_text(raw, encoding="utf-8")
+    formatted = False
+    try:
+        subprocess.run(
+            ["npx", "--no-install", "prettier", "--write", str(VECTORS_PATH)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        formatted = True
+        print("formatted with: npx prettier --write")
+    except (OSError, subprocess.CalledProcessError) as exc:
+        print(
+            "WARNING: prettier formatting failed (%s); run `pnpm fmt:ts`"
+            " (or `npx prettier --write docs/ops/manifest-test-vectors.json`)"
+            " before committing — CI enforces prettier formatting." % exc.__class__.__name__
+        )
     for v in bundle_vectors:
         print(f"{v['name']}: bundle digest {v['expected_sha256']}")
     for v in record_vectors:
