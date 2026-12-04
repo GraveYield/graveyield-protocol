@@ -31,13 +31,7 @@
     },
     "pool": {
       "type": "object",
-      "required": [
-        "address",
-        "amm_program",
-        "lp_mint",
-        "token_program",
-        "cluster"
-      ],
+      "required": ["address", "amm_program", "lp_mint", "token_program", "cluster"],
       "additionalProperties": false,
       "properties": {
         "address": {
@@ -65,12 +59,7 @@
     },
     "rpc": {
       "type": "object",
-      "required": [
-        "endpoint_identity",
-        "commitment",
-        "request_timestamps",
-        "response_slots"
-      ],
+      "required": ["endpoint_identity", "commitment", "request_timestamps", "response_slots"],
       "additionalProperties": false,
       "properties": {
         "endpoint_identity": {
@@ -97,10 +86,7 @@
     },
     "inventory": {
       "type": "object",
-      "required": [
-        "version",
-        "sha256"
-      ],
+      "required": ["version", "sha256"],
       "additionalProperties": false,
       "properties": {
         "version": {
@@ -139,16 +125,10 @@
           "description": "Recorded result of the same mint-filtered query against the other token program. A nonzero account count fails the run (R4 step 3)."
         },
         "token2022_extensions": {
-          "type": [
-            "array",
-            "null"
-          ],
+          "type": ["array", "null"],
           "items": {
             "type": "object",
-            "required": [
-              "extension",
-              "handling"
-            ],
+            "required": ["extension", "handling"],
             "additionalProperties": false,
             "properties": {
               "extension": {
@@ -173,9 +153,7 @@
       "allOf": [
         {
           "if": {
-            "required": [
-              "mint_program"
-            ],
+            "required": ["mint_program"],
             "properties": {
               "mint_program": {
                 "const": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
@@ -192,9 +170,7 @@
         },
         {
           "if": {
-            "required": [
-              "mint_program"
-            ],
+            "required": ["mint_program"],
             "properties": {
               "mint_program": {
                 "const": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
@@ -213,11 +189,7 @@
     },
     "uncx_check": {
       "type": "object",
-      "required": [
-        "marker_pda",
-        "marker_present",
-        "raw_response_sha256"
-      ],
+      "required": ["marker_pda", "marker_present", "raw_response_sha256"],
       "additionalProperties": false,
       "properties": {
         "marker_pda": {
@@ -231,10 +203,7 @@
           "$ref": "#/$defs/sha256"
         },
         "token_lock_evidence_sha256": {
-          "type": [
-            "array",
-            "null"
-          ],
+          "type": ["array", "null"],
           "items": {
             "$ref": "#/$defs/sha256"
           },
@@ -244,9 +213,7 @@
       "allOf": [
         {
           "if": {
-            "required": [
-              "marker_present"
-            ],
+            "required": ["marker_present"],
             "properties": {
               "marker_present": {
                 "const": true
@@ -254,9 +221,7 @@
             }
           },
           "then": {
-            "required": [
-              "token_lock_evidence_sha256"
-            ],
+            "required": ["token_lock_evidence_sha256"],
             "properties": {
               "token_lock_evidence_sha256": {
                 "type": "array",
@@ -271,12 +236,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": [
-          "program_id",
-          "filters",
-          "result",
-          "raw_response_sha256"
-        ],
+        "required": ["program_id", "filters", "result", "raw_response_sha256"],
         "additionalProperties": false,
         "properties": {
           "program_id": {
@@ -301,10 +261,7 @@
     },
     "generic_custody": {
       "type": "object",
-      "required": [
-        "enumeration",
-        "owners"
-      ],
+      "required": ["enumeration", "owners"],
       "additionalProperties": false,
       "properties": {
         "enumeration": {
@@ -320,10 +277,7 @@
       }
     },
     "snapshotter_cross_check": {
-      "type": [
-        "object",
-        "null"
-      ],
+      "type": ["object", "null"],
       "additionalProperties": false,
       "properties": {
         "output_sha256": {
@@ -344,20 +298,14 @@
       ]
     },
     "disqualifying_evidence": {
-      "type": [
-        "object",
-        "null"
-      ],
+      "type": ["object", "null"],
       "additionalProperties": false,
       "properties": {
         "description": {
           "type": "string"
         },
         "artifact_sha256": {
-          "type": [
-            "array",
-            "null"
-          ],
+          "type": ["array", "null"],
           "items": {
             "$ref": "#/$defs/sha256"
           }
@@ -371,10 +319,7 @@
     },
     "operator": {
       "type": "object",
-      "required": [
-        "identity",
-        "signature"
-      ],
+      "required": ["identity", "signature"],
       "additionalProperties": false,
       "properties": {
         "identity": {
@@ -394,17 +339,11 @@
       "description": "Retention deadline: certification lifetime plus at least two years."
     },
     "reviewer_attestation": {
-      "type": [
-        "object",
-        "null"
-      ],
+      "type": ["object", "null"],
       "additionalProperties": false,
       "properties": {
         "reviewer_kind": {
-          "enum": [
-            "independent-agent",
-            "human"
-          ],
+          "enum": ["independent-agent", "human"],
           "description": "Which reviewer type produced this attestation. independent-agent: a separate agent invocation per GY-D5-AGENT-REVIEW-001 (never the producer/operator agent, never a human signature). human: a human independent reviewer countersigning per GY-OPS-RB-05 v1.0.0 R8 precedent."
         },
         "reviewed_at": {
@@ -435,11 +374,7 @@
         "review_procedure": {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "name",
-            "version",
-            "digest_sha256"
-          ],
+          "required": ["name", "version", "digest_sha256"],
           "properties": {
             "name": {
               "type": "string",
@@ -465,10 +400,7 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": [
-              "name",
-              "sha256"
-            ],
+            "required": ["name", "sha256"],
             "properties": {
               "name": {
                 "type": "string",
@@ -513,9 +445,7 @@
       "allOf": [
         {
           "if": {
-            "required": [
-              "reviewer_kind"
-            ],
+            "required": ["reviewer_kind"],
             "properties": {
               "reviewer_kind": {
                 "const": "independent-agent"
@@ -541,9 +471,7 @@
         },
         {
           "if": {
-            "required": [
-              "reviewer_kind"
-            ],
+            "required": ["reviewer_kind"],
             "properties": {
               "reviewer_kind": {
                 "const": "human"
@@ -551,11 +479,7 @@
             }
           },
           "then": {
-            "required": [
-              "reviewed_at",
-              "identity",
-              "countersignature"
-            ]
+            "required": ["reviewed_at", "identity", "countersignature"]
           }
         }
       ],
@@ -565,9 +489,7 @@
   "allOf": [
     {
       "if": {
-        "required": [
-          "determination"
-        ],
+        "required": ["determination"],
         "properties": {
           "determination": {
             "const": "QUALIFIED_PASS_WITHIN_QUERIED_INVENTORY"
@@ -575,15 +497,11 @@
         }
       },
       "then": {
-        "required": [
-          "reviewer_attestation"
-        ],
+        "required": ["reviewer_attestation"],
         "properties": {
           "reviewer_attestation": {
             "type": "object",
-            "required": [
-              "reviewer_kind"
-            ]
+            "required": ["reviewer_kind"]
           },
           "disqualifying_evidence": {
             "type": "null"
@@ -593,14 +511,10 @@
     },
     {
       "if": {
-        "required": [
-          "pool"
-        ],
+        "required": ["pool"],
         "properties": {
           "pool": {
-            "required": [
-              "token_program"
-            ],
+            "required": ["token_program"],
             "properties": {
               "token_program": {
                 "const": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
@@ -610,14 +524,10 @@
         }
       },
       "then": {
-        "required": [
-          "token_program_coverage"
-        ],
+        "required": ["token_program_coverage"],
         "properties": {
           "token_program_coverage": {
-            "required": [
-              "mint_program"
-            ],
+            "required": ["mint_program"],
             "properties": {
               "mint_program": {
                 "const": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
@@ -629,14 +539,10 @@
     },
     {
       "if": {
-        "required": [
-          "pool"
-        ],
+        "required": ["pool"],
         "properties": {
           "pool": {
-            "required": [
-              "token_program"
-            ],
+            "required": ["token_program"],
             "properties": {
               "token_program": {
                 "const": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
@@ -646,14 +552,10 @@
         }
       },
       "then": {
-        "required": [
-          "token_program_coverage"
-        ],
+        "required": ["token_program_coverage"],
         "properties": {
           "token_program_coverage": {
-            "required": [
-              "mint_program"
-            ],
+            "required": ["mint_program"],
             "properties": {
               "mint_program": {
                 "const": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
@@ -692,11 +594,7 @@
     "jcs_safe_value": {
       "oneOf": [
         {
-          "type": [
-            "string",
-            "boolean",
-            "null"
-          ]
+          "type": ["string", "boolean", "null"]
         },
         {
           "$ref": "#/$defs/safe_integer"
@@ -715,10 +613,7 @@
     },
     "owner_classification": {
       "type": "object",
-      "required": [
-        "owner",
-        "classification"
-      ],
+      "required": ["owner", "classification"],
       "additionalProperties": false,
       "properties": {
         "owner": {
@@ -737,10 +632,7 @@
           "description": "Recorded basis. Required for approved_benign_custody (written basis plus owner approval) and for PDA attribution (derivation inputs: program ID and seeds, R4)."
         },
         "derivation_evidence": {
-          "type": [
-            "object",
-            "null"
-          ],
+          "type": ["object", "null"],
           "additionalProperties": false,
           "properties": {
             "program_id": {
@@ -775,12 +667,8 @@
       "rpc": {
         "endpoint_identity": "EXAMPLE-fork-endpoint",
         "commitment": "confirmed",
-        "request_timestamps": [
-          "2026-11-19T00:00:00Z"
-        ],
-        "response_slots": [
-          1
-        ]
+        "request_timestamps": ["2026-11-19T00:00:00Z"],
+        "response_slots": [1]
       },
       "inventory": {
         "version": "1.0.0",
