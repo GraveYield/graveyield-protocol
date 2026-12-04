@@ -126,5 +126,7 @@ attempt).
 - No gate is marked PASS by executing or planning this checklist; the D5
   verdict remains NOT READY until the genuine run and independent review
   complete.
-- `GY_CLAIMS_ACTIONABILITY_GATE` stays OFF; runtime read-back of the deployed
-  value remains an owner-side action on the D6 track.
+- `GY_CLAIMS_ACTIONABILITY_GATE`: the expected posture is OFF (a documented
+  configuration, not an observed fact); the deployed runtime value remains
+  UNVERIFIED pending owner-side read-back, which remains an owner-side action
+  on the D6 track.
