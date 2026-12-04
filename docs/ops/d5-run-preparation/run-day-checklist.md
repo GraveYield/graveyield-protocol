@@ -1,0 +1,130 @@
+# D5 run-day checklist (blocker-closure plan Track A-2)
+
+- **Version:** 1.0.0 (preparation checklist; nothing operational is executed by this document).
+- **Purpose:** make a future owner-authorized genuine producer run executable
+  and auditable in one pass: every fail-closed gate of
+  `claims-snapshot.yml` is checked BEFORE dispatch so a mis-input cannot
+  waste the authorized attempt (one-attempt discipline, owner decision
+  D-06/P6), and every artifact is captured before GitHub retention expires.
+- **Status boundary:** items marked **[AUTH]** require a recorded owner
+  authorization and must not be performed on the strength of this checklist
+  alone. Items marked **[PREP]** are preparation steps with no operational
+  effect and can be completed now. Items marked **[REVIEWER]** belong to the
+  independent reviewer once appointed (OD-1/B-1). Dispatching, revalidating,
+  and publishing remain owner-authorized operator actions (Track C-3/C-4/C-5
+  of the blocker-closure plan) — this checklist plans them; it does not
+  perform them.
+
+---
+
+## Phase 0 — Standing preconditions (all owner-gated; none exist today)
+
+Every item below is a hard precondition from the blocker-closure plan
+scheduling checkpoint (§6). Verify each against its decision record, never
+against verbal confirmation.
+
+| ID | Precondition | Role | Decision / blocker | Verified by |
+|---|---|---|---|---|
+| RC-0.1 | Independent reviewer appointed; bundle retention location + duration recorded | Owner | OD-1 / B-1 (BL-04) | Owner decision record |
+| RC-0.2 | Two genuinely independent RPC providers selected; written independence attestation exists (no URLs/credentials) | Owner | OD-2 / B-2 (BL-02) | Attestation file destined for `02-revalidation/` |
+| RC-0.3 | `SNAPSHOTTER_RPC_URL` (protocol), `GY_REVALIDATION_RPC_URL`, `GY_CLAIMS_PRODUCER_TOKEN` (actions:read on protocol only), `GY_CLAIMS_GITHUB_TOKEN` (indexer) provisioned; presence verified via the workflows' own fail-closed gates ONLY — values never read or printed | Owner / ops | B-3 (BL-02, BL-03) | Workflow gates pass their presence checks |
+| RC-0.4 | `graveyield-protocol` `main` branch-protected (branches API `protected: true`) | Owner | OD-8 (BL-03) | Read-only branches API check |
+| RC-0.5 | Governed `gy.sink-ledger.v1` ledger for the candidate pool approved (D-04-D) and independently reviewed; explicit-empty ledger equally valid under the same discipline | Owner + reviewer | OD-3 / B-4, D-1 (BL-05) | Ledger document + approval record + reviewer sign-off |
+| RC-0.6 | Production parameters fixed by owner record: pool, AMM program, LP mint, token program; commitment chosen (`confirmed` \| `finalized`) | Owner | OD-4 / B-5 (BL-07) | Owner dispatch-authorization record |
+| RC-0.7 | GY-OPS-RB-05 locker screening executed and countersigned; determination recorded with limits stated (best-effort within the ratified inventory; UNCX is the only query-authoritative locker; not universal detection) | Operator + reviewer | C-1 / D-2 (BL-06) | `gy.locker-screening.v1` artifact with `manifest_sha256` + dual signature |
+| RC-0.8 | Explicit owner authorization for THIS genuine producer run (dispatch authorization record naming the authorized run and its governed inputs) | Owner | OD-5 / B-6 (BL-01) | Owner decision record |
+| RC-0.9 | Publication authorization deliberately NOT required yet — separate decision (OD-6 / B-7), needed only after gates 1-5 have evidence | Owner | OD-6 / B-7 (BL-08) | Owner decision record (later) |
+
+**If any RC-0.x is missing, do not proceed.** A dispatch today fails closed
+at the input gate (secrets absent — verified live 2026-12-03) and, worse,
+would waste the one authorized attempt.
+
+## Phase 1 — Preparation (no authorization required; completable now)
+
+| ID | Step | Evidence produced |
+|---|---|---|
+| RC-1.1 | Initialize the evidence-bundle skeleton from [`evidence-bundle-template.md`](evidence-bundle-template.md) (`d5-acceptance-evidence-<run-date>/` with `MANIFEST.json` from [`MANIFEST.template.json`](MANIFEST.template.json), all placeholders intact) | Empty bundle directory tree |
+| RC-1.2 | Prepare the copy-out tooling (Phase 3): a script or documented procedure that downloads the three Actions artifacts of a given run id, computes `sha256sum` + `wc -c` for each, and exports the secret-redacted workflow log | Copy-out script / procedure, dry-run-verified against a harmless public repo or documented step-by-step |
+| RC-1.3 | Verify identity lock-step read-only: producer workflow top-level `name:` is exactly `grave-snapshotter-cli`; upload artifact names `claims-artifact.json` / `claims-artifact-provenance` / `sink-ledger.json`; indexer pins `GY_CLAIMS_PRODUCER_WORKFLOW: grave-snapshotter-cli`, `GY_CLAIMS_ARTIFACT_NAME: claims-artifact.json` (`publish-claims-artifact.yml`) | Lock-step check note in the run package |
+| RC-1.4 | Record the dispatch-time baseline: re-fetch the five-repo HEAD table (README §Baseline) and the blob SHAs of the roadmap and the governing assessments at the dispatch commit | `governing` block of MANIFEST filled with real SHAs (the only pre-dispatch fields that may be filled) |
+| RC-1.5 | Assemble the run package: owner-recorded parameters (RC-0.6), the exact governed sink-ledger bytes + their SHA-256 (RC-0.5), the checklist itself, and the dispatch-authorization reference (RC-0.8) | Run package ready for the operator |
+
+## Phase 2 — Dispatch-input validation (operator, immediately before the authorized dispatch)
+
+Every value below crosses into `claims-snapshot.yml` only via
+`workflow_dispatch` inputs; every gate is fail-closed BEFORE checkout, build,
+or any network call (branch gate at `claims-snapshot.yml:97`, input gate at
+`:116`, both verified at HEAD `3f6400d`).
+
+| ID | Input | Check | Fail-closed behavior if wrong |
+|---|---|---|---|
+| RC-2.1 | `pool`, `amm`, `lp_mint` | Base58; MUST byte-equal the owner record (RC-0.6) — copy-paste from the record, never retyped from memory | Workflow aborts at the input gate |
+| RC-2.2 | `commitment` | Exactly `confirmed` or `finalized` (choice input; never defaulted; `processed` is rejected by the producer itself, `snapshotter/src/rpc.rs:80-107`) | Workflow aborts at the input gate |
+| RC-2.3 | `sink_ledger` | The FULL governed ledger text (never a path, never truncated); whitespace-only is refused; schema/malformed/duplicate/ambiguous/pool-mismatched ledgers abort inside the CLI | Workflow aborts at the input gate; CLI aborts on malformed input |
+| RC-2.4 | `SNAPSHOTTER_RPC_URL` secret | Presence ONLY (never print, never echo; the CLI's logging path is structurally unable to log the URL, D1-01) | Run aborts at step 1 before checkout/build/network |
+| RC-2.5 | Dispatch ref | The run must be dispatched on `refs/heads/main` (branch gate; any other ref is an explicit failure so it can never masquerade as a trusted run) | Run fails explicitly |
+| RC-2.6 | Pre-dispatch digests | Compute and record SHA-256 of the exact sink-ledger bytes being submitted (the workflow re-derives it into `sink_ledger_input_sha256`) | Mismatch found at capture time = stop, re-approve ledger |
+
+Checklist sign-off: the operator records that RC-2.1..RC-2.6 passed BEFORE
+pressing dispatch (one-attempt discipline; a mis-input wastes the authorized
+attempt).
+
+## Phase 3 — Run execution and immediate capture (operator, under RC-0.8 authorization)
+
+| ID | Step | Evidence captured |
+|---|---|---|
+| RC-3.1 | Dispatch `claims-snapshot.yml` on `main` with the validated inputs; record run URL, numeric run id, run attempt, head SHA | `workflow-metadata.json` fields |
+| RC-3.2 | IMMEDIATELY on success, copy out the three run artifacts — `claims-artifact.json`, `claims-artifact-provenance` (contains `claims-artifact.sha256`, `claims-artifact.bytes`, `claims-artifact-provenance.json`), `sink-ledger.json` — into `01-producer-run/`. Actions retention is 30 days (`claims-snapshot.yml:253,263,280`); the log window is also limited — copy-out is not optional (R-2) | Exact bytes + sidecars in the bundle |
+| RC-3.3 | Export the full workflow log; redact any secret-adjacent material; store as `ci-log.txt` (the workflow never logs the RPC URL; redaction is still mandatory before the bundle leaves owner control) | `01-producer-run/ci-log.txt` |
+| RC-3.4 | Verify the binding chain locally: `sha256sum claims-artifact.json` == provenance `artifact_sha256`; `wc -c` == `artifact_byte_length`; `sha256sum sink-ledger.json` == provenance `sink_ledger_input_sha256`; run id/attempt == provenance | Binding-verification note |
+| RC-3.5 | Re-bank the secret-gate negative demonstration if not already in the bundle (R-6: the historical demonstration run record is not in current Actions history) — one controlled dispatch WITHOUT the RPC secret aborting at the secret gate, logged as evidence (a negative-path dispatch; performed only within the authorized run window) | `04-fail-closed-demonstrations/operational-cases.md` entry: rpc-failure/missing-secret |
+
+## Phase 4 — Independent revalidation (operator, after RC-3)
+
+| ID | Step | Evidence captured |
+|---|---|---|
+| RC-4.1 | Run `claimsRevalidationCli` (`claims:revalidate`, `GY_REVALIDATION_RPC_URL`, fail-closed absent; URL never logged) against the EXACT `claims-artifact.json` bytes copied in RC-3.2 — standalone, or via the publication sequence's required `revalidate-independent` gate | `02-revalidation/claims-artifact-revalidation.json` (the CLI writes it; never hand-transcribe) |
+| RC-4.2 | Verify in the record: `anchor_slot >= artifact_snapshot_slot` (gate 4; `anchor-behind-snapshot` otherwise); supply reads ×2 with served slots; enumeration totals; `merkle.root` equality; `sink_ledger.verified` + digest; `endpoint_kind` recorded, URL absent | Verification note + the record itself |
+| RC-4.3 | Store the secret-redacted CLI log as `revalidation-cli-log.txt` | `02-revalidation/revalidation-cli-log.txt` |
+| RC-4.4 | Complete `03-reconciliation/`: holder/balance/supply/Merkle cross-check report with enumeration-completeness evidence (account counts, GPA context slots, pagination limitations per `GY-OPS-RB-05.md:67`) and the custody/locker report; attach the countersigned screening artifact | `03-reconciliation/` files |
+
+## Phase 5 — Publication and readback (operator, only under separate OD-6/B-7 authorization)
+
+| ID | Step | Evidence captured |
+|---|---|---|
+| RC-5.1 | Dispatch `publish-claims-artifact.yml` (serialized; `--handoff-only` pre-flight then full publish). The revalidation gate runs BEFORE any publication side effect | Publication workflow log (secret-redacted) |
+| RC-5.2 | Record release id, versioned tag `claims-artifact-prod-<stamp>-<commit12>`, per-asset digests/byte lengths/CRC32, and the `claims-artifact-manifest.json` (carries `trustedProducer`) | `05-publication-readback/release-evidence.json` + manifest asset copy |
+| RC-5.3 | Record the `claims-artifact-prod` pointer object and verify digest equality across producer → handoff → release → pointer | `05-publication-readback/stable-pointer.json` |
+| RC-5.4 | Clean-client readback: resolve the stable pointer, fetch from the pointer's versioned release, verify digest + byte length + `verifyDistributionIntegrity`; record console posture (`GY_CLAIMS_ACTIONABILITY_GATE` OFF; `GY_D6_D5_ACCEPTANCE_REF` unset until OD-7) | `05-publication-readback/readback-report.md` |
+
+## Phase 6 — Bundle completeness, review, acceptance
+
+| ID | Step | Role |
+|---|---|---|
+| RC-6.1 | Assemble the bundle; fill MANIFEST from real captured values; compute per-file digests; compute the final MANIFEST self-digest for the sign-off record | Operator |
+| RC-6.2 | Verify every claim in the bundle is checkable from bundle contents alone; record per-gate verdicts and the explicit "what was NOT witnessed" statement; sign | Independent reviewer (D-3) |
+| RC-6.3 | Only after RC-6.2: owner records the D5 acceptance decision; its reference value becomes `GY_D6_D5_ACCEPTANCE_REF`; the actionability gate itself stays OFF and its activation remains blocked behind D6-OD-13 | Owner (OD-7 / B-8) |
+
+---
+
+## Retention requirements and gap analysis
+
+| Item | Required | Current workflow reality | Gap / action |
+|---|---|---|---|
+| Producer run artifacts | Certification lifetime + ≥2 years (`docs/ops/GY-OPS-RB-05.md:153`; parent audit §5) | `retention-days: 30` on all three uploads (`claims-snapshot.yml:253,263,280`) | **Gap.** Copy-out within RC-3.2 is mandatory and must be rehearsed (RC-1.2) before dispatch day. |
+| Workflow logs | Same retention rule | GitHub retains logs for a limited window (90 days by default unless the owner configures otherwise) | **Gap.** Export + redact in RC-3.3 immediately. |
+| Publication release assets | Same retention rule | Versioned release assets persist while the release exists; no deletion policy is committed | Partial coverage. The bundle must remain independently complete regardless of GitHub-side state (the audit's bundle rule). |
+| Locker-screening artifact | Same retention rule + `retention_date` recorded in the artifact (RB-05 R7) | Produced outside Actions (manual runbook execution) | Recorded at creation; bundle copy required. |
+| Bundle retention location/duration | Owner decision (OD-1/B-1) | Not yet decided | **Outstanding owner decision**; echoed in MANIFEST `constraints.retention_*`. |
+
+## Negative guarantees (apply to every phase above)
+
+- No dispatch, revalidation, publication, readback, deployment, or on-chain
+  action is performed or authorized by this checklist.
+- No secret value is read, printed, stored, or transmitted; secret presence
+  is verified only through the workflows' own fail-closed gates.
+- No gate is marked PASS by executing or planning this checklist; the D5
+  verdict remains NOT READY until the genuine run and independent review
+  complete.
+- `GY_CLAIMS_ACTIONABILITY_GATE` stays OFF; runtime read-back of the deployed
+  value remains an owner-side action on the D6 track.
