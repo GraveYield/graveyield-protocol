@@ -1,0 +1,314 @@
+{
+  "bundle": {
+    "schema": "graveyield.d5-acceptance-bundle-manifest.v1",
+    "template_version": "1.0.0",
+    "template_note": "PREPARATION TEMPLATE ONLY. Every value that does not yet exist is the literal placeholder TO-BE-CAPTURED-AT-RUN-TIME, OWNER-DECISION-REQUIRED, or OWNER-READBACK-REQUIRED. Populating real values is an owner-authorized operational action (blocker-closure plan Track C). Do not invent, estimate, or pre-fill any placeholder. See evidence-bundle-template.md for the field contract and recipes.",
+    "run_date": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "run_id": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "run_attempt": "TO-BE-CAPTURED-AT-RUN-TIME"
+  },
+  "governing": {
+    "roadmap": "GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md",
+    "roadmap_blob_sha256_at_run": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "blocker_closure_plan": "docs/assessments/D5_Operational_Acceptance_Blocker_Closure_Plan.md",
+    "runbook": "docs/ops/GY-OPS-RB-05.md",
+    "baseline_heads": {
+      "GraveYield/graveyield-protocol": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "GraveYield/grave-indexer": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "GraveYield/salvor-bots": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "GraveYield/graveyield-console": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "GraveYield/graveyield-site": "TO-BE-CAPTURED-AT-RUN-TIME"
+    }
+  },
+  "producer": {
+    "identity": "grave-snapshotter-cli",
+    "identity_note": "Pinned PINNED_CLAIMS_PRODUCER_IDENTITY (P125-01); a publication input naming a different identity is refused with zero side effects.",
+    "workflow_path": ".github/workflows/claims-snapshot.yml",
+    "version": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "source_commit": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "workflow_numeric_id": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "run_head_branch": "TO-BE-CAPTURED-AT-RUN-TIME"
+  },
+  "provenance": {
+    "source": "01-producer-run/claims-artifact-provenance.json (copied verbatim at run time)",
+    "producer_workflow": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "producer_commit_sha": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "run_id": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "run_attempt": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "toolchain": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "build_flags": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "pool": "OWNER-DECISION-REQUIRED",
+    "commitment": "OWNER-DECISION-REQUIRED",
+    "lock_evidence": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "sink_ledger_input_sha256": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "artifact_sha256": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "artifact_byte_length": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "artifact_name": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "grade": "TO-BE-CAPTURED-AT-RUN-TIME"
+  },
+  "artifacts": [
+    {
+      "name": "claims-artifact.json",
+      "path": "01-producer-run/claims-artifact.json",
+      "sha256": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "byte_length": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "origin": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "captured_at_utc": "TO-BE-CAPTURED-AT-RUN-TIME"
+    },
+    {
+      "name": "sink-ledger.json",
+      "path": "01-producer-run/sink-ledger.json",
+      "sha256": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "byte_length": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "origin": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "captured_at_utc": "TO-BE-CAPTURED-AT-RUN-TIME"
+    },
+    {
+      "name": "claims-artifact-provenance.json",
+      "path": "01-producer-run/claims-artifact-provenance.json",
+      "sha256": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "byte_length": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "origin": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "captured_at_utc": "TO-BE-CAPTURED-AT-RUN-TIME"
+    },
+    {
+      "name": "claims-artifact-revalidation.json",
+      "path": "02-revalidation/claims-artifact-revalidation.json",
+      "sha256": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "byte_length": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "origin": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "captured_at_utc": "TO-BE-CAPTURED-AT-RUN-TIME"
+    },
+    {
+      "name": "gy-locker-screening.json",
+      "path": "03-reconciliation/gy-locker-screening-<run_id>.json",
+      "sha256": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "byte_length": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "origin": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "captured_at_utc": "TO-BE-CAPTURED-AT-RUN-TIME"
+    },
+    {
+      "name": "claims-artifact-manifest.json",
+      "path": "05-publication-readback/claims-artifact-manifest.json",
+      "sha256": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "byte_length": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "origin": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "captured_at_utc": "TO-BE-CAPTURED-AT-RUN-TIME"
+    }
+  ],
+  "revalidation": {
+    "record_path": "02-revalidation/claims-artifact-revalidation.json",
+    "schema": "graveyield.claims-revalidation.v1",
+    "decision": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "artifact_sha256": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "artifact_byte_length": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "artifact_snapshot_slot": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "anchor_slot": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "anchor_ok": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "commitment": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "endpoint_kind": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "endpoint_kind_note": "Safe endpoint KIND only (public-rpc | private-rpc); the URL is never recorded anywhere in the bundle."
+  },
+  "reconciliation": {
+    "enumeration": {
+      "account_count": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "owner_count": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "balance_total": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "served_slot": "TO-BE-CAPTURED-AT-RUN-TIME"
+    },
+    "supply": {
+      "initial_supply_amount": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "final_supply_amount": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "equal": "TO-BE-CAPTURED-AT-RUN-TIME"
+    },
+    "merkle": {
+      "leaf_count": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "tree_depth": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "root": "TO-BE-CAPTURED-AT-RUN-TIME"
+    },
+    "trust_boundary_note": "Operational reconciliation is NOT an on-chain completeness guarantee. On-chain total-supply pinning does not prove holder-level enumeration completeness (Roadmap v1.4 preserved trust boundary; blocker-closure plan R-1).",
+    "reports": {
+      "reconciliation_report": "03-reconciliation/reconciliation-report.md",
+      "custody_locker_report": "03-reconciliation/custody-locker-report.md"
+    }
+  },
+  "locker_screening": {
+    "artifact_path": "03-reconciliation/gy-locker-screening-<run_id>.json",
+    "schema": "gy.locker-screening.v1",
+    "determination": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "determination_allowed_values": [
+      "DISQUALIFIED_NON_UNCX_LOCK",
+      "DISQUALIFIED_UNKNOWN_CUSTODIAN",
+      "INCOMPLETE_FAIL_CLOSED",
+      "QUALIFIED_PASS_WITHIN_QUERIED_INVENTORY"
+    ],
+    "manifest_sha256_rfc8785": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "inventory_version": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "inventory_sha256": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "operator_signature_present": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "reviewer_countersignature_present": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "limitation": "Best-effort screening against a ratified inventory — not universal detection (GY-OPS-RB-05 R6/R10). UNCX is the only query-authoritative locker in locker-inventory.json v1.0.0."
+  },
+  "publication": {
+    "release_id": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "versioned_tag": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "stable_ref": "claims-artifact-prod",
+    "stable_pointer_object_sha256": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "asset_digests": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "readback_report": "05-publication-readback/readback-report.md",
+    "authorization_note": "Publication is a separately-authorized dispatch (OD-6/B-7); it must NOT be scheduled until gates 1-5 have operational evidence."
+  },
+  "fail_closed_demonstrations": [
+    {
+      "failure_class": "missing-artifacts",
+      "demonstrated": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "method": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "evidence_ref": "04-fail-closed-demonstrations/operational-cases.md"
+    },
+    {
+      "failure_class": "wrong-producer",
+      "demonstrated": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "method": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "evidence_ref": "04-fail-closed-demonstrations/operational-cases.md"
+    },
+    {
+      "failure_class": "invalid-workflow-identity",
+      "demonstrated": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "method": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "evidence_ref": "04-fail-closed-demonstrations/operational-cases.md"
+    },
+    {
+      "failure_class": "digest-mismatch",
+      "demonstrated": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "method": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "evidence_ref": "04-fail-closed-demonstrations/operational-cases.md"
+    },
+    {
+      "failure_class": "stale-or-older-anchor",
+      "demonstrated": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "method": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "evidence_ref": "04-fail-closed-demonstrations/operational-cases.md"
+    },
+    {
+      "failure_class": "incomplete-enumeration",
+      "demonstrated": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "method": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "evidence_ref": "04-fail-closed-demonstrations/operational-cases.md"
+    },
+    {
+      "failure_class": "supply-drift",
+      "demonstrated": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "method": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "evidence_ref": "04-fail-closed-demonstrations/operational-cases.md"
+    },
+    {
+      "failure_class": "sink-ledger-mismatch",
+      "demonstrated": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "method": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "evidence_ref": "04-fail-closed-demonstrations/operational-cases.md"
+    },
+    {
+      "failure_class": "rpc-failure",
+      "demonstrated": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "method": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "evidence_ref": "04-fail-closed-demonstrations/operational-cases.md"
+    },
+    {
+      "failure_class": "publication-or-readback-failure",
+      "demonstrated": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "method": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "evidence_ref": "04-fail-closed-demonstrations/operational-cases.md"
+    }
+  ],
+  "review": {
+    "reviewer_identity": "OWNER-DECISION-REQUIRED",
+    "per_gate_verdicts": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "not_witnessed_statement": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "signoff_ref": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "bundle_manifest_sha256": "TO-BE-CAPTURED-AT-RUN-TIME"
+  },
+  "owner_acceptance": {
+    "acceptance_record_ref": "OWNER-DECISION-REQUIRED",
+    "gy_d6_d5_acceptance_ref": "OWNER-DECISION-REQUIRED",
+    "note": "Recorded ONLY after gates 1-9 carry evidence and the independent reviewer signs off (OD-7/B-8). Until then the console D6 gate parses this reference as unset and fails closed."
+  },
+  "gate_checklist": [
+    {
+      "gate": 1,
+      "name": "Genuine producer execution",
+      "roadmap_ref": "v1.4 s5.2 item 1",
+      "status": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "evidence_refs": ["01-producer-run/"]
+    },
+    {
+      "gate": 2,
+      "name": "Same-run artifact binding",
+      "roadmap_ref": "v1.4 s5.2 item 2",
+      "status": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "evidence_refs": ["01-producer-run/", "02-revalidation/"]
+    },
+    {
+      "gate": 3,
+      "name": "Independent RPC revalidation",
+      "roadmap_ref": "v1.4 s5.2 item 3",
+      "status": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "evidence_refs": ["02-revalidation/"]
+    },
+    {
+      "gate": 4,
+      "name": "Snapshot anchor >= artifact snapshot slot",
+      "roadmap_ref": "v1.4 s5.2 item 4",
+      "status": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "evidence_refs": ["02-revalidation/claims-artifact-revalidation.json"]
+    },
+    {
+      "gate": 5,
+      "name": "Holder and supply reconciliation",
+      "roadmap_ref": "v1.4 s5.2 item 5",
+      "status": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "evidence_refs": ["02-revalidation/", "03-reconciliation/"]
+    },
+    {
+      "gate": 6,
+      "name": "Sink and custody reconciliation",
+      "roadmap_ref": "v1.4 s5.2 item 6",
+      "status": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "evidence_refs": ["03-reconciliation/", "01-producer-run/sink-ledger.json"]
+    },
+    {
+      "gate": 7,
+      "name": "Exact-byte immutable publication",
+      "roadmap_ref": "v1.4 s5.2 item 7",
+      "status": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "evidence_refs": ["05-publication-readback/"]
+    },
+    {
+      "gate": 8,
+      "name": "Failure behavior (fail-closed demonstrations)",
+      "roadmap_ref": "v1.4 s5.2 item 8",
+      "status": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "evidence_refs": ["04-fail-closed-demonstrations/"]
+    },
+    {
+      "gate": 9,
+      "name": "Independent review and retained evidence",
+      "roadmap_ref": "v1.4 s5.2 item 9",
+      "status": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "evidence_refs": ["06-review/", "MANIFEST.json"]
+    }
+  ],
+  "constraints": {
+    "actionability_gate": {
+      "expected_posture": "OFF",
+      "runtime_readback_status": "UNVERIFIED",
+      "runtime_evidence_ref": "OWNER-READBACK-REQUIRED",
+      "note": "expected_posture is the documented fail-closed configuration, NOT an observed fact. runtime_readback_status records that the deployed GY_CLAIMS_ACTIONABILITY_GATE value has not been read back; populating runtime_evidence_ref requires an authorized owner-side runtime read-back (addendum v1.1 Correction 3). The committed parser defaults fail-closed to off."
+    },
+    "no_secrets_in_bundle": true,
+    "retention_location": "OWNER-DECISION-REQUIRED",
+    "retention_duration": "OWNER-DECISION-REQUIRED",
+    "retention_rule_reference": "docs/ops/GY-OPS-RB-05.md:153 — certification lifetime plus at least two years",
+    "no_onchain_anchor_required": true,
+    "no_onchain_anchor_note": "Roadmap v1.4 s5.2 item 4 requires anchor slot >= artifact snapshot slot only; no on-chain anchor transaction is required or implemented (addendum v1.1 s4)."
+  }
+}

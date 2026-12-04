@@ -79,6 +79,7 @@ anything below disagrees with the canonical spec set, the canonical set wins.
 | Devnet launch runbook (deploy, initialize, emergency-control drill) | [`DEVNET.md`](DEVNET.md) |
 | Ops runbook (Phase 11 services: indexer, vault observer, Merkle service, alerting, scenarios) | [`OPS.md`](OPS.md) |
 | Adversary battery (Phase 12: 15 threat classes, refusal proofs, findings ledger) | [`ADVERSARY.md`](ADVERSARY.md) |
+| D5 run-day preparation materials (blocker-closure plan Track A-1/A-2/A-3; evidence-bundle + MANIFEST template aligned with the producer provenance sidecar and `graveyield.claims-revalidation.v1`, run-day checklist with copy-out procedure and retention gap analysis, fail-closed demonstration matrix for the §5.2 gate-8 classes; 2026-12-04; preparation only — no operational execution performed, no gate status changed, D5 verdict preserved) | [`ops/d5-run-preparation/README.md`](ops/d5-run-preparation/README.md) |
 
 ## Glossary
 
