@@ -1,0 +1,221 @@
+# D5 RPC Provider Allocation and Configuration Specification
+
+- **Record:** `GY-D5-TRACK-B-001`
+- **Status:** allocation OWNER-CONFIRMED; provider-infrastructure independence **UNVERIFIED**; configuration DOCUMENTED
+- **Supersedes:** the previous Triton/Alchemy working proposal (selection record only — no historical audit record is rewritten)
+- **Governs:** Roadmap v1.4 Workstream D, D5 gates 3 and 4
+- **Related:** `D5_Operational_Acceptance_Blocker_Closure_Plan.md` (BL-02, OD-2), `evidence-bundle-template.md` (BL-02 row), `run-day-checklist.md` (RC-0.3, RC-2.4, RC-4.1)
+
+## 1. Owner-confirmed working allocation
+
+The owner has confirmed the following role allocation (recorded here verbatim in
+substance; no credential-bearing material is reproduced):
+
+| Role | Provider | Repository | Configuration | Status |
+|----|----------|------------|---------------|--------|
+| Production snapshot generation (Rust `grave-snapshotter`) | **Helius** | `graveyield-protocol` | Actions secret `SNAPSHOTTER_RPC_URL` | Selection confirmed; secret provisioning NOT verified (no readback) |
+| Independent state revalidation | **Alchemy** | `grave-indexer` | Actions secret `GY_REVALIDATION_RPC_URL` | Selection confirmed; secret provisioning NOT verified (no readback) |
+| Data oracle | **Pyth** | (integration undefined — see `docs/ops/pyth-oracle-integration.md`) | none today | Selection confirmed; integration OWNER DECISION REQUIRED |
+
+Boundary rules preserved unchanged:
+
+1. **Selection is not independence.** This record does not attest that Helius and
+   Alchemy provide genuinely independent upstream RPC infrastructure. That
+   demonstration remains owner evidence (BL-02) and is marked **UNVERIFIED**
+   (§3). No workflow, test, or document may treat "different provider names" as
+   independence evidence (Roadmap v1.4 D5 gate 3: "Mocks or two aliases to the
+   same underlying source do not establish independence").
+2. **Roles are not interchangeable without owner approval.** Production
+   snapshot generation must not move to Alchemy, and independent revalidation
+   must not move to Helius, unless repository evidence reveals a concrete
+   technical reason AND the owner approves the changed mapping in advance.
+3. **Secrets are names, never values.** Only the safe endpoint KIND
+   (`public-rpc` | `private-rpc`) may be recorded in evidence, logs, or
+   documentation. No credential-bearing endpoint URL may be committed, printed,
+   or echoed anywhere.
+
+## 2. Where the allocation binds in code
+
+### 2.1 Producer side — `graveyield-protocol` (Helius via `SNAPSHOTTER_RPC_URL`)
+
+| Binding | Location |
+|----|----------|
+| Secret forwarded as `SNAP_RPC_URL` into the run and producer steps | `.github/workflows/claims-snapshot.yml` (steps: `SNAP_RPC_URL: ${{ secrets.SNAPSHOTTER_RPC_URL }}`; also lines 119–137 fail-closed input gate) |
+| Fail-closed absence gate (run aborts BEFORE checkout/build/network) | `claims-snapshot.yml` — `[ -n "$SNAP_RPC_URL" ] || fail …` |
+| Commitment input `SNAP_COMMITMENT` — `confirmed|finalized` only, never defaulted | `claims-snapshot.yml` (`case "$SNAP_COMMITMENT" in confirmed|finalized) ;; *) fail …`) |
+| CLI requires `--url`, `--commitment` explicitly (no defaults) | `snapshotter/src/bin/grave-snapshotter-cli.rs` (`USAGE`, `commitment_from_flag`) |
+| Commitment validation: `processed` rejected; only `confirmed`/`finalized` accepted; same level for EVERY read of one run | `snapshotter/src/rpc.rs` (`parse_commitment`, `ensure_claims_commitment`) |
+| Consistent-state pinning: initial supply read returns the context slot (the anchor); every subsequent `getProgramAccounts` and the final supply re-read carry `minContextSlot = anchor` | `snapshotter/src/rpc.rs` (`gpa_config`, `account_info_params`, `final_supply` served-slot check) |
+| Holder enumeration wire contract | `getProgramAccounts` on the classic SPL Token Program with `dataSize=165` + mint `memcmp`, base64 encoding, commitment + `minContextSlot` pinned (`rpc.rs`) |
+| UNCX lock evidence at the same commitment and anchor | `snapshotter/src/rpc.rs` (`RpcLockedLpEvidence`, `token_lock_filters`) |
+
+Other RPC-touching environment variables on the producer side: none. The CLI
+takes the endpoint ONLY via `--url` (workflow: `SNAP_RPC_URL`), and the URL is
+structurally excluded from the CLI's log path (D1-01). `GY_SNAPSHOTTER_RPC_URL`
+exists only in `salvor-bots` (TS snapshotter, `fleet-core/src/snapshotter.ts`)
+— that is the historical TypeScript path, NOT the production producer, and must
+not be represented as one.
+
+### 2.2 Revalidation side — `grave-indexer` (Alchemy via `GY_REVALIDATION_RPC_URL`)
+
+| Binding | Location |
+|----|----------|
+| Env gate, fail-closed, no skip path, URL never printed | `src/claimsRevalidationCli.ts` (standalone `claims:revalidate`) and `src/claimsPublishCli.ts` (`revalidationGateFromEnv` + the publication pre-check) |
+| Endpoint forwarded in the publication workflow | `.github/workflows/publish-claims-artifact.yml` (`GY_REVALIDATION_RPC_URL: ${{ secrets.GY_REVALIDATION_RPC_URL }}`) |
+| Commitment: taken from the artifact's `provenance.lock_evidence.commitment`, explicitly validated against `{confirmed, finalized}` (never cast, never defaulted) | `src/claimsRevalidation.ts` (`SUPPORTED_COMMITMENTS`, `isSupportedCommitment`, artifact-commitment gate) |
+| Anchor freshness: `independent_anchor_slot >= artifact.snapshot_slot`; older or malformed anchors fail closed with machine-readable `anchor-behind-snapshot` | `src/claimsRevalidation.ts` (verify path) — **Roadmap rule preserved unchanged** |
+| Wire contract: STRING commitment, explicit `withContext: true`; a plain-array GPA response is REJECTED (`state-anchor-missing`); missing/non-integer context slots fail closed | `src/claimsRevalidation.ts` (`ClaimsRevalidationRpcSource.tokenAccounts`, `servedSlot`) |
+| Consistent state: enumeration and final supply re-read pinned to the independent anchor via `minContextSlot`; supply drift and stale context fail closed | `src/claimsRevalidation.ts` (verify path: `stale-state`, `supply-drift`) |
+| Transport: bounded retries with backoff/jitter, honored `Retry-After`, absolute deadline, rate governor, secret-free errors (URL never in messages; only endpoint KIND) | `src/rpcTransport.ts`; source class wires `RpcTransportOptions` through |
+| Endpoint identity recorded in evidence | `src/provenance.ts` `endpointKindFor` → `public-rpc` for `api.mainnet-beta.solana.com`/`api.devnet.solana.com`, otherwise `private-rpc`. An Alchemy endpoint classifies as `private-rpc`. |
+
+## 3. Provider independence assessment — UNVERIFIED
+
+**Verification status: UNVERIFIED. This section is deliberately NOT an
+attestation.** Do not cite it as independence evidence.
+
+### 3.1 What is established
+
+| Question | Finding |
+|----|----------|
+| Provider identity | Two distinct commercial entities: Helius (Solana-native RPC infrastructure provider; shared and dedicated RPC node offerings) and Alchemy (multi-chain Web3 infrastructure provider operating Solana RPC). Company-level separation is public knowledge. |
+| Product/service intended | Helius: mainnet-beta RPC endpoint(s) serving the producer's read set. Alchemy: mainnet-beta RPC endpoint(s) serving the revalidator's read set. |
+| Relevant network | Solana mainnet-beta for both. |
+| Provider API differences relevant here | The producer and revalidator use ONLY standard Solana JSON-RPC (`getAccountInfo`, `getProgramAccounts` with `minContextSlot`/`withContext`) — no provider-proprietary methods are required by the D5 path. The Helius-documented `getProgramAccountsV2` pagination contract (`src/paginatedDiscovery.ts`) is used by the SEPARATE pool-discovery tooling, not by claims revalidation. |
+
+### 3.2 What CANNOT be verified from repository evidence (and is therefore UNVERIFIED)
+
+- Whether the two providers' mainnet-beta read paths share any upstream
+  validator/RPC-node infrastructure, peering, or data-source dependency.
+- Whether either endpoint fronts third-party nodes, proxies, or shared
+  load-balanced pools behind one API host.
+- Whether both accounts resolve to infrastructure operated by the same
+  downstream subcontractor.
+- Actual cluster composition, archival capability, and gPA response-size
+  behavior of the specific endpoints behind the two secrets.
+
+**Consequence:** the BL-02 independence attestation remains an OWNER record.
+Before the authorized run, the owner must record (in the evidence bundle, no
+credentials): provider legal identity, account/plan level, endpoint KIND, why
+the two read paths are independent, and any shared-dependency disclosures the
+providers themselves make. Until then, D5 gate 3 is NOT satisfiable by this
+allocation alone.
+
+### 3.3 Reproducible endpoint-identity recording method (credential-free)
+
+1. Record the endpoint KIND only, via the existing `endpointKindFor`
+   classification (`provenance.ts`) — this is what the revalidation evidence
+   already emits (`endpoint_kind` in `graveyield.claims-revalidation.v1`).
+2. Record the provider NAME and plan tier as an owner statement (not derived
+   from the URL).
+3. Never store, log, or transmit: full URLs, API keys, path segments that embed
+   credentials, or DNS details that could identify a private deployment.
+4. The producer-side equivalent is structural: `grave-snapshotter-cli` cannot
+   log the URL (D1-01); the workflow gates only check secret PRESENCE.
+
+## 4. Network, commitment, and endpoint requirements (Task B specification)
+
+### 4.1 Cluster identity
+
+- **Required network:** Solana mainnet-beta for both roles. The governed
+  inputs (`pool_address`, `amm_program_id`, `lp_mint`) and the pinned program
+  IDs (classic SPL Token Program, UNCX Raydium AMM V4 locker) are mainnet
+  identities; a devnet/testnet endpoint cannot serve them and fails closed at
+  the read level.
+- **Known limitation (explicit):** cluster identity is NOT pinned by an explicit
+  in-code genesis-hash/cluster check — the endpoint determines the cluster.
+  Ownership checks (SPL token program owner, UNCX program, layout) and the
+  owner-supplied governed inputs provide indirect but fail-closed protection.
+  Adding an explicit genesis-hash pin is a small, coherent hardening change and
+  is flagged as an **OWNER DECISION REQUIRED** item (§6); it was NOT silently
+  implemented.
+
+### 4.2 Commitment levels
+
+- Producer: explicit `--commitment confirmed|finalized` (workflow validates the
+  same two values); `processed` rejected; NO default exists anywhere; the SAME
+  level is used for every read of one run (`rpc.rs`).
+- Revalidator: the commitment comes from the artifact's provenance and is
+  re-validated against `{confirmed, finalized}` before any RPC call; the
+  artifact's level governs the whole revalidation run.
+- No roadmap requirement selects between `confirmed` and `finalized`; both are
+  claims-grade per the existing implementation and tests. The choice is made
+  explicitly per run by the operator input and is recorded in the artifact.
+  Do not "upgrade" or downgrade it silently.
+
+### 4.3 Context slots and anchors
+
+- Producer: initial supply read's context slot is the snapshot anchor; every
+  later read carries `minContextSlot = anchor`; the final supply re-read refuses
+  served slots older than the anchor (`StaleState`).
+- Revalidator: the independent initial supply read's context slot is the
+  independent anchor; **`independent_anchor_slot >= artifact.snapshot_slot` is
+  enforced fail-closed (`anchor-behind-snapshot`)**; enumeration, final supply,
+  and lock reads are all pinned to the independent anchor. Malformed/missing
+  context slots fail closed (`state-anchor-missing`). The revalidator never
+  substitutes its own snapshot context for the artifact's.
+
+### 4.4 Historical access, enumeration, and consistency
+
+- The D5 read set requires CURRENT state at the configured commitment — no
+  historical transaction/archive access is required by the producer or the
+  revalidator. (Full-archive RPC is required by the SEPARATE C2
+  launch-price derivation service, ORACLE-003 — out of scope here.)
+- Holder enumeration is single-shot `getProgramAccounts` (no pagination) in
+  both producer and revalidator. Completeness of one response is therefore a
+  provider operational property (response-size caps on very large mint
+  account sets); the provider-specific limits for Helius and Alchemy are NOT
+  verified. Any RPC error, truncation, or shape deviation fails closed — it can
+  never pass silently — but a size-cap failure would be an availability
+  failure of the gate, not evidence of correctness. This must be demonstrated
+  live in the authorized window (ties to the fail-closed demonstration matrix,
+  row 9).
+- Cross-read consistency is enforced at the anchor (`minContextSlot`) plus the
+  dual supply-read drift check in BOTH implementations.
+
+### 4.5 Timeouts, retries, and failure behavior
+
+- Revalidator: governed transport — bounded retry budget (default 4 attempts
+  including the first) over the retryable class (HTTP 429, 5xx, network
+  failures, retryable JSON-RPC codes incl. -32005), honored `Retry-After`,
+  absolute deadline, typed exhaustion errors (`RpcRetryExhaustedError`,
+  `RpcDeadlineExceededError`). Exhaustion is surfaced as `rpc-error` — never a
+  silent pass.
+- Producer (Rust, blocking `solana-client`): no custom retry budget is
+  configured at the source layer; transport failures surface as typed
+  `SnapshotError::Source` and abort the run. Rate-limit (429) behavior of the
+  selected Helius endpoint is therefore an OPERATIONAL property to be observed
+  in the authorized run, not something this repository configures.
+- All failure paths are fail-closed: partial verification is never converted
+  into PASS (`claimsRevalidation.ts` module contract; `fail-closed-demonstration-matrix.md`).
+
+## 5. Configuration reference
+
+| Setting | Repository | Intended provider | Required value or rule | Verification status |
+|----|----|----|----|----|
+| `SNAPSHOTTER_RPC_URL` | `graveyield-protocol` (Actions secret) | Helius | Secret configured by owner; forwarded as `SNAP_RPC_URL`; presence-only checks; never logged | DO NOT claim configured without readback — **UNVERIFIED** |
+| `GY_REVALIDATION_RPC_URL` | `grave-indexer` (Actions secret) | Alchemy | Secret configured by owner; fail-closed absent; never logged | DO NOT claim configured without readback — **UNVERIFIED** |
+| `SNAP_COMMITMENT` (workflow input) / `--commitment` (CLI) | `graveyield-protocol` | n/a (operator) | `confirmed` or `finalized`, explicit, same for every read of the run | IMPLEMENTED + TESTED |
+| Revalidation commitment (artifact `provenance.lock_evidence.commitment`) | `grave-indexer` | n/a (artifact) | Must be `confirmed`/`finalized`; validated before any RPC call | IMPLEMENTED + TESTED |
+| `independent_anchor_slot >= artifact.snapshot_slot` | `grave-indexer` | n/a | Fail-closed, machine-readable `anchor-behind-snapshot`; malformed anchors fail closed | IMPLEMENTED + TESTED |
+| Endpoint KIND recording | both | n/a | `public-rpc`/`private-rpc` only; URLs/credentials never recorded | IMPLEMENTED |
+| Provider independence attestation | owner evidence bundle | Helius + Alchemy | Written owner attestation per §3.3 | **UNVERIFIED — OWNER DECISION REQUIRED** |
+| Explicit cluster/genesis-hash pin | (proposed) | n/a | See §4.1/§6 | **OWNER DECISION REQUIRED** (not implemented) |
+
+## 6. Unresolved owner decisions
+
+1. **Provider-independence attestation (BL-02):** written owner record per §3.3.
+   Blocks D5 gate 3. Status: OWNER DECISION REQUIRED (evidence), then VERIFIED
+   by independent review.
+2. **Secret provisioning:** `SNAPSHOTTER_RPC_URL` and `GY_REVALIDATION_RPC_URL`
+   must be provisioned and their presence demonstrated via the workflows'
+   fail-closed gates only. Status: UNVERIFIED.
+3. **Explicit cluster-identity pin (genesis hash) in the producer and
+   revalidator:** recommended hardening; not implemented without owner approval
+   because it touches the producer's governed read path.
+4. **Live gPA response-size demonstration** for the real holder population on
+   the selected Helius/Alchemy endpoints (operator demonstration in the
+   authorized window).
+5. **Pyth selection follow-through:** see `docs/ops/pyth-oracle-integration.md`
+   — no feed, freshness, or confidence parameters are approved; no integration
+   exists; owner decisions required before any implementation.

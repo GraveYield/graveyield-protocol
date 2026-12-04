@@ -1,6 +1,7 @@
 # D5 evidence-bundle template (blocker-closure plan Track A-1)
 
-- **Version:** 1.0.0 (preparation template; nothing operational is executed by this document).
+- **Version:** 1.0.1 (preparation template; nothing operational is executed by this document).
+- **Amendment note (2026-12-04):** per `docs/decisions/GY-D5-AGENT-REVIEW-001.md`, the "reviewer" fields below (`06-review/independent-review-report.md`, `06-review/sign-off.md`, and the `review` manifest field) may record an independent AGENT reviewer: the record must name the reviewer agent and its invocation identity, demonstrate the §2 requirements of that decision record (separate identity, fresh-context invocation, read-only evidence, independent re-verification, reproducible attestation), and must never be formatted or worded as a human signature. Owner acceptance (07-owner-acceptance) remains a separate, owner-only act.
 - **Purpose:** make the Roadmap v1.4 §5.2 gate-9 evidence bundle fully
   assemblable and independently verifiable from this template alone —
   another agent or reviewer must be able to assemble, digest, and check the
@@ -79,7 +80,9 @@ d5-acceptance-evidence-<run-date>/
 │                                     # OFF, GY_D6_D5_ACCEPTANCE_REF unset until
 │                                     # owner acceptance (OD-7/B-8)
 ├── 06-review/
-│   ├── independent-review-report.md  # reviewer GitHub identity, per-gate
+│   ├── independent-review-report.md  # reviewer identity — human, or an
+│   │                                 # independent agent reviewer per
+│   │                                 # GY-D5-AGENT-REVIEW-001 — per-gate
 │   │                                 # verdicts, explicit "what was NOT
 │   │                                 # witnessed" statement
 │   └── sign-off.md                   # dual-signature record (RB-05 §2 precedent)

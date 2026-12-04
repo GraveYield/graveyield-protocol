@@ -1,6 +1,16 @@
 # D5 run-day checklist (blocker-closure plan Track A-2)
 
-- **Version:** 1.0.0 (preparation checklist; nothing operational is executed by this document).
+- **Version:** 1.0.1 (preparation checklist; nothing operational is executed by this document).
+- **Amendment note (2026-12-04):** per the owner's reviewer-independence
+  amendment (`docs/decisions/GY-D5-AGENT-REVIEW-001.md`), the "independent
+  reviewer" role referenced throughout this checklist (RC-0.1, RC-0.5, RC-0.7,
+  RC-6.2 and the **[REVIEWER]** items) may be filled by an independent agent
+  reviewer satisfying that record's requirements (separate agent identity,
+  separate invocation with fresh context, read-only evidence, independent
+  verification, reproducible attestation). Agent review is never represented
+  as a human signature, and owner approvals (RC-0.5, RC-0.8, acceptance) are
+  unchanged. Historical rows below are not rewritten; this note governs
+  interpretation from the amendment date.
 - **Purpose:** make a future owner-authorized genuine producer run executable
   and auditable in one pass: every fail-closed gate of
   `claims-snapshot.yml` is checked BEFORE dispatch so a mis-input cannot
@@ -25,8 +35,8 @@ against verbal confirmation.
 
 | ID | Precondition | Role | Decision / blocker | Verified by |
 |---|---|---|---|---|
-| RC-0.1 | Independent reviewer appointed; bundle retention location + duration recorded | Owner | OD-1 / B-1 (BL-04) | Owner decision record |
-| RC-0.2 | Two genuinely independent RPC providers selected; written independence attestation exists (no URLs/credentials) | Owner | OD-2 / B-2 (BL-02) | Attestation file destined for `02-revalidation/` |
+| RC-0.1 | Independent reviewer appointed; bundle retention location + duration recorded (per `GY-D5-AGENT-REVIEW-001`, the reviewer may be an independent agent reviewer meeting §2 of that record) | Owner | OD-1 / B-1 (BL-04) | Owner decision record |
+| RC-0.2 | Two genuinely independent RPC providers selected; written independence attestation exists (no URLs/credentials). Working allocation owner-confirmed: Helius (producer, `SNAPSHOTTER_RPC_URL`) / Alchemy (revalidation, `GY_REVALIDATION_RPC_URL`) — see `rpc-provider-allocation.md`; the infrastructure-independence attestation itself remains UNVERIFIED until the owner records it | Owner | OD-2 / B-2 (BL-02) | Attestation file destined for `02-revalidation/` |
 | RC-0.3 | `SNAPSHOTTER_RPC_URL` (protocol), `GY_REVALIDATION_RPC_URL`, `GY_CLAIMS_PRODUCER_TOKEN` (actions:read on protocol only), `GY_CLAIMS_GITHUB_TOKEN` (indexer) provisioned; presence verified via the workflows' own fail-closed gates ONLY — values never read or printed | Owner / ops | B-3 (BL-02, BL-03) | Workflow gates pass their presence checks |
 | RC-0.4 | `graveyield-protocol` `main` branch-protected (branches API `protected: true`) | Owner | OD-8 (BL-03) | Read-only branches API check |
 | RC-0.5 | Governed `gy.sink-ledger.v1` ledger for the candidate pool approved (D-04-D) and independently reviewed; explicit-empty ledger equally valid under the same discipline | Owner + reviewer | OD-3 / B-4, D-1 (BL-05) | Ledger document + approval record + reviewer sign-off |
