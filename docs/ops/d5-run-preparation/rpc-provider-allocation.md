@@ -1,6 +1,7 @@
 # D5 RPC Provider Allocation and Configuration Specification
 
 - **Record:** `GY-D5-TRACK-B-001`
+- **Version:** 1.0.1 (amended 2026-12-04: §4.3.1 snapshot-consistency semantics corrected — `minContextSlot` is a lower-bound guarantee, not a same-bank-state guarantee)
 - **Status:** allocation OWNER-CONFIRMED; provider-infrastructure independence **UNVERIFIED**; configuration DOCUMENTED
 - **Supersedes:** the previous Triton/Alchemy working proposal (selection record only — no historical audit record is rewritten)
 - **Governs:** Roadmap v1.4 Workstream D, D5 gates 3 and 4
@@ -45,7 +46,7 @@ Boundary rules preserved unchanged:
 | Commitment input `SNAP_COMMITMENT` — `confirmed|finalized` only, never defaulted | `claims-snapshot.yml` (`case "$SNAP_COMMITMENT" in confirmed|finalized) ;; *) fail …`) |
 | CLI requires `--url`, `--commitment` explicitly (no defaults) | `snapshotter/src/bin/grave-snapshotter-cli.rs` (`USAGE`, `commitment_from_flag`) |
 | Commitment validation: `processed` rejected; only `confirmed`/`finalized` accepted; same level for EVERY read of one run | `snapshotter/src/rpc.rs` (`parse_commitment`, `ensure_claims_commitment`) |
-| Consistent-state pinning: initial supply read returns the context slot (the anchor); every subsequent `getProgramAccounts` and the final supply re-read carry `minContextSlot = anchor` | `snapshotter/src/rpc.rs` (`gpa_config`, `account_info_params`, `final_supply` served-slot check) |
+| Lower-bound state pinning: the initial supply read returns its context slot (the anchor); every subsequent `getProgramAccounts` and the final supply re-read carry `minContextSlot = anchor` — a LOWER-BOUND guarantee only, not a same-bank-state guarantee (see §4.3.1) | `snapshotter/src/rpc.rs` (`gpa_config`, `account_info_params`, `final_supply` served-slot check) |
 | Holder enumeration wire contract | `getProgramAccounts` on the classic SPL Token Program with `dataSize=165` + mint `memcmp`, base64 encoding, commitment + `minContextSlot` pinned (`rpc.rs`) |
 | UNCX lock evidence at the same commitment and anchor | `snapshotter/src/rpc.rs` (`RpcLockedLpEvidence`, `token_lock_filters`) |
 
@@ -155,6 +156,59 @@ allocation alone.
   context slots fail closed (`state-anchor-missing`). The revalidator never
   substitutes its own snapshot context for the artifact's.
 
+### 4.3.1 What `minContextSlot` does and does not guarantee (normative)
+
+`minContextSlot` is a **lower-bound** guarantee: the RPC node must serve the
+response at or after the requested slot, and a node that cannot serve at least
+that state fails the request instead of silently returning older data. It is
+NOT a pin to an exact bank state:
+
+1. **Different reads may be served at different slots.** Two reads that both
+   carry `minContextSlot = anchor` may be served at the anchor, at the anchor
+   plus one slot, or at any later slot. Multiple reads do NOT in general
+   represent the identical bank state or an identical slot.
+2. **A same-total LP transfer between reads is invisible to a total-supply
+   equality check.** A transfer that moves LP balance between holders while
+   leaving total LP supply unchanged changes individual holder balances and
+   leaves the total untouched. **A total-supply equality check alone therefore
+   does not establish holder-level consistency** between the reads it
+   connects.
+3. **The producer does NOT enumerate every holder balance at the exact
+   artifact snapshot slot, and this document does not claim otherwise.** The
+   producer's holder enumeration is a single `getProgramAccounts` response
+   served at some slot ≥ the anchor (the producer's enumeration request does
+   not request a response context slot, so the enumeration's served slot is
+   not independently recorded producer-side); the anchor pins the lower
+   bound. The producer-side limitation is a documented trust boundary in the
+   implementation itself (`snapshotter/src/rpc.rs` "KNOWN LIMITATION" header:
+   the initial/final supply equality check cannot detect a same-total holder
+   transfer between the anchor slot and the enumeration; holder-level
+   revalidation is the separate control and is not claimed producer-side).
+
+### 4.3.2 What the independent revalidation does and does not add
+
+The indexer-side revalidator performs the compensating holder-level control:
+it re-enumerates every LP holder at its own independent anchor (a single
+`withContext: true` response whose served slot IS recorded and validated ≥ the
+anchor), reconstructs the per-owner balance map, and compares it holder by
+holder against the artifact's entries — a same-total transfer that changed
+per-holder balances after the artifact snapshot produces an explicit,
+machine-readable `holder-mismatch` failure, which a total-supply comparison
+alone would have missed. This materially narrows the producer-side limitation
+but does NOT eliminate every consistency limitation, and must not be
+overstated:
+
+- The revalidator establishes that the artifact matches chain state at the
+  revalidator's read state (served slot ≥ `artifact.snapshot_slot`) — it does
+  not prove the artifact described the chain at exactly the snapshot slot.
+- The revalidator's own reads are subject to the same lower-bound semantics
+  (§4.3.1 item 1); its holder-level comparison is against its own anchored
+  enumeration, not against an atomically pinned snapshot-slot bank state.
+- Supply-agreement between the revalidator's initial and final reads has the
+  same same-total-transfer blindness at the revalidation interval;
+  holder-level consistency comes from the per-holder comparison, not from
+  the supply check.
+
 ### 4.4 Historical access, enumeration, and consistency
 
 - The D5 read set requires CURRENT state at the configured commitment — no
@@ -170,8 +224,15 @@ allocation alone.
   failure of the gate, not evidence of correctness. This must be demonstrated
   live in the authorized window (ties to the fail-closed demonstration matrix,
   row 9).
-- Cross-read consistency is enforced at the anchor (`minContextSlot`) plus the
-  dual supply-read drift check in BOTH implementations.
+- Cross-read consistency: the anchor (`minContextSlot`) is a lower bound, and
+  the dual supply-read drift check detects total-supply movement — neither
+  establishes holder-level consistency by itself. See §4.3.1 (normative
+  semantics) and §4.3.2 (what independent revalidation adds). The producer's
+  total-supply equality check is explicitly NOT a holder-level consistency
+  proof; holder-level consistency is established only by the revalidator's
+  per-holder re-enumeration and comparison (`grave-indexer`
+  `src/claimsRevalidation.ts` holder-set reconstruction, `holder-mismatch`
+  failure path), bounded as described there.
 
 ### 4.5 Timeouts, retries, and failure behavior
 

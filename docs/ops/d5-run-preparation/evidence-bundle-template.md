@@ -1,7 +1,7 @@
 # D5 evidence-bundle template (blocker-closure plan Track A-1)
 
-- **Version:** 1.0.1 (preparation template; nothing operational is executed by this document).
-- **Amendment note (2026-12-04):** per `docs/decisions/GY-D5-AGENT-REVIEW-001.md`, the "reviewer" fields below (`06-review/independent-review-report.md`, `06-review/sign-off.md`, and the `review` manifest field) may record an independent AGENT reviewer: the record must name the reviewer agent and its invocation identity, demonstrate the §2 requirements of that decision record (separate identity, fresh-context invocation, read-only evidence, independent re-verification, reproducible attestation), and must never be formatted or worded as a human signature. Owner acceptance (07-owner-acceptance) remains a separate, owner-only act.
+- **Version:** 1.0.2 (preparation template; nothing operational is executed by this document).
+- **Amendment note (2026-12-04, revision 2):** per `docs/decisions/GY-D5-AGENT-REVIEW-001.md` (§5) and runbook v1.1.0, the reviewer records below (`06-review/independent-review-report.md`, `06-review/sign-off.md`, the `review` manifest fields, and the screening artifact's `reviewer_attestation`) must be structured and reproducible: the record must name the reviewer agent and its invocation identity (agent identity, model/version, invocation identity), the review scope, the review procedure name/version/digest, the evidence-bundle digest and per-artifact digests, the findings, the verdict, and the attestation-record digest — and must quote the pinned integrity-limits note (digests are integrity references, not identity authentication or signatures; the attestation is not a human signature; owner approval is separate). Owner acceptance (07-owner-acceptance) remains a separate, owner-only act. Screening artifacts use schema `gy.locker-screening.v2`.
 - **Purpose:** make the Roadmap v1.4 §5.2 gate-9 evidence bundle fully
   assemblable and independently verifiable from this template alone —
   another agent or reviewer must be able to assemble, digest, and check the
@@ -53,9 +53,9 @@ d5-acceptance-evidence-<run-date>/
 │   │                                 # GY-OPS-RB-05.md:67)
 │   ├── custody-locker-report.md      # UNCX lock records, PDA attribution,
 │   │                                 # custody resolution, exclusions
-│   └── gy-locker-screening-<run_id>.json   # gy.locker-screening.v1 artifact per
+│   └── gy-locker-screening-<run_id>.json   # gy.locker-screening.v2 artifact per
 │                                      # GY-OPS-RB-05 R7 (operator signature +
-│                                      # reviewer countersignature + RFC 8785
+│                                      # reviewer_attestation + RFC 8785
 │                                      # manifest_sha256)
 ├── 04-fail-closed-demonstrations/
 │   ├── operational-cases.md          # per failure class: real run/refusal
@@ -80,12 +80,21 @@ d5-acceptance-evidence-<run-date>/
 │                                     # OFF, GY_D6_D5_ACCEPTANCE_REF unset until
 │                                     # owner acceptance (OD-7/B-8)
 ├── 06-review/
-│   ├── independent-review-report.md  # reviewer identity — human, or an
-│   │                                 # independent agent reviewer per
-│   │                                 # GY-D5-AGENT-REVIEW-001 — per-gate
-│   │                                 # verdicts, explicit "what was NOT
-│   │                                 # witnessed" statement
-│   └── sign-off.md                   # dual-signature record (RB-05 §2 precedent)
+│   ├── independent-review-report.md  # reviewer attestation record — the
+│   │                                 # structured fields of
+│   │                                 # GY-D5-AGENT-REVIEW-001 §5 (reviewer
+│   │                                 # kind/identity, invocation identity,
+│   │                                 # scope, procedure version+digest,
+│   │                                 # bundle+artifact digests, findings,
+│   │                                 # verdict, integrity-limits note),
+│   │                                 # per-gate verdicts, explicit "what was
+│   │                                 # NOT witnessed" statement
+│   └── sign-off.md                   # review completion record — human
+│                                     # countersignature, or independent-agent
+│                                     # attestation per GY-D5-AGENT-REVIEW-001
+│                                     # (never worded as a human signature for
+│                                     # an agent reviewer); also records the
+│                                     # MANIFEST self-digest (§2 rule 3)
 └── 07-owner-acceptance/
     └── D5-ACCEPTANCE-RECORD.md       # owner decision record; only its recorded
                                       # reference value becomes
@@ -121,7 +130,7 @@ Rules:
    assembly: the lowercase hex SHA-256 of the final `MANIFEST.json` bytes is
    recorded in `06-review/sign-off.md` (the reviewer re-computes it on
    receipt). The MANIFEST does not contain its own digest field.
-4. **Locker-screening manifest.** The `gy.locker-screening.v1` artifact's
+4. **Locker-screening manifest.** The `gy.locker-screening.v2` artifact's
    `manifest_sha256` is computed per GY-OPS-RB-05 R7: RFC 8785
    canonicalization of the completed artifact minus its top-level
    `manifest_sha256` member; reproducible from the artifact alone and
@@ -156,10 +165,10 @@ OWNER-DECISION do not exist yet and MUST NOT be invented.
 | `artifacts[]` | per bundle file: `name`, `path`, `sha256`, `byte_length`, `origin` (actions-artifact \| release-asset \| cli-output \| manual-record), `captured_at_utc` | RUN-TIME |
 | `revalidation` | echoed core fields of the `graveyield.claims-revalidation.v1` record (§4): `artifact_sha256`, `artifact_byte_length`, `artifact_snapshot_slot`, `anchor_slot`, `anchor_ok` (`anchor_slot >= artifact_snapshot_slot`), `commitment`, `endpoint_kind`, `decision` | RUN-TIME |
 | `reconciliation` | refs + totals: enumeration `account_count`, `owner_count`, `balance_total`; supply `initial_supply.amount`, `final_supply.amount`; `merkle.root` / `leaf_count` / `tree_depth`; report file refs | RUN-TIME |
-| `locker_screening` | `gy.locker-screening.v1` artifact ref, its `manifest_sha256`, `determination` (one of the four RB-05 R6 values), `operator_signature_present`, `reviewer_countersignature_present`, inventory version + SHA-256 | RUN-TIME |
+| `locker_screening` | `gy.locker-screening.v2` artifact ref, its `manifest_sha256`, `determination` (one of the four RB-05 R6 values), `operator_signature_present`, `reviewer_attestation` presence + `reviewer_kind` (`independent-agent` \| `human`) + `attestation_record_digest_sha256`, inventory version + SHA-256 | RUN-TIME |
 | `publication` | release id, versioned tag name, stable ref name (`claims-artifact-prod`), pointer object digest, per-asset digests/lengths/CRC32, readback report ref | RUN-TIME |
 | `fail_closed_demonstrations[]` | per failure class: demonstrated (yes/no), method, refusal/evidence ref | RUN-TIME |
-| `review` | reviewer GitHub identity, verdict refs, "what was NOT witnessed" statement ref, sign-off ref | OWNER-DECISION + RUN-TIME |
+| `review` | reviewer attestation per `GY-D5-AGENT-REVIEW-001` §5: `reviewer_kind`, `agent_identity`, `agent_model_version`, `reviewer_invocation_identity`, `review_scope`, `review_procedure` (name/version/digest), `evidence_bundle_digest_sha256`, `evidence_artifact_digests[]`, `findings`, `verdict`, `attestation_record_digest_sha256`, `integrity_limits_note` (quoted verbatim); plus verdict refs and the "what was NOT witnessed" statement ref | OWNER-DECISION + RUN-TIME |
 | `owner_acceptance` | acceptance record ref; `GY_D6_D5_ACCEPTANCE_REF` value — recorded ONLY after reviewer sign-off (OD-7/B-8) | OWNER-DECISION (post-acceptance) |
 | `gate_checklist[]` | nine entries, one per Roadmap §5.2 item: gate id, short name, `status` (PASS \| PARTIAL \| FAIL \| NOT DEMONSTRATED — per the blocker-closure plan §3 vocabulary), `evidence_refs[]` | RUN-TIME (graded on the genuine run) |
 | `constraints` | attestations recorded at assembly: `actionability_gate` (`expected_posture` / `runtime_readback_status` / `runtime_evidence_ref` — expected posture is a documented configuration, NOT an observed runtime fact; runtime read-back remains an owner-side D6-track action), `no_secrets_in_bundle`, `retention_location`, `retention_duration` | OWNER-DECISION (retention per OD-1) + RUN-TIME |
@@ -251,20 +260,36 @@ repository (`GraveYield/graveyield-protocol`), branch (`main`), workflow path
 zip byte length, SHA-256 of the verified bytes. The bundle preserves it
 verbatim; the reviewer checks it against MANIFEST `producer` fields.
 
-### 4.4 Locker screening artifact (`gy.locker-screening.v1`)
+### 4.4 Locker screening artifact (`gy.locker-screening.v2`)
 
-Per `docs/ops/GY-OPS-RB-05.md` R7: pool, AMM, LP mint, token program, cluster;
-RPC endpoint identity, commitment, timestamps, response slots; inventory
-version + hash; UNCX PDA derivation + raw response hashes; per-locker query
-records; generic custody table + owner classifications; snapshotter
-cross-check; determination (one of `DISQUALIFIED_NON_UNCX_LOCK`,
-`DISQUALIFIED_UNKNOWN_CUSTODIAN`, `INCOMPLETE_FAIL_CLOSED`,
-`QUALIFIED_PASS_WITHIN_QUERIED_INVENTORY`); limitations acknowledgement;
-operator signature + reviewer countersignature; RFC 8785 `manifest_sha256`;
-retention date. A qualified PASS always carries the mandatory limitation
-wording (R6): best-effort screening against a ratified inventory — not
-universal detection; UNCX is the only query-authoritative locker in
-`docs/ops/locker-inventory.json` v1.0.0.
+Per `docs/ops/GY-OPS-RB-05.md` R7 (runbook v1.1.0): pool, AMM, LP mint, token
+program, cluster; RPC endpoint identity, commitment, timestamps, response
+slots; inventory version + hash; UNCX PDA derivation + raw response hashes;
+per-locker query records; generic custody table + owner classifications;
+snapshotter cross-check; determination (one of
+`DISQUALIFIED_NON_UNCX_LOCK`, `DISQUALIFIED_UNKNOWN_CUSTODIAN`,
+`INCOMPLETE_FAIL_CLOSED`, `QUALIFIED_PASS_WITHIN_QUERIED_INVENTORY`);
+limitations acknowledgement; operator signature + reviewer attestation
+(structured `reviewer_attestation` — human countersignature variant, or
+independent-agent variant per `GY-D5-AGENT-REVIEW-001` §5); RFC 8785
+`manifest_sha256`; retention date. A qualified PASS always carries the
+mandatory limitation wording (R6): best-effort screening against a ratified
+inventory — not universal detection; UNCX is the only query-authoritative
+locker in `docs/ops/locker-inventory.json` v1.0.0.
+
+### 4.5 Reviewer attestation records (reproducibility contract)
+
+The `06-review/` records and the MANIFEST `review` object together must let a
+later reviewer establish: which agent invocation performed the review (fields
+3–5 of the §5 field table), which exact evidence bundle and artifacts were
+reviewed (fields 8–9), which review procedure/version was used (field 7),
+what findings were recorded (field 10), what verdict was reached (field 11),
+and whether the attestation record has changed since it was produced (field
+12: recompute the attestation-record digest and compare). The integrity-limits
+wording of `GY-D5-AGENT-REVIEW-001` §5.1 must be quoted verbatim, never
+paraphrased: digests provide integrity checking only — they do not
+authenticate reviewer identity or independence and are not signatures. An
+agent attestation is never formatted or worded as a human signature.
 
 ## 5. Unresolved-fields register (cannot be populated today)
 

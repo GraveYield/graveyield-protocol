@@ -3,7 +3,7 @@
 - **Record:** `GY-D5-TRACK-B-002`
 - **Status:** DOCUMENTED / OWNER DECISION REQUIRED — **no Pyth integration exists in the current implementation, and none is implemented by this record**
 - **Owner selection:** Pyth is the owner's selected data-oracle provider. This record establishes what that selection does and does NOT authorize.
-- **Related:** `docs/technical-documentation.md` §2 ("Oracle distinction"), `docs/PRE_MAINNET_CHECKLIST.md` (ORACLE-001/002/003), `docs/M1_EXECUTION_SPEC.md`, Roadmap v1.4
+- **Related:** `docs/technical-documentation.md` §2 ("Oracle distinction"), `docs/GraveScanner_GraveVault_CombinedTechnicalDocumentation_v4_0.pdf` §1.1 ("What Changed Since Version 3.0"), `docs/published/GraveYield_TechnicalDocumentation_v4_0.pdf` ("Oracle distinction"), `docs/PRE_MAINNET_CHECKLIST.md` (ORACLE-001/002/003), `docs/M1_EXECUTION_SPEC.md`, Roadmap v1.4
 
 ## 1. Verified implementation facts (source-backed)
 
@@ -28,21 +28,80 @@ Verified against the current default-branch code and governing docs (baseline:
      the stored mint pair — ORACLE-001, spec D9. No SlotHashes freshness window
      by design (the baseline is a historical fact; replay is structurally
      impossible).
-3. **The documentation statement that "Pyth is the external account read" is
-   stale.** Technical Documentation v3.0 described a Pyth-based price oracle;
-   the current implementation retired that design: *"The code uses
-   protocol-configured Ed25519 signing keys for activity (C1) and
-   launch-price (C2) attestations. It does not currently use Pyth as the
-   price-collapse oracle described in the old technical document."*
-   (`technical-documentation.md` §2, "Oracle distinction"). The documented
-   private transaction submission options (Helius, Triton, Jito) concern
-   submission plumbing, not price data, and are likewise source-verified as
-   documentation statements — not as an implemented dependency of this task.
+3. **The legacy Pyth price-oracle design is superseded, not current.** The
+   original Technical Documentation v3.0 (May 2026) described a Pyth-based
+   price oracle — per the owner's review, legacy price/oracle functions in
+   SOL/USD and base-asset USD terms. See §1.1 for the full reconciliation
+   and the exact evidence basis for each statement.
 4. **M1 boundary preserved.** The C1/C2 attestation identities, the
    G-12 → G-16 → G-17 transaction path, SlotHashes sysvar-pair validation,
    signing, freshness and replay protection are SEPARATE mechanisms from any
    price-data oracle. Nothing in a Pyth integration may remove, replace, or
    weaken them.
+
+### 1.1 Legacy documentation reconciliation (normative)
+
+This subsection reconciles the historical description of the price/oracle
+functions with the current implementation, per the D5 Track B review. Each
+statement is scoped to its evidence.
+
+**What the legacy documentation specified.** Technical Documentation v3.0
+(May 2026) described a Pyth-based price oracle for the price-collapse
+criterion — in the owner's review wording, SOL/USD and base-asset USD
+price/oracle functions feeding eligibility evaluation. Evidence basis and
+limits: the v3.0 document itself is NOT committed in any of the five
+repositories, so its exact wording is outside repository-verifiable evidence.
+In-repository evidence of the legacy design consists of (a) the published
+v4.0 document's "Oracle distinction" correction — "It does not currently use
+Pyth as the price-collapse oracle described in the old technical document"
+(`docs/technical-documentation.md` §2 and
+`docs/published/GraveYield_TechnicalDocumentation_v4_0.pdf`) — and (b) the
+combined GraveScanner/GraveVault v4.0 document's §1.1 "What Changed Since
+Version 3.0", which records v3.0 as a design-time description superseded by
+the shipped implementation. The SOL/USD and base-asset USD characterization
+is recorded here from the owner's review statement, not quoted from a
+committed v3.0 text.
+
+**What the current implementation and current documentation specify.** The
+shipped code contains no Pyth read anywhere (§1 item 1). All protocol price
+computation is on-chain from pool state:
+
+- **C2** fixes the launch price as the pool's own reserve ratio
+  (Q64.64, base/quote mints byte-bound to the pool) immediately before its
+  first successful swap, and evaluates collapse by recomputing the current
+  spot price from validated reserves — no USD denomination, no external
+  price feed.
+- **C3** compares the RAW quote-side token amount against a configured raw
+  floor; the documentation explicitly states it is NOT normalized to USD or
+  any common decimal scale (it equals "0.5 SOL" only for a WSOL quote mint).
+- No protocol operation consumes SOL/USD, base-asset USD, or any other
+  external price series today.
+
+**Price-oracle functions are NOT the C1/C2 attestation mechanisms.** These
+must not be conflated:
+
+- C1/C2 are evidence-AUTHENTICITY mechanisms: protocol-configured Ed25519
+  signing identities (`ProtocolConfig.activity_oracle`,
+  `ProtocolConfig.launch_price_oracle`), signature verification via the
+  `ed25519_program` precompile, a freshness/replay window for C1
+  (SlotHashes re-anchoring, ≈512 slots), and structural replay protection
+  for C2 (init-once PDA; no freshness window by design because the baseline
+  is a historical fact). The attestation keys sign protocol-DERIVED values;
+  they are not external data feeds.
+- A Pyth integration would be a different trust model entirely: an external
+  DATA SOURCE (publisher-aggregated prices delivered through Wormhole-attested
+  price-update accounts), with its own freshness and confidence mechanics.
+  Adopting Pyth would add a data-feed dependency; it would not replace,
+  modify, or weaken the C1/C2 attestation identity, signing, freshness, or
+  replay-protection mechanisms, which are boundary-preserved (§4).
+
+**Recorded state of the owner's selection.** The owner has selected Pyth as
+the data-oracle provider. The intended CURRENT protocol consumer and purpose
+have NOT been confirmed: no requirement, instruction, or configuration names
+what Pyth would be consulted for. This record therefore does not imply that
+Pyth is integrated or consumed — it is not (§1 item 1) — and no feed,
+freshness, confidence, or interface parameter is proposed as approved (§3 is
+PROPOSED only).
 
 ## 2. Required Pyth investigation — answers from source
 
@@ -110,9 +169,13 @@ it, and its failure modes must join the fail-closed demonstration matrix).
 
 ## 6. Unresolved owner decisions
 
-1. **Purpose:** what protocol operation, if any, consumes Pyth (eligibility
-   input? monitoring? settlement valuation?). OWNER DECISION REQUIRED.
-2. **Feeds:** which feed IDs, on which cluster, bound to which mints.
+1. **Purpose (the outstanding owner question, verbatim):** Is Pyth intended
+   to restore the legacy SOL/USD and base-asset USD price functions, or is
+   it intended for a different purpose? No protocol logic may consume Pyth,
+   and no integration work may begin, until this question is answered by an
+   explicit owner decision. OWNER DECISION REQUIRED.
+2. **Feeds:** which feed IDs, on which cluster, bound to which mints
+   (unanswerable until #1 is decided).
 3. **Policy parameters:** freshness bound, confidence limit, exponent handling
    (§3 values are PROPOSED starting points only).
 4. **Interface:** Pyth receiver/price-update account interface and the

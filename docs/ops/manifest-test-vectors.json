@@ -1,5 +1,5 @@
 {
-  "description": "Reproducible RFC 8785 (JSON Canonicalization Scheme) test vectors for the deterministic gy.locker-screening.v1 manifest recipe defined in docs/ops/GY-OPS-RB-05.md R7. Each vector carries the exact input JSON value, the expected canonical UTF-8 serialization, its byte length, and its SHA-256. For vectors flagged exclude_manifest_sha256, the canonical value and digest are computed after removing the input's top-level manifest_sha256 member (that is the manifest recipe itself). The safe_integer_maximum vector pins the boundary of the supported integer subset — the interoperable safe-integer range |n| <= 2^53 - 1; inputs outside the supported subset (out-of-range integers, invalid Unicode, duplicate member keys) are rejected fail-closed by the CI validator's negative-test matrix. Expected values were verified against an independent RFC 8785 implementation (Node.js JSON.stringify over UTF-16-sorted copies — the ECMAScript serialization normatively referenced by RFC 8785 3.2.2.3) and are enforced by scripts/validate-locker-docs-schemas.py in CI, which additionally cross-checks the Python canonicalizer against the same Node implementation on every run.",
+  "description": "Reproducible RFC 8785 (JSON Canonicalization Scheme) test vectors for the deterministic gy.locker-screening manifest recipe (identical in v1 and v2) defined in docs/ops/GY-OPS-RB-05.md R7. Each vector carries the exact input JSON value, the expected canonical UTF-8 serialization, its byte length, and its SHA-256. For vectors flagged exclude_manifest_sha256, the canonical value and digest are computed after removing the input's top-level manifest_sha256 member (that is the manifest recipe itself). The safe_integer_maximum vector pins the boundary of the supported integer subset — the interoperable safe-integer range |n| <= 2^53 - 1; inputs outside the supported subset (out-of-range integers, invalid Unicode, duplicate member keys) are rejected fail-closed by the CI validator's negative-test matrix. Expected values were verified against an independent RFC 8785 implementation (Node.js JSON.stringify over UTF-16-sorted copies — the ECMAScript serialization normatively referenced by RFC 8785 3.2.2.3) and are enforced by scripts/validate-locker-docs-schemas.py in CI, which additionally cross-checks the Python canonicalizer against the same Node implementation on every run.",
   "vectors": [
     {
       "name": "non_ascii_property_ordering",
@@ -19,8 +19,20 @@
       "name": "numeric_serialization",
       "note": "Numbers serialize per ECMAScript Number::toString (RFC 8785 3.2.2.3): shortest round-trip decimal, ES6 notation thresholds (no exponential form below 1e21, exponent without leading zeros), minus zero as 0. Several values are RFC 8785 Appendix B.2 entries (5e-324, 1.7976931348623157e+308, 9007199254740992, 1e+21, 1e+23, 0.000001, 9.999999999999997e-7, 1424953923781206.2).",
       "input": [
-        5e-324, -5e-324, 1.7976931348623157e308, 9007199254740992, 1e21, 1e23, 1424953923781206.2,
-        333333333.33333325, 333333333.3333333, 1e-6, 9.999999999999997e-7, 0.1, 100.0, 1e-7
+        5e-324,
+        -5e-324,
+        1.7976931348623157e+308,
+        9007199254740992,
+        1e+21,
+        1e+23,
+        1424953923781206.2,
+        333333333.33333325,
+        333333333.3333333,
+        1e-06,
+        9.999999999999997e-07,
+        0.1,
+        100.0,
+        1e-07
       ],
       "expected_canonical": "[5e-324,-5e-324,1.7976931348623157e+308,9007199254740992,1e+21,1e+23,1424953923781206.2,333333333.33333325,333333333.3333333,0.000001,9.999999999999997e-7,0.1,100,1e-7]",
       "expected_byte_length": 168,
@@ -53,7 +65,9 @@
               null,
               {
                 "x": "y",
-                "arr": [true]
+                "arr": [
+                  true
+                ]
               }
             ],
             "num": -12
@@ -121,6 +135,49 @@
       "expected_canonical": "{\"determination\":\"QUALIFIED_PASS_WITHIN_QUERIED_INVENTORY\",\"operator\":{\"identity\":\"EXAMPLE-operator\",\"signature\":\"EXAMPLE-signature\"},\"retention_date\":\"EXAMPLE: certification lifetime plus at least 2 years\",\"reviewer\":{\"identity\":\"EXAMPLE-reviewer\",\"signature\":\"EXAMPLE-countersignature\"},\"run_id\":\"VECTOR-RUN-001\",\"schema\":\"gy.locker-screening.v1\"}",
       "expected_byte_length": 349,
       "expected_sha256": "e9d2a8f4d1d473bc6d6b6d898fda1888aaeec91ec6993615c041f0f1ad91a146",
+      "exclude_manifest_sha256": true
+    },
+    {
+      "name": "v2_reviewer_attestation_manifest",
+      "note": "Version-2 screening artifact (gy.locker-screening.v2, GY-OPS-RB-05 v1.1.0 / GY-D5-AGENT-REVIEW-001) carrying a complete independent-agent reviewer_attestation. The manifest recipe is unchanged from v1: RFC 8785 canonicalization of the artifact with its top-level manifest_sha256 member removed. The attestation digests are integrity references, not signatures.",
+      "input": {
+        "schema": "gy.locker-screening.v2",
+        "run_id": "VECTOR-RUN-002",
+        "determination": "QUALIFIED_PASS_WITHIN_QUERIED_INVENTORY",
+        "operator": {
+          "identity": "EXAMPLE-operator",
+          "signature": "EXAMPLE-signature"
+        },
+        "reviewer_attestation": {
+          "reviewer_kind": "independent-agent",
+          "reviewed_at": "2026-12-04T00:00:00Z",
+          "agent_identity": "EXAMPLE-agent",
+          "agent_model_version": "EXAMPLE-model-1",
+          "reviewer_invocation_identity": "EXAMPLE-invocation-reviewer-2",
+          "review_scope": "EXAMPLE: re-executed R2; sampled R3/R4; verified hashes and manifest",
+          "review_procedure": {
+            "name": "EXAMPLE-procedure",
+            "version": "1.1.0",
+            "digest_sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          "evidence_bundle_digest_sha256": "1212121212121212121212121212121212121212121212121212121212121212",
+          "evidence_artifact_digests": [
+            {
+              "name": "EXAMPLE-artifact",
+              "sha256": "1313131313131313131313131313131313131313131313131313131313131313"
+            }
+          ],
+          "findings": "EXAMPLE: no findings",
+          "verdict": "EXAMPLE: determination supported",
+          "attestation_record_digest_sha256": "1414141414141414141414141414141414141414141414141414141414141414",
+          "integrity_limits_note": "Digests in this attestation are integrity references only: they detect record tampering but do not authenticate the reviewer's identity or independence and are not cryptographic signatures. This attestation is not a human signature. Owner approval is a separate, owner-only act and is not granted by this verdict."
+        },
+        "manifest_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "retention_date": "EXAMPLE: certification lifetime plus at least 2 years"
+      },
+      "expected_canonical": "{\"determination\":\"QUALIFIED_PASS_WITHIN_QUERIED_INVENTORY\",\"operator\":{\"identity\":\"EXAMPLE-operator\",\"signature\":\"EXAMPLE-signature\"},\"retention_date\":\"EXAMPLE: certification lifetime plus at least 2 years\",\"reviewer_attestation\":{\"agent_identity\":\"EXAMPLE-agent\",\"agent_model_version\":\"EXAMPLE-model-1\",\"attestation_record_digest_sha256\":\"1414141414141414141414141414141414141414141414141414141414141414\",\"evidence_artifact_digests\":[{\"name\":\"EXAMPLE-artifact\",\"sha256\":\"1313131313131313131313131313131313131313131313131313131313131313\"}],\"evidence_bundle_digest_sha256\":\"1212121212121212121212121212121212121212121212121212121212121212\",\"findings\":\"EXAMPLE: no findings\",\"integrity_limits_note\":\"Digests in this attestation are integrity references only: they detect record tampering but do not authenticate the reviewer's identity or independence and are not cryptographic signatures. This attestation is not a human signature. Owner approval is a separate, owner-only act and is not granted by this verdict.\",\"review_procedure\":{\"digest_sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\",\"name\":\"EXAMPLE-procedure\",\"version\":\"1.1.0\"},\"review_scope\":\"EXAMPLE: re-executed R2; sampled R3/R4; verified hashes and manifest\",\"reviewed_at\":\"2026-12-04T00:00:00Z\",\"reviewer_invocation_identity\":\"EXAMPLE-invocation-reviewer-2\",\"reviewer_kind\":\"independent-agent\",\"verdict\":\"EXAMPLE: determination supported\"},\"run_id\":\"VECTOR-RUN-002\",\"schema\":\"gy.locker-screening.v2\"}",
+      "expected_byte_length": 1490,
+      "expected_sha256": "d47a2316409eb2f4c7c85a0d8a358cc96eff33d4bf73736c47b20837a51250c4",
       "exclude_manifest_sha256": true
     }
   ]

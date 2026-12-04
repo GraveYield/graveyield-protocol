@@ -5,9 +5,13 @@ Scope (GY-OPS-RB-05 R1/R7, DR-003 D-05): guards the committed locker-screening
 documentation without touching protocol code.
 
 Checks performed:
-  1. Both schema documents are valid draft 2020-12 JSON Schemas (meta-validation).
+  1. All three schema documents are valid draft 2020-12 JSON Schemas
+     (meta-validation).
   2. docs/ops/locker-inventory.json validates against docs/ops/locker-inventory.schema.json.
-  3. The embedded gy.locker-screening.v1 example validates against its own schema.
+  3. The embedded gy.locker-screening.v1 example validates against its own
+     schema, and the embedded gy.locker-screening.v2 example validates against
+     the v2 schema (independent-agent reviewer_attestation contract,
+     GY-OPS-RB-05 v1.1.0 / GY-D5-AGENT-REVIEW-001).
   4. The deterministic manifest_sha256 recipe (RFC 8785 JCS canonicalization,
      with manifest_sha256 itself excluded — GY-OPS-RB-05 R7) reproduces the
      digest committed in the screening example (reproducible test vector), and
@@ -25,10 +29,18 @@ Checks performed:
      IEEE 754 doubles.
   8. Strict JSON parsing: every committed documentation JSON document is
      parsed with duplicate-member rejection at every object nesting level.
+  9. Owner-approval separation (v2): the reviewer_attestation contract
+     contains no owner-approval field; an attestation object carrying an
+     owner-approval key is rejected, and the integrity-limits wording
+     recording that a verdict never grants owner approval is pinned by a
+     const constraint.
 
 Negative-test matrix (fail-closed constraints must actually reject):
   T1  qualified PASS without a reviewer countersignature is rejected
       (absent reviewer / null reviewer / empty identity / empty signature)
+  T1v2 qualified PASS without a complete reviewer_attestation is rejected
+      under gy.locker-screening.v2 (absent / null / empty required fields /
+      malformed digests / unknown reviewer_kind / altered integrity note)
   T2  marker_present=true without TokenLock evidence is rejected
       (absent / null / empty array / malformed hash accepted case included)
   T3  Token-2022 mint without explicit extension records is rejected
@@ -74,6 +86,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 INVENTORY_SCHEMA_PATH = REPO_ROOT / "docs" / "ops" / "locker-inventory.schema.json"
 INVENTORY_DATA_PATH = REPO_ROOT / "docs" / "ops" / "locker-inventory.json"
 SCREENING_SCHEMA_PATH = REPO_ROOT / "docs" / "ops" / "locker-screening.schema.json"
+SCREENING_V2_SCHEMA_PATH = REPO_ROOT / "docs" / "ops" / "locker-screening-v2.schema.json"
 VECTORS_PATH = REPO_ROOT / "docs" / "ops" / "manifest-test-vectors.json"
 
 SPL_TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
@@ -389,11 +402,15 @@ out.extrasCanonical = {};
 for (const [name, input] of Object.entries(JSON.parse(fs.readFileSync(process.env.EXTRAS_INPUT_TMP, 'utf8')))) {
   out.extrasCanonical[name] = jcs(input);
 }
-// committed screening example
+// committed screening examples (v1 and v2)
 const schema = JSON.parse(fs.readFileSync('docs/ops/locker-screening.schema.json', 'utf8'));
 const ex = JSON.parse(JSON.stringify(schema.examples[0]));
 delete ex.manifest_sha256;
 out.example = { canonical: jcs(ex), sha256: sha(jcs(ex)) };
+const schemaV2 = JSON.parse(fs.readFileSync('docs/ops/locker-screening-v2.schema.json', 'utf8'));
+const exV2 = JSON.parse(JSON.stringify(schemaV2.examples[0]));
+delete exV2.manifest_sha256;
+out.exampleV2 = { canonical: jcs(exV2), sha256: sha(jcs(exV2)) };
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -477,8 +494,10 @@ def main():
     # ---- Load and meta-validate the schemas --------------------------------
     inventory_schema = strict_json_loads(INVENTORY_SCHEMA_PATH.read_text())
     screening_schema = strict_json_loads(SCREENING_SCHEMA_PATH.read_text())
+    screening_v2_schema = strict_json_loads(SCREENING_V2_SCHEMA_PATH.read_text())
     inventory_validator = jsonschema.Draft202012Validator(inventory_schema)
     screening_validator = jsonschema.Draft202012Validator(screening_schema)
+    screening_v2_validator = jsonschema.Draft202012Validator(screening_v2_schema)
 
     # check_schema raises on an invalid schema document:
     try:
@@ -491,6 +510,11 @@ def main():
         report("S0b locker-screening.schema.json passes meta-validation", True)
     except jsonschema.SchemaError as exc:
         report("S0b locker-screening.schema.json passes meta-validation", False, str(exc))
+    try:
+        jsonschema.Draft202012Validator.check_schema(screening_v2_schema)
+        report("S0c locker-screening-v2.schema.json passes meta-validation", True)
+    except jsonschema.SchemaError as exc:
+        report("S0c locker-screening-v2.schema.json passes meta-validation", False, str(exc))
 
     # ---- Committed data must validate --------------------------------------
     inventory_data = strict_json_loads(INVENTORY_DATA_PATH.read_text())
@@ -505,6 +529,14 @@ def main():
         "S2 embedded gy.locker-screening.v1 example validates against its schema",
         screening_validator,
         screening_example,
+    )
+
+    screening_v2_example = copy.deepcopy(screening_v2_schema["examples"][0])
+    assert_accepted(
+        "S3 embedded gy.locker-screening.v2 example with a complete "
+        "independent-agent reviewer_attestation validates against the v2 schema",
+        screening_v2_validator,
+        screening_v2_example,
     )
 
     # ---- RFC 8785 Appendix B.2 authoritative number vectors -----------------
@@ -607,6 +639,24 @@ def main():
         manifest_digest(roundtrip)[0] == stated,
     )
 
+    # ---- v2 example manifest (same R7 recipe) -------------------------------
+    stated_v2 = screening_v2_example["manifest_sha256"]
+    recomputed_v2, canonical_v2 = manifest_digest(screening_v2_example)
+    report(
+        "T7d gy.locker-screening.v2 example manifest digest reproduces "
+        "under the unchanged RFC 8785 recipe",
+        recomputed_v2 == stated_v2,
+        f"stated={stated_v2} recomputed={recomputed_v2}",
+    )
+    tampered_v2 = copy.deepcopy(screening_v2_example)
+    tampered_v2["reviewer_attestation"]["verdict"] = (
+        tampered_v2["reviewer_attestation"]["verdict"] + " TAMPERED"
+    )
+    report(
+        "T7e tampered v2 attestation yields a different manifest digest (detected)",
+        manifest_digest(tampered_v2)[0] != stated_v2,
+    )
+
     # ---- Live cross-check against the independent Node implementation -------
     try:
         node_out = run_node_cross_check(screening_example)
@@ -640,9 +690,11 @@ def main():
                     )
             if node_out["example"]["sha256"] != stated:
                 node_failures.append("screening example digest differs from Node")
+            if node_out["exampleV2"]["sha256"] != stated_v2:
+                node_failures.append("screening v2 example digest differs from Node")
             report(
                 "F1d independent Node.js RFC 8785 cross-check (vectors, RFC "
-                "numbers, string cases, example digest)",
+                "numbers, string cases, v1+v2 example digests)",
                 not node_failures,
                 "; ".join(node_failures[:6]),
             )
@@ -676,6 +728,179 @@ def main():
         "T1d qualified PASS with empty reviewer signature is rejected",
         screening_validator,
         empty_signature,
+    )
+
+    # ---- T1v2/T8: v2 reviewer_attestation required and complete -------------
+    v2base = copy.deepcopy(screening_v2_example)
+    INTEGRITY_NOTE = (
+        "Digests in this attestation are integrity references only: they "
+        "detect record tampering but do not authenticate the reviewer's "
+        "identity or independence and are not cryptographic signatures. This "
+        "attestation is not a human signature. Owner approval is a separate, "
+        "owner-only act and is not granted by this verdict."
+    )
+
+    v2_no_att = copy.deepcopy(v2base)
+    del v2_no_att["reviewer_attestation"]
+    assert_rejected(
+        "T8a v2 qualified PASS with reviewer_attestation absent is rejected",
+        screening_v2_validator,
+        v2_no_att,
+    )
+    v2_null_att = copy.deepcopy(v2base)
+    v2_null_att["reviewer_attestation"] = None
+    assert_rejected(
+        "T8b v2 qualified PASS with null reviewer_attestation is rejected",
+        screening_v2_validator,
+        v2_null_att,
+    )
+    for missing_field in [
+        "reviewer_kind",
+        "reviewed_at",
+        "agent_identity",
+        "agent_model_version",
+        "reviewer_invocation_identity",
+        "review_scope",
+        "review_procedure",
+        "evidence_bundle_digest_sha256",
+        "evidence_artifact_digests",
+        "findings",
+        "verdict",
+        "attestation_record_digest_sha256",
+        "integrity_limits_note",
+    ]:
+        broken = copy.deepcopy(v2base)
+        del broken["reviewer_attestation"][missing_field]
+        assert_rejected(
+            f"T8c v2 qualified PASS missing reviewer_attestation.{missing_field} "
+            "is rejected",
+            screening_v2_validator,
+            broken,
+        )
+    for empty_field in ["agent_identity", "reviewer_invocation_identity", "verdict"]:
+        broken = copy.deepcopy(v2base)
+        broken["reviewer_attestation"][empty_field] = ""
+        assert_rejected(
+            f"T8d v2 qualified PASS with empty reviewer_attestation.{empty_field} "
+            "is rejected",
+            screening_v2_validator,
+            broken,
+        )
+    for digest_field in [
+        "evidence_bundle_digest_sha256",
+        "attestation_record_digest_sha256",
+    ]:
+        broken = copy.deepcopy(v2base)
+        broken["reviewer_attestation"][digest_field] = "not-a-sha256"
+        assert_rejected(
+            f"T8e v2 qualified PASS with malformed reviewer_attestation."
+            f"{digest_field} is rejected",
+            screening_v2_validator,
+            broken,
+        )
+    broken = copy.deepcopy(v2base)
+    broken["reviewer_attestation"]["review_procedure"]["digest_sha256"] = "xyz"
+    assert_rejected(
+        "T8f v2 qualified PASS with malformed review_procedure.digest_sha256 "
+        "is rejected",
+        screening_v2_validator,
+        broken,
+    )
+    broken = copy.deepcopy(v2base)
+    broken["reviewer_attestation"]["evidence_artifact_digests"] = []
+    assert_rejected(
+        "T8g v2 qualified PASS with empty evidence_artifact_digests is rejected",
+        screening_v2_validator,
+        broken,
+    )
+    broken = copy.deepcopy(v2base)
+    broken["reviewer_attestation"]["reviewer_kind"] = "operator-self-review"
+    assert_rejected(
+        "T8h v2 attestation with an unknown reviewer_kind is rejected "
+        "(producer self-review is not a reviewer kind)",
+        screening_v2_validator,
+        broken,
+    )
+    broken = copy.deepcopy(v2base)
+    broken["reviewer_attestation"]["integrity_limits_note"] = (
+        "This attestation is a cryptographic signature by a human reviewer."
+    )
+    assert_rejected(
+        "T8i v2 attestation with altered integrity-limits wording is rejected "
+        "(const-pinned: digest is not a signature, attestation is not a "
+        "human signature, verdict never grants owner approval)",
+        screening_v2_validator,
+        broken,
+    )
+    broken = copy.deepcopy(v2base)
+    del broken["reviewer_attestation"]["integrity_limits_note"]
+    broken["reviewer_attestation"]["integrity_limits_note_wrong"] = INTEGRITY_NOTE
+    assert_rejected(
+        "T8j v2 attestation with integrity note moved outside the pinned field "
+        "is rejected",
+        screening_v2_validator,
+        broken,
+    )
+
+    # v2 human variant: identity + countersignature required and sufficient.
+    v2_human = copy.deepcopy(v2base)
+    v2_human["reviewer_attestation"] = {
+        "reviewer_kind": "human",
+        "reviewed_at": "EXAMPLE: 2026-12-04T00:00:00Z",
+        "identity": "EXAMPLE-human-reviewer",
+        "countersignature": "EXAMPLE-countersignature",
+    }
+    assert_accepted(
+        "T8k v2 qualified PASS with a complete human reviewer countersignature "
+        "is accepted (human variant preserved)",
+        screening_v2_validator,
+        v2_human,
+    )
+    v2_human_broken = copy.deepcopy(v2_human)
+    del v2_human_broken["reviewer_attestation"]["countersignature"]
+    assert_rejected(
+        "T8l v2 human variant without countersignature is rejected",
+        screening_v2_validator,
+        v2_human_broken,
+    )
+
+    # ---- T9: owner-approval separation (v2) ---------------------------------
+    # The reviewer attestation must carry NO owner-approval field, and an
+    # attestation object claiming owner approval must be rejected outright.
+    v2_owner_in_att = copy.deepcopy(v2base)
+    v2_owner_in_att["reviewer_attestation"]["owner_approval"] = True
+    assert_rejected(
+        "T9a v2 reviewer_attestation carrying an owner_approval field is "
+        "rejected (reviewer verdicts never grant owner approval)",
+        screening_v2_validator,
+        v2_owner_in_att,
+    )
+    schema_att = screening_v2_schema["properties"]["reviewer_attestation"]
+    owner_like = [
+        k
+        for k in schema_att["properties"]
+        if "owner" in k and k != "integrity_limits_note"
+    ]
+    report(
+        "T9b v2 reviewer_attestation contract contains no owner-approval "
+        "field (owner acceptance OD-7/B-8 and sink-exclusion approval D-04-D "
+        "remain separate owner-only acts; integrity note records the "
+        "separation)",
+        not owner_like,
+        f"unexpected keys: {owner_like}",
+    )
+    v2_non_pass = copy.deepcopy(v2base)
+    v2_non_pass["determination"] = "INCOMPLETE_FAIL_CLOSED"
+    v2_non_pass["disqualifying_evidence"] = {
+        "description": "EXAMPLE: unresolved owner classification recorded",
+        "artifact_sha256": None,
+    }
+    del v2_non_pass["reviewer_attestation"]
+    assert_accepted(
+        "T9c v2 non-qualified-PASS determination does not require a reviewer "
+        "attestation (mirror of the v1 contract)",
+        screening_v2_validator,
+        v2_non_pass,
     )
 
     # ---- T2: marker_present=true requires TokenLock evidence ---------------

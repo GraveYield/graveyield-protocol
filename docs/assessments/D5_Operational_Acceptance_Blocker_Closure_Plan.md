@@ -4,6 +4,7 @@
 - **Type:** read-only, source-backed blocker-closure assessment and plan. Documentation/planning only.
 - **Governing documents:** GraveYield Revised Engineering and M1 Execution Roadmap v1.4 (committed canonical copy: [`../GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md`](../GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md), §§2, 3, 5.2 (D5 required operational acceptance gates), 6); [`../ops/GY-OPS-RB-05.md`](../ops/GY-OPS-RB-05.md); the D5 Operational Acceptance Readiness Audit and its Correction Addendum v1.1 (merged via PR #131); [`../decisions/GY-M1-OWNER-DECISIONS-001.md`](../decisions/GY-M1-OWNER-DECISIONS-001.md).
 - **Constraints honored:** no producer dispatch (positive or negative), no deployment, no artifact publication, no on-chain transaction, no configuration change. `GY_CLAIMS_ACTIONABILITY_GATE` untouched — committed parser still fails closed to `off` and no runtime value was read or changed. No secrets requested, read, exposed, or copied: secret **names only** were observed via the Actions-secrets list API; no values were retrieved. All work was read-only cloning plus read-only GitHub API calls, except the committed report itself.
+- **Clarification (2026-12-04, dated addendum — historical rows NOT rewritten):** per the owner-directed reviewer-independence amendment [`../decisions/GY-D5-AGENT-REVIEW-001.md`](../decisions/GY-D5-AGENT-REVIEW-001.md), every reviewer requirement in this plan (BL-04, OD-1, B-1, D-2, gate 9) may be satisfied by a qualified independent AGENT reviewer — a separate agent invocation from the producer/operator invocation, with fresh context and read-only evidence, producing the reproducible structured attestation of that record's §5. The "reviewer appointment", "countersignature", and "reviewer identity" wording below records the reviewer-identity and independent-review requirements, NOT a human-appointment requirement. Independent review itself remains mandatory for D5 gate 9 and unchanged in evidentiary scope; owner approvals remain owner-only. Agent review is never represented as a human signature.
 
 ---
 
@@ -144,7 +145,7 @@ Each decision is stated as the specific question/approval the owner must record.
 
 | # | Decision (as a question to the owner) | Unblocks | Minimal? |
 |---|---|---|---|
-| OD-1 | **Independent reviewer appointment:** who is the independent reviewer (GitHub identity) for the RB-05 screening countersignature and the D5 evidence-bundle review, and where is the D5 evidence bundle retained (location + duration; RB-05 precedent: certification lifetime + ≥2 years)? | BL-04 → BL-06 (screening cannot complete without a countersignatory), BL-11 | **Yes — earliest-blocking decision in the chain** |
+| OD-1 | **Independent reviewer appointment:** who is the independent reviewer (GitHub identity) for the RB-05 screening countersignature and the D5 evidence-bundle review, and where is the D5 evidence bundle retained (location + duration; RB-05 precedent: certification lifetime + ≥2 years)? *(2026-12-04: per `GY-D5-AGENT-REVIEW-001`, the reviewer may be a qualified independent agent — the decision records the reviewer identity and its independence basis, not a human appointment.)* | BL-04 → BL-06 (screening cannot complete without a countersignatory), BL-11 | **Yes — earliest-blocking decision in the chain** |
 | OD-2 | **RPC provider selection + independence:** which two genuinely independent Solana mainnet RPC providers are approved for `SNAPSHOTTER_RPC_URL` (producer) and `GY_REVALIDATION_RPC_URL` (revalidation), and what is the written independence attestation (provider identity, ownership, why independent)? | BL-02 → BL-09/BL-10; also informs RB-05 screening endpoints (BL-06) | **Yes** |
 | OD-3 | **Governed sink ledger:** what is the approved per-pool `gy.sink-ledger.v1` content (or the explicitly-approved empty ledger) for the candidate pool, with D-04-D owner approval and independent review recorded? | BL-05 → BL-09 | **Yes** |
 | OD-4 | **Production parameters + commitment:** which pool address, AMM program, LP mint, and token program identify the candidate pool, and is the producer-run commitment `confirmed` or `finalized`? | BL-07 → BL-09 | **Yes** |
@@ -176,7 +177,7 @@ No step in Track A touches protocol code, production configuration, workflows, g
 
 | Step | Decision/action | Prerequisites | Expected evidence | Acceptance condition | Gates |
 |---|---|---|---|---|---|
-| B-1 | Appoint the independent reviewer + retention location (OD-1) | — | Owner decision-record entry (reviewer GitHub identity; bundle retention ≥ certification lifetime + 2 years) | Reviewer identity exists and is recorded; screening countersignatory available | 6, 8, 9 |
+| B-1 | Appoint the independent reviewer + retention location (OD-1) | — | Owner decision-record entry (reviewer identity — a qualified independent agent per `GY-D5-AGENT-REVIEW-001`, or a human; plus the independence basis; bundle retention ≥ certification lifetime + 2 years) | Reviewer identity exists and is recorded; screening review leg available (countersignature or independent-agent attestation per schema v2) | 6, 8, 9 |
 | B-2 | Select + attest the two RPC providers (OD-2) | — | Provider attestation (identity, ownership, independence rationale; **no URLs/credentials recorded**) | Attestation exists; both endpoints provisionable | 1, 3, 5 |
 | B-3 | Provision secrets + branch protection (OD-8; BL-02/BL-03) | B-2 | `SNAPSHOTTER_RPC_URL` in protocol; `GY_REVALIDATION_RPC_URL`, `GY_CLAIMS_PRODUCER_TOKEN` (actions:read only), `GY_CLAIMS_GITHUB_TOKEN` in indexer; `main` protected | Workflow fail-closed gates pass their presence checks; branches API shows `protected: true`. Values never read/recorded by any agent | 1, 2, 7 |
 | B-4 | Approve the governed sink ledger (OD-3) | B-1 (reviewer) | `gy.sink-ledger.v1` document + owner approval + independent review + reconciliation identity per D-04-D §5.4 | Ledger approvable as a `sink_ledger` workflow input; SHA-256 recordable in provenance | 1, 6 |
@@ -201,7 +202,7 @@ No step in Track A touches protocol code, production configuration, workflows, g
 | Step | Objective | Prerequisites | Exact action | Expected evidence | Acceptance condition | Gates |
 |---|---|---|---|---|---|---|
 | D-1 | Sink-governance independent review | B-1 | Review the governed sink ledger (BL-05 review leg) | Reviewer sign-off on the ledger | Ledger valid under D-04-D | 6 |
-| D-2 | Screening countersignature | C-1, B-1 | Re-execute R2; sample R3/R4; verify hashes + RFC 8785 manifest; confirm no unknown custodian passed; countersign (R8) | Countersigned screening artifact | Qualified PASS (or explicit fail-closed determination) exists | 6 |
+| D-2 | Screening independent review | C-1, B-1 | Re-execute R2; sample R3/R4; verify hashes + RFC 8785 manifest; confirm no unknown custodian passed; attest the determination (R8 — human countersignature, or independent-agent attestation per `GY-D5-AGENT-REVIEW-001` §5 / schema v2) | Reviewer-attested screening artifact | Qualified PASS (or explicit fail-closed determination) exists | 6 |
 | D-3 | D5 evidence review + sign-off | C-6 | Verify per-gate evidence against §5.2 and ODR §6 checks 1-5; state what was NOT witnessed; sign | Independent-review report + sign-off in `06-review/` | Reviewer verdict recorded for all nine gates | 8, 9 |
 
 ### Track E — External provider / infrastructure dependencies
@@ -214,7 +215,7 @@ No step in Track A touches protocol code, production configuration, workflows, g
 
 ### The scheduling checkpoint
 
-**A genuine producer run can be safely and validly scheduled when, and only when:** B-1..B-6 are all recorded (reviewer, providers+attestation, secrets+branch protection, sink ledger, parameters, run authorization), C-1 (screening, countersigned) is complete, and C-2's checklist passes every `claims-snapshot.yml` gate. At that point every fail-closed prerequisite in the producer workflow, the handoff, the revalidator, and the publication sequence has a satisfied, evidenced antecedent — dispatching becomes an operator action under standing authorization (C-3), and is **not** part of this workstream. OD-6/OD-7 (publication, acceptance) remain deliberately later: publication requires gates 1-5 evidenced, and acceptance requires everything.
+**A genuine producer run can be safely and validly scheduled when, and only when:** B-1..B-6 are all recorded (reviewer, providers+attestation, secrets+branch protection, sink ledger, parameters, run authorization), C-1 (screening, independently reviewed) is complete, and C-2's checklist passes every `claims-snapshot.yml` gate. At that point every fail-closed prerequisite in the producer workflow, the handoff, the revalidator, and the publication sequence has a satisfied, evidenced antecedent — dispatching becomes an operator action under standing authorization (C-3), and is **not** part of this workstream. OD-6/OD-7 (publication, acceptance) remain deliberately later: publication requires gates 1-5 evidenced, and acceptance requires everything.
 
 ---
 
@@ -251,12 +252,12 @@ Primary evidence cited in this report (all read at the §1 HEADs unless noted):
 
 ## 9. Prerequisites for scheduling the genuine producer run (checklist)
 
-- [ ] OD-1/B-1 — independent reviewer appointed; retention location recorded
+- [ ] OD-1/B-1 — independent reviewer recorded (independent agent per `GY-D5-AGENT-REVIEW-001`, or human); retention location recorded
 - [ ] OD-2/B-2 — two RPC providers selected; written independence attestation exists
 - [ ] B-3 — `SNAPSHOTTER_RPC_URL`, `GY_REVALIDATION_RPC_URL`, `GY_CLAIMS_PRODUCER_TOKEN`, `GY_CLAIMS_GITHUB_TOKEN` provisioned; protocol `main` branch-protected; presence verified via fail-closed gates only
 - [ ] OD-3/B-4 — governed `gy.sink-ledger.v1` approved (D-04-D) and independently reviewed
 - [ ] OD-4/B-5 — pool/AMM/LP-mint/token-program + commitment confirmed by the owner
-- [ ] C-1/D-2 — GY-OPS-RB-05 screening executed and countersigned (qualified determination, limits stated)
+- [ ] C-1/D-2 — GY-OPS-RB-05 screening executed and independently reviewed (qualified determination, limits stated)
 - [ ] OD-5/B-6 — explicit owner authorization for the genuine producer run
 - [ ] C-2/A-2 — run package assembled; run-day checklist passes every workflow gate
 - [ ] Copy-out tooling ready (30-day Actions retention; R-2)

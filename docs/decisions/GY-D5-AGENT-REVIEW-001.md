@@ -40,10 +40,13 @@ controlling policy:
    including the explicit "what was NOT witnessed" statement.
 5. **Reproducible attestation record.** The review produces a durable,
    reproducible attestation (existing bundle slots: `06-review/
-   independent-review-report.md` and `06-review/sign-off.md`): reviewer
-   identity, invocation identity, repository HEADs reviewed, per-gate verdicts
-   with evidence references, and digests of everything reviewed, such that a
-   third party can re-run the same checks from the same evidence.
+   independent-review-report.md` and `06-review/sign-off.md`, and the
+   structured `reviewer_attestation` object of schema
+   `gy.locker-screening.v2` for screening artifacts): reviewer identity,
+   invocation identity, repository HEADs reviewed, per-gate verdicts with
+   evidence references, and digests of everything reviewed, such that a
+   third party can re-run the same checks from the same evidence. The
+   required fields are specified in §5.
 
 ## 3. Explicit boundaries
 
@@ -74,3 +77,75 @@ sign-off). The reviewer role may now be filled by a qualified independent
 agent per §2. A D5 acceptance without independent review — agent or human —
 remains impossible. D5 remains **implementation merged / operational
 acceptance pending**.
+
+## 5. Structured reviewer attestation — required fields (normative)
+
+Every independent-agent review attestation must capture the following fields
+in a structured, unambiguous form. They are implemented verbatim as the
+`reviewer_attestation.independent-agent` variant of schema
+`gy.locker-screening.v2` (enforced by `scripts/validate-locker-docs-schemas.py`,
+negative matrix T8/T9) and are the required content of the bundle's
+`06-review/` records and the MANIFEST `review` object:
+
+| # | Field | Purpose |
+|----|----|----|
+| 1 | `reviewer_kind` = `independent-agent` | Distinguishes the agent attestation from a human countersignature. |
+| 2 | `reviewed_at` | UTC completion timestamp of the review. |
+| 3 | `agent_identity` | Which agent performed the review (agent product/instance identity). |
+| 4 | `agent_model_version` | Model/version string, sufficient to re-run the same agent configuration. |
+| 5 | `reviewer_invocation_identity` | The specific fresh-context invocation that performed the review — distinguishes it from the producer/operator invocation and from other invocations of the same agent. |
+| 6 | `review_scope` | What was reviewed: artifact(s), procedures re-executed or sampled, evidence accepted on records alone, and the explicit "what was NOT witnessed" statement. |
+| 7 | `review_procedure` (name, version, `digest_sha256`) | The review procedure/rubric applied and the exact text version used. |
+| 8 | `evidence_bundle_digest_sha256` | SHA-256 of the exact evidence bundle (or bundle manifest) reviewed. |
+| 9 | `evidence_artifact_digests[]` (name, `sha256`) | SHA-256 of each individual evidence artifact reviewed. |
+| 10 | `findings` | The findings recorded by the review. |
+| 11 | `verdict` | The verdict reached. A verdict never constitutes owner approval. |
+| 12 | `attestation_record_digest_sha256` | SHA-256 of the durable attestation record the object summarizes — recomputable later to establish whether the record has changed since the attestation was produced. |
+| 13 | `integrity_limits_note` (const-pinned) | The mandatory limits statement (§5.1). |
+
+Together, fields 3–9 let a later reviewer establish **which agent invocation**
+performed the review, **which exact evidence bundle and artifacts** were
+reviewed, and **which review procedure/version** was used; fields 10–12 record
+**what findings** were recorded and **what verdict** was reached; field 12
+lets the later reviewer establish **whether the attestation record has
+changed** since it was produced (recompute the digest and compare).
+
+### 5.1 Integrity limits (must be quoted, not paraphrased)
+
+> Digests in this attestation are integrity references only: they detect
+> record tampering but do not authenticate the reviewer's identity or
+> independence and are not cryptographic signatures. This attestation is not
+> a human signature. Owner approval is a separate, owner-only act and is not
+> granted by this verdict.
+
+A content digest provides integrity checking only. It does NOT, by itself:
+
+- authenticate the agent's identity, its model/version claim, or its claim of
+  separate invocation;
+- prove independence — independence is established by the process facts of
+  §2 (separate invocation, fresh context, read-only evidence, no producer
+  self-review) plus the owner's acceptance of the review record, not by a
+  hash;
+- constitute a cryptographic signature under any key.
+
+### 5.2 Owner approvals remain separate
+
+Owner approvals are NOT replaced by, subsumed into, or implied by an agent
+verdict. They remain mandatory and owner-only in particular for:
+
+- sink exclusions and their approval identities (D-04-D `approval_identities`);
+- operational execution authorization (dispatch of the producer run,
+  publication — OD-5/B-6, OD-6/B-7);
+- D5 acceptance (OD-7/B-8, `GY_D6_D5_ACCEPTANCE_REF`).
+
+### 5.3 Sink-ledger reviewer field (clarification, no wire-format change)
+
+The governed sink-exclusion ledger (`gy.sink-ledger.v1`,
+`snapshotter/src/sink_ledger.rs`) records an `independent_reviewer` identity
+string and requires it to be non-empty. The field records the reviewer's
+IDENTITY; under this amendment it may record the independent agent reviewer's
+invocation identity. The wire format is unchanged — no schema version bump is
+required because the field never required a human and the code never verifies
+authenticity (module header: those are D-04-D process controls exercised by
+the owner and the independent reviewer outside the binary). Owner approval
+(`approval_identities`, at least one) is unchanged, separate, and mandatory.

@@ -1,8 +1,8 @@
 {
   "bundle": {
     "schema": "graveyield.d5-acceptance-bundle-manifest.v1",
-    "template_version": "1.0.0",
-    "template_note": "PREPARATION TEMPLATE ONLY. Every value that does not yet exist is the literal placeholder TO-BE-CAPTURED-AT-RUN-TIME, OWNER-DECISION-REQUIRED, or OWNER-READBACK-REQUIRED. Populating real values is an owner-authorized operational action (blocker-closure plan Track C). Do not invent, estimate, or pre-fill any placeholder. See evidence-bundle-template.md for the field contract and recipes.",
+    "template_version": "1.1.0",
+    "template_note": "PREPARATION TEMPLATE ONLY. Every value that does not yet exist is the literal placeholder TO-BE-CAPTURED-AT-RUN-TIME, OWNER-DECISION-REQUIRED, or OWNER-READBACK-REQUIRED. Populating real values is an owner-authorized operational action (blocker-closure plan Track C). Do not invent, estimate, or pre-fill any placeholder. See evidence-bundle-template.md for the field contract and recipes. Version 1.1.0: reviewer records restructured per GY-D5-AGENT-REVIEW-001 §5 (structured independent-agent attestation; never a human signature) and screening artifacts use gy.locker-screening.v2 (runbook v1.1.0).",
     "run_date": "TO-BE-CAPTURED-AT-RUN-TIME",
     "run_id": "TO-BE-CAPTURED-AT-RUN-TIME",
     "run_attempt": "TO-BE-CAPTURED-AT-RUN-TIME"
@@ -134,7 +134,8 @@
   },
   "locker_screening": {
     "artifact_path": "03-reconciliation/gy-locker-screening-<run_id>.json",
-    "schema": "gy.locker-screening.v1",
+    "schema": "gy.locker-screening.v2",
+    "schema_note": "v2 per GY-OPS-RB-05 v1.1.0 / GY-D5-AGENT-REVIEW-001; v1 remains the contract for artifacts produced under runbook v1.0.0.",
     "determination": "TO-BE-CAPTURED-AT-RUN-TIME",
     "determination_allowed_values": [
       "DISQUALIFIED_NON_UNCX_LOCK",
@@ -146,7 +147,12 @@
     "inventory_version": "TO-BE-CAPTURED-AT-RUN-TIME",
     "inventory_sha256": "TO-BE-CAPTURED-AT-RUN-TIME",
     "operator_signature_present": "TO-BE-CAPTURED-AT-RUN-TIME",
-    "reviewer_countersignature_present": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "reviewer_attestation": {
+      "present": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "reviewer_kind": "TO-BE-CAPTURED-AT-RUN-TIME (independent-agent | human)",
+      "attestation_record_digest_sha256": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "note": "Independent-agent attestation fields per GY-D5-AGENT-REVIEW-001 §5: agent identity, model/version, invocation identity, review scope, review procedure name/version/digest, evidence-bundle digest, per-artifact digests, findings, verdict, attestation-record digest, and the pinned integrity-limits note (digests are integrity references, not identity authentication or signatures; owner approval is separate)."
+    },
     "limitation": "Best-effort screening against a ratified inventory — not universal detection (GY-OPS-RB-05 R6/R10). UNCX is the only query-authoritative locker in locker-inventory.json v1.0.0."
   },
   "publication": {
@@ -221,7 +227,22 @@
     }
   ],
   "review": {
-    "reviewer_identity": "OWNER-DECISION-REQUIRED",
+    "reviewer_kind": "OWNER-DECISION-REQUIRED (independent-agent | human)",
+    "agent_identity": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "agent_model_version": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "reviewer_invocation_identity": "TO-BE-CAPTURED-AT-RUN-TIME (separate fresh-context invocation; never the producer/operator agent)",
+    "review_scope": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "review_procedure": {
+      "name": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "version": "TO-BE-CAPTURED-AT-RUN-TIME",
+      "digest_sha256": "TO-BE-CAPTURED-AT-RUN-TIME"
+    },
+    "evidence_bundle_digest_sha256": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "evidence_artifact_digests": "TO-BE-CAPTURED-AT-RUN-TIME (array of {name, sha256})",
+    "findings": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "verdict": "TO-BE-CAPTURED-AT-RUN-TIME (a verdict never constitutes owner approval)",
+    "attestation_record_digest_sha256": "TO-BE-CAPTURED-AT-RUN-TIME",
+    "integrity_limits_note": "Digests in this attestation are integrity references only: they detect record tampering but do not authenticate the reviewer's identity or independence and are not cryptographic signatures. This attestation is not a human signature. Owner approval is a separate, owner-only act and is not granted by this verdict.",
     "per_gate_verdicts": "TO-BE-CAPTURED-AT-RUN-TIME",
     "not_witnessed_statement": "TO-BE-CAPTURED-AT-RUN-TIME",
     "signoff_ref": "TO-BE-CAPTURED-AT-RUN-TIME",
@@ -230,7 +251,7 @@
   "owner_acceptance": {
     "acceptance_record_ref": "OWNER-DECISION-REQUIRED",
     "gy_d6_d5_acceptance_ref": "OWNER-DECISION-REQUIRED",
-    "note": "Recorded ONLY after gates 1-9 carry evidence and the independent reviewer signs off (OD-7/B-8). Until then the console D6 gate parses this reference as unset and fails closed."
+    "note": "Recorded ONLY after gates 1-9 carry evidence and the independent review is attested (OD-7/B-8). Until then the console D6 gate parses this reference as unset and fails closed."
   },
   "gate_checklist": [
     {
