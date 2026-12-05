@@ -60,3 +60,5 @@ tmp/
 scripts/no_uring
 ops-state/
 fleet-state/
+__pycache__/
+*.pyc
