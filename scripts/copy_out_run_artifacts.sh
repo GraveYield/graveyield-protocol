@@ -75,7 +75,12 @@ done
 log_url="$API/repos/$REPO/actions/runs/$RUN_ID/logs"
 curl -sSL "${auth[@]}" "$log_url" -o "$OUT/logs.zip"
 mkdir -p "$OUT/logs-raw"
-unzip -o -q "$OUT/logs.zip" -d "$OUT/logs-raw" || true
+# Fail loudly if the log zip is unusable — a silently empty ci-log.txt would
+# hollow out RC-3.3 (independent-reviewer finding 10, 2026-12-05).
+unzip -o -q "$OUT/logs.zip" -d "$OUT/logs-raw" \
+  || { echo "FAIL-CLOSED: workflow log archive for run $RUN_ID could not be extracted" >&2; exit 1; }
+[ -n "$(find "$OUT/logs-raw" -type f -print -quit)" ] \
+  || { echo "FAIL-CLOSED: workflow log archive for run $RUN_ID was empty" >&2; exit 1; }
 rm -f "$OUT/logs.zip"
 python3 - "$OUT" <<'PYEOF'
 import re, sys, pathlib
