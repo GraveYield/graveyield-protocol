@@ -1,6 +1,29 @@
 # D5 run-day checklist (blocker-closure plan Track A-2)
 
 - **Version:** 1.0.2 (preparation checklist; nothing operational is executed by this document).
+- **Amendment note (2026-12-05, revision 3):** live secret-binding reconciliation
+  of RC-0.3 against the merged workflows (verified at `graveyield-protocol`
+  `main` `9ba1a53` / `grave-indexer` `main` `a2cbca8`): (a)
+  `GY_CLAIMS_PRODUCER_TOKEN` is consumed by `grave-indexer`
+  `publish-claims-artifact.yml` (`secrets.GY_CLAIMS_PRODUCER_TOKEN`) and must
+  be provisioned on **grave-indexer** — a fine-grained token with ONLY
+  `actions:read` on `GraveYield/graveyield-protocol` — not on
+  `graveyield-protocol` itself; (b) `SNAPSHOTTER_RPC_URL` is additionally
+  required on **grave-indexer** (same secret name, same producer endpoint
+  value) so the publication CLI's endpoint-independence guard
+  (`assertRevalidationEndpointIndependence`) is live in production — absent
+  there, publication fails closed at the CLI's required-environment gate
+  (PR #13 wiring); (c) NO workflow references a repository secret literally
+  named `GY_CLAIMS_GITHUB_TOKEN`: the publication CLI reads env
+  `GY_CLAIMS_GITHUB_TOKEN` with fallback to the automatic `GITHUB_TOKEN`,
+  and `publish-claims-artifact.yml` declares `permissions: contents: write`,
+  so the indexer publication write path is satisfied by the automatic token
+  — provisioning a secret of that name would be inert; if the owner intends
+  a dedicated token instead (cf. R-7 `GY_RELEASE_PAT`), the workflow contract
+  must be reconciled first. RC-0.3's intent (fail-closed token provisioning,
+  least privilege, values never read) is unchanged; the repository names
+  above govern where each secret is created. Historical rows are not
+  rewritten; this note governs interpretation from its date.
 - **Amendment note (2026-12-04, revision 2):** per the owner's reviewer-independence amendment (`docs/decisions/GY-D5-AGENT-REVIEW-001.md`, §5; revision 2), screening artifacts use schema `gy.locker-screening.v2` with a structured `reviewer_attestation` that REQUIRES an independent-agent reviewer (a human reviewer identity or countersignature is not a permitted v2 attestation and satisfies only the historical runbook v1.0.0 / `gy.locker-screening.v1` contract); the "independent reviewer" role referenced throughout this checklist (RC-0.1, RC-0.5, RC-0.7, RC-6.2 and the **[REVIEWER]** items) may be filled only by an independent agent reviewer satisfying that record's requirements (separate agent identity, separate invocation with fresh context, read-only evidence, independent verification, reproducible attestation). Agent review is never represented as a human signature, and owner approvals (RC-0.5, RC-0.8, acceptance) are unchanged. Historical rows below are not rewritten; the amendment notes govern interpretation from the amendment date.
 - **Purpose:** make a future owner-authorized genuine producer run executable
   and auditable in one pass: every fail-closed gate of
