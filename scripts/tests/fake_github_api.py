@@ -12,7 +12,6 @@ Usage: fake_github_api.py <port>
 import io
 import json
 import os
-import sys
 import zipfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
