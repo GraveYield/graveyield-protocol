@@ -39,6 +39,10 @@ directory rename; no individual file moves are required.
 | `ci-log.txt` | `01-producer-run/ci-log.txt` | full producer workflow log, secret-redacted |
 | `artifact-digests.txt` | tooling record — NOT a canonical template file | sha256 + byte length + path for the five producer files; keep it (it is the RC-3.4 verification input) but do not present it as a template-defined evidence file |
 | `COLLECTION-COMPLETE.txt` | tooling record — NOT a canonical template file | copy-out completion marker; required by the copy-out completion rule. It is not part of the template §1 layout; retain it as collection provenance or remove it only after the bundle MANIFEST has been frozen — never treat its absence as tooling failure |
+| `run.json.http` | tooling record — NOT a canonical template file | raw HTTP response body of the validated run-record API call; retained as provenance of the workflow-identity lock-step validation |
+| `main.json.http` | tooling record — NOT a canonical template file | raw HTTP response body of the `main` tip resolution API call; retained as provenance of the source-SHA check |
+| `artifacts.json.http` | tooling record — NOT a canonical template file | raw HTTP response body of the artifact-listing API call; retained as provenance of the artifact count/expiry/run-binding validation |
+| `curl.err` | tooling record — NOT a canonical template file | curl stderr of the last HTTP request (may be empty) |
 
 ## 3. Files the copy-out script does NOT collect
 

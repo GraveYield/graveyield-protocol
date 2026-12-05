@@ -328,9 +328,9 @@ for rel in "${CANONICAL_FILES[@]}"; do
   len=$(wc -c < "$f" | tr -d '[:space:]')
   printf '%s  %s  %s\n' "$sha" "$len" "$rel" >> "$STAGING/artifact-digests.txt"
 done
-# Defense in depth after ALL staging writes that are regular files so far:
-# no non-regular, non-directory entry (e.g. a symlink that slipped through)
-# may exist anywhere in the collection.
+# Defense in depth after ALL staging writes in step 4: no non-regular,
+# non-directory entry (e.g. a symlink that slipped through) may exist anywhere
+# in the collection.
 if [ -n "$(find "$STAGING" ! -type f ! -type d -print -quit)" ]; then
   die "non-regular entry detected in staging — refusing to collect"
 fi
@@ -388,12 +388,21 @@ rm -rf "$STAGING/logs-raw"
   echo "A directory without this marker is NOT a completed evidence collection."
 } > "$STAGING/COLLECTION-COMPLETE.txt"
 
+# Defense in depth (repeat after ALL extractions incl. the workflow-log
+# archive): no non-regular, non-directory entry may exist anywhere in the
+# collection before promotion.
+if [ -n "$(find "$STAGING" ! -type f ! -type d -print -quit)" ]; then
+  die "non-regular entry detected in staging before promotion — refusing"
+fi
+
 # Test seam (Finding-B regression tests): runs a shell command at the exact
 # pre-promotion boundary, after the startup check has passed, so a test can
 # deterministically create a colliding destination. Never set by the run-day
 # flow. It cannot weaken production behavior: the no-replace rename below
-# runs after it, unchanged, and a hook failure fails closed.
+# runs after it, unchanged, and a hook failure fails closed. Activation is
+# announced on stderr so it is visible in run-day transcripts.
 if [ -n "${GY_TEST_PRE_PROMOTE_CMD:-}" ]; then
+  echo "NOTICE: test seam GY_TEST_PRE_PROMOTE_CMD is active — running the pre-promotion hook" >&2
   GY_TEST_STAGING="$STAGING" GY_TEST_OUT="$OUT" bash -c "$GY_TEST_PRE_PROMOTE_CMD" \
     || die "pre-promotion test hook failed — refusing to promote (fail-closed)"
 fi
@@ -440,5 +449,8 @@ PYEOF
 
 echo "Copy-out complete: $OUT"
 echo "  canonical 01-producer-run contents: ${CANONICAL_FILES[*]}, workflow-metadata.json, ci-log.txt (redacted), artifact-digests.txt, COLLECTION-COMPLETE.txt"
+echo "  tooling records (not template files; see docs/ops/d5-run-preparation/copyout-bundle-mapping.md):"
+echo "    run.json.http, main.json.http, artifacts.json.http (raw validated API responses, kept as validation provenance)"
+echo "    curl.err (curl stderr of the last HTTP request; may be empty), artifact-digests.txt, COLLECTION-COMPLETE.txt"
 echo "NEXT (RC-3.4): verify claims-artifact.json sha256 == provenance artifact_sha256,"
 echo "byte lengths, and sink-ledger digest == provenance sink_ledger_input_sha256."

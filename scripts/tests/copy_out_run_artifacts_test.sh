@@ -78,6 +78,11 @@ assert_ok() {
   done
   [ ! -e "$out/artifacts" ] || problems="$problems nested-artifacts-dir"
   [ "$(wc -l < "$out/artifact-digests.txt")" = "5" ] || problems="$problems digest-count"
+  # Tooling records promoted with the collection (documented in
+  # copyout-bundle-mapping.md §2): raw validated API responses + curl stderr.
+  for f in run.json.http main.json.http artifacts.json.http curl.err; do
+    [ -f "$out/$f" ] || problems="$problems missing-tooling:$f"
+  done
   jq -e '.copyout_verification.source_sha_equals_main_tip == true' "$out/workflow-metadata.json" >/dev/null 2>&1 || problems="$problems metadata-unverified"
   grep -rqF "$TOKEN" "$out" 2>/dev/null && problems="$problems TOKEN-IN-OUTPUT"
   grep -qF "$TOKEN" "$CASE_DIR/cwd/trace.out" "$CASE_DIR/cwd/trace.err" 2>/dev/null && problems="$problems TOKEN-IN-TRACE"
