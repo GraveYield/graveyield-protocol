@@ -11,17 +11,48 @@
 # Usage:
 #   GH_TOKEN=<token> scripts/copy_out_run_artifacts.sh <run_id> [output_dir]
 #   (optional) GY_EXPECTED_COMMIT=<sha>   pin the approved main-tip SHA
-#   (test seam) GY_API_BASE=<url>         override the API base; the
-#              PRODUCTION default is https://api.github.com and nothing in
-#              the run-day flow sets this variable.
-#   (test seam) GY_TEST_PRE_PROMOTE_CMD=<cmd>
-#              shell command executed at the exact pre-promotion boundary
-#              so the Finding-B regression tests can deterministically
-#              create a colliding destination AFTER the startup check and
-#              BEFORE promotion. It receives GY_TEST_STAGING and GY_TEST_OUT
-#              in its environment. Nothing in the run-day flow sets it, and
-#              it cannot weaken promotion: the atomic no-replace rename runs
-#              after it, unchanged. A hook failure fails closed.
+#
+# ── API ENDPOINT PINNING (test-only override, fail-closed) ─────────────
+# The production API base is HARDCODED to https://api.github.com. There is
+# no way to point this script at any other endpoint in production mode.
+# A test-only override exists solely under an explicit opt-in mode:
+#   GY_TEST_MODE=1 GY_TEST_API_BASE=http://127.0.0.1:<port>
+# GY_TEST_MODE must be exactly "1"; anything else fails closed. In test
+# mode the override is validated BEFORE any credential is written to a
+# request config and BEFORE any authenticated request:
+#   * scheme must be exactly http (a local test server; no TLS bypass
+#     semantics are introduced — production keeps verified https)
+#   * the host must be a LOOPBACK IP LITERAL: an IPv4 address inside
+#     127.0.0.0/8 or the IPv6 address ::1. Hostnames (including
+#     "localhost") are never accepted and DNS is never consulted — a name
+#     that happens to resolve to loopback can never pass. IPv4-mapped
+#     IPv6 forms and IPv6 zone IDs fail closed. Control, whitespace and
+#     non-ASCII characters anywhere in the URL are rejected before
+#     parsing, so no parser/curl differential can smuggle a host through.
+#   * no URL userinfo, no query string, no fragment; the path must be
+#     empty or "/"; the port must be explicit-or-default and must not be
+#     443 (a would-be production TLS port on a local plain-http server).
+# In production mode the presence of ANY test-only control (GY_TEST_MODE,
+# GY_TEST_API_BASE, GY_TEST_CONFLICT_ACT, or the removed legacy seam
+# GY_TEST_PRE_PROMOTE_CMD) FAILS CLOSED — test-only controls can never be
+# silently ignored and production can never be switched into test
+# behavior. The legacy seam variable GY_API_BASE is rejected in every
+# mode.
+#
+# ── TEST-ONLY CONFLICT-ACTION SEAM (Finding-B regression tests) ────────
+# GY_TEST_CONFLICT_ACT=<action> (only honored when GY_TEST_MODE=1) runs a
+# NARROW, ENUMERATED action at the exact pre-promotion boundary so the
+# regression tests can deterministically create a colliding destination
+# AFTER the startup check and BEFORE promotion. It is NOT a shell hook and
+# accepts no shell text: only the enumerated actions (mkdir_dest,
+# mkdir_dest_sentinel, file_dest, symlink_dest) are valid; any unknown or
+# injected value fails closed. The helper runs under `env -i` with a
+# minimal allowlist environment (PATH only) — it never receives GH_TOKEN
+# or any other parent-environment variable, never receives secrets via
+# argv/stdin, and refuses to run if credential-like material appears in
+# its environment. A failing or rejected action aborts promotion
+# (fail-closed); the atomic no-replace rename runs after it, unchanged.
+# Nothing in the run-day flow sets any GY_TEST_* variable.
 #
 # Requirements: curl, unzip, jq, python3, sha256sum.
 #
@@ -85,10 +116,80 @@ MAX_ARCHIVE_BYTES=$((512 * 1024 * 1024))  # per-archive uncompressed size cap
 
 RUN_ID="${1:?usage: copy_out_run_artifacts.sh <run_id> [output_dir]}"
 OUT="${2:-01-producer-run-run-${RUN_ID}}"
-API_BASE="${GY_API_BASE:-https://api.github.com}"
 EXPECTED_COMMIT="${GY_EXPECTED_COMMIT:-}"
 
 die() { echo "FAIL-CLOSED: $*" >&2; exit 1; }
+
+# ── API endpoint pinning + test-mode gate ────────────────────────────
+# Runs BEFORE any credential file is created and BEFORE any authenticated
+# request, so a rejected configuration can never transmit the token.
+PROD_API_BASE="https://api.github.com"   # the ONLY production endpoint
+API_BASE="$PROD_API_BASE"
+
+# Legacy override seam was removed: its presence is refused in EVERY mode.
+[ -z "${GY_API_BASE:-}" ] || die "GY_API_BASE is no longer honored — the production endpoint is fixed to $PROD_API_BASE; use GY_TEST_MODE=1 + GY_TEST_API_BASE for local test servers"
+
+GY_TEST_MODE="${GY_TEST_MODE:-}"
+if [ -n "$GY_TEST_MODE" ]; then
+  [ "$GY_TEST_MODE" = "1" ] || die "GY_TEST_MODE must be exactly '1' — the offending value is never rendered to the terminal (it is untrusted input; see the control-character discipline used by the archive validator)"
+  TEST_API_BASE="${GY_TEST_API_BASE:-}"
+  [ -n "$TEST_API_BASE" ] || die "GY_TEST_MODE=1 requires GY_TEST_API_BASE (URL of a local loopback test server)"
+  python3 - "$TEST_API_BASE" <<'PYEOF' || die "GY_TEST_API_BASE rejected: must be http://<loopback-IP-literal>[:port] with no userinfo/query/fragment/unexpected path — hostnames and non-loopback addresses are never accepted and DNS is never consulted"
+# NOTE: the leading-zero IPv4 rejection below relies on ipaddress refusing
+# non-dotted spellings (Python >= 3.9.5). On older interpreters a spelling
+# such as '0177.0.0.1' could be accepted here while curl/getaddrinfo parse
+# it as octal — the regression test ep_v4_leading_zeros pins this behavior.
+import ipaddress, sys
+from urllib.parse import urlsplit
+raw = sys.argv[1]
+try:
+    # Raw-string guard (defense in depth BEFORE structural parsing): the
+    # parser below strips C0 controls and surrounding whitespace, while curl
+    # receives the raw string — so characters outside a strict URL charset
+    # are refused outright and can never create a parser/curl differential.
+    if any((ord(c) < 0x21) or (ord(c) == 0x7f) or (ord(c) > 0x7e) for c in raw):
+        raise ValueError("URL contains control, whitespace or non-ASCII characters")
+    u = urlsplit(raw)
+    if u.scheme != "http":
+        raise ValueError(f"unexpected scheme {u.scheme!r} (only http is allowed for a local test server)")
+    if u.username is not None or u.password is not None:
+        raise ValueError("URL userinfo is not allowed")
+    if u.query or u.fragment:
+        raise ValueError("URL query/fragment is not allowed")
+    if u.path not in ("", "/"):
+        raise ValueError(f"unexpected path {u.path!r}")
+    host = u.hostname  # never resolved against DNS; must be an IP literal
+    if host is None:
+        raise ValueError("missing host")
+    if "%" in host:
+        raise ValueError("IPv6 zone IDs are not accepted (fail-closed)")
+    try:
+        addr = ipaddress.ip_address(host)
+    except ValueError:
+        raise ValueError(f"host {host!r} is not an IP literal (hostnames are never accepted)")
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        raise ValueError("IPv4-mapped IPv6 addresses are not accepted (fail-closed)")
+    if not addr.is_loopback:
+        raise ValueError(f"host {host!r} is not a loopback address")
+    port = u.port
+    if port == 0:
+        raise ValueError("port 0 is not allowed")
+    if port == 443:
+        raise ValueError("port 443 is not a local test-server port")
+except ValueError as e:
+    print(f"rejected: {e}", file=sys.stderr)
+    sys.exit(1)
+PYEOF
+  API_BASE="$TEST_API_BASE"
+  echo "NOTICE: test mode active (GY_TEST_MODE=1) — API base is the local loopback server $API_BASE" >&2
+else
+  # Production mode: ANY test-only control present fails closed. A test
+  # control is never silently ignored and never switches production into
+  # test behavior.
+  for v in GY_TEST_API_BASE GY_TEST_CONFLICT_ACT GY_TEST_PRE_PROMOTE_CMD; do
+    [ -z "${!v:-}" ] || die "test-only control $v is set but GY_TEST_MODE is not '1' — refusing (fail-closed)"
+  done
+fi
 
 # ── Argument validation ──
 [ -n "${GH_TOKEN:-}" ] || die "GH_TOKEN not set (read-only token is sufficient)"
@@ -395,16 +496,52 @@ if [ -n "$(find "$STAGING" ! -type f ! -type d -print -quit)" ]; then
   die "non-regular entry detected in staging before promotion — refusing"
 fi
 
-# Test seam (Finding-B regression tests): runs a shell command at the exact
-# pre-promotion boundary, after the startup check has passed, so a test can
-# deterministically create a colliding destination. Never set by the run-day
-# flow. It cannot weaken production behavior: the no-replace rename below
-# runs after it, unchanged, and a hook failure fails closed. Activation is
-# announced on stderr so it is visible in run-day transcripts.
-if [ -n "${GY_TEST_PRE_PROMOTE_CMD:-}" ]; then
-  echo "NOTICE: test seam GY_TEST_PRE_PROMOTE_CMD is active — running the pre-promotion hook" >&2
-  GY_TEST_STAGING="$STAGING" GY_TEST_OUT="$OUT" bash -c "$GY_TEST_PRE_PROMOTE_CMD" \
-    || die "pre-promotion test hook failed — refusing to promote (fail-closed)"
+# Test-only conflict-action seam (Finding-B regression tests). Narrow,
+# ENUMERATED actions only — this is not a shell hook and accepts no shell
+# text. The helper runs under `env -i` with a minimal allowlist environment
+# (PATH only): it does NOT inherit the parent environment and can never
+# receive GH_TOKEN, the token-bearing curl config path, or any other
+# credential. Arguments carry only the staging path, the destination name
+# and the action name — never secrets. The helper itself fails closed if
+# credential-like material ever appears in its environment. A failing or
+# rejected action aborts promotion; staging cleanup still runs via the
+# EXIT trap. The no-replace rename below runs after it, UNCHANGED, so the
+# seam cannot weaken production promotion. Reachable only in test mode:
+# the endpoint gate above already refused any test-only control in
+# production mode.
+if [ -n "${GY_TEST_CONFLICT_ACT:-}" ]; then
+  # The raw action value is never echoed: like GY_TEST_MODE, it is untrusted
+  # input and only safe renderings may reach the terminal (see the
+  # control-character discipline used by the archive validator).
+  echo "NOTICE: test-only conflict action is active at the pre-promotion boundary" >&2
+  env -i PATH="$PATH" python3 - "$STAGING" "$OUT" "$GY_TEST_CONFLICT_ACT" <<'PYEOF' \
+    || die "test-only conflict action failed or was rejected — refusing to promote (fail-closed)"
+import os, sys
+staging, out, act = sys.argv[1], sys.argv[2], sys.argv[3]
+# Credential-isolation invariant: the helper must never see a token in its
+# allowlist environment. Fail closed if one ever materializes.
+suspects = [k for k in os.environ
+            if k == "GH_TOKEN" or "TOKEN" in k.upper() or "SECRET" in k.upper()
+            or "PASSWORD" in k.upper() or "CREDENTIAL" in k.upper()]
+if suspects:
+    print(f"helper environment contains credential-like variable(s): {suspects} — refusing", file=sys.stderr)
+    sys.exit(3)
+SENTINEL = "SENTINEL-XYZ"
+if act == "mkdir_dest":
+    os.mkdir(out)                                   # empty colliding directory
+elif act == "mkdir_dest_sentinel":
+    os.mkdir(out)                                   # colliding dir + sentinel file
+    with open(os.path.join(out, "sentinel.txt"), "w") as w:
+        w.write(SENTINEL)
+elif act == "file_dest":
+    with open(out, "w") as w:                       # colliding regular file
+        w.write("filebytes")
+elif act == "symlink_dest":
+    os.symlink("/nonexistent-target", out)          # colliding symlink
+else:
+    print(f"unknown test-only conflict action: {act!r} — refusing (fail-closed)", file=sys.stderr)
+    sys.exit(2)
+PYEOF
 fi
 
 # Atomic NO-REPLACE promotion (Linux renameat2 RENAME_NOREPLACE). An ordinary

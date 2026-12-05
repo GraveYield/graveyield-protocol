@@ -8,9 +8,11 @@
 # Covers: workflow-identity lock-step, HTTP error handling, archive safety
 # (Findings A/D: symlink + special-file + control-character + metadata
 # rejection with escaped diagnostics, on BOTH the artifact and log archive
-# paths), atomic no-replace promotion via the deterministic pre-promotion
-# test seam (Finding B), canonical evidence-bundle layout (Finding C),
-# credential hygiene, and completion-marker behavior.
+# paths), API-endpoint pinning + test-mode gating with zero-request proofs
+# (credential-exposure finding), atomic no-replace promotion via the
+# ENUMERATED test-only conflict-action seam (arbitrary-execution finding),
+# canonical evidence-bundle layout (Finding C), credential hygiene, and
+# completion-marker behavior.
 #
 # Usage: scripts/tests/copy_out_run_artifacts_test.sh
 set -u
@@ -31,31 +33,55 @@ trap cleanup_all EXIT
 
 cred_leftovers() { find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'gy-copyout-cred.*' 2>/dev/null | wc -l; }
 
-# start_case <name> <scenario>  -> sets CASE_DIR; echoes "port cwd" once ready
+# start_case <name> <scenario> <out> [bind_host] [extra_server_env]
+#   -> sets CASE_DIR, CASE_OUT, CASE_PORT, CASE_API_HOSTPORT
+# bind_host may be "::1" to exercise the IPv6 loopback-literal path.
 start_case() {
-  CASE_DIR="$WORK/$1"; mkdir -p "$CASE_DIR/cwd"
-  CASE_OUT="$3"
-  FAKE_SCENARIO="$2" python3 "$SERVER" >"$CASE_DIR/server.log" 2>&1 &
+  local name="$1" scenario="$2" out="$3" bind="${4:-127.0.0.1}" preenv="${5:-}"
+  CASE_DIR="$WORK/$name"; mkdir -p "$CASE_DIR/cwd"
+  CASE_OUT="$out"
+  env FAKE_SCENARIO="$scenario" $preenv FAKE_BIND_HOST="$bind" python3 "$SERVER" >"$CASE_DIR/server.log" 2>&1 &
   SERVER_PID=$!
   CASE_PORT=""
   for _ in $(seq 1 100); do
     CASE_PORT=$(sed -n 's/.*Serving on port \([0-9]*\).*/\1/p' "$CASE_DIR/server.log" 2>/dev/null | head -1)
-    [ -n "$CASE_PORT" ] && return 0
+    [ -n "$CASE_PORT" ] && break
     sleep 0.05
   done
-  echo "FAIL $1 (harness: server did not start)"; FAIL=$((FAIL+1)); exit 1
+  [ -n "$CASE_PORT" ] || { echo "FAIL $name (harness: server did not start)"; FAIL=$((FAIL+1)); exit 1; }
+  if [ "$bind" = "::1" ]; then CASE_API_HOSTPORT="[::1]:$CASE_PORT"; else CASE_API_HOSTPORT="127.0.0.1:$CASE_PORT"; fi
 }
 
 stop_server() { [ -n "$SERVER_PID" ] && { kill "$SERVER_PID" 2>/dev/null; wait "$SERVER_PID" 2>/dev/null; SERVER_PID=""; }; }
 
-# run_script [env KEY=VAL...] -- [script args...] ; sets RC, runs with bash -x
+# run_script [env KEY=VAL...] -- [script args...] ; sets RC; runs in explicit
+# TEST MODE (GY_TEST_MODE=1) against the case's local loopback server.
 run_script() {
   local envs=() args=()
   while [ "$1" != "--" ]; do envs+=("$1"); shift; done; shift
   args=("$@")
   (
     cd "$CASE_DIR/cwd" || exit 99
-    export GH_TOKEN="$TOKEN" GY_API_BASE="http://127.0.0.1:$CASE_PORT"
+    export GH_TOKEN="$TOKEN" GY_TEST_MODE=1 GY_TEST_API_BASE="http://$CASE_API_HOSTPORT"
+    local e
+    for e in "${envs[@]}"; do export "${e%%=*}=${e#*=}"; done
+    bash -x "$SCRIPT" "${args[@]}" >trace.out 2>trace.err </dev/null
+  )
+  RC=$?
+}
+
+# run_script_prod [env KEY=VAL...] -- [script args...] ; sets RC; runs in
+# PRODUCTION mode (no GY_TEST_MODE). The endpoint is hardcoded to
+# https://api.github.com, so any case that must actually make requests is
+# unreachable here — production runs in this harness must fail at the gate
+# BEFORE any network traffic.
+run_script_prod() {
+  local envs=() args=()
+  while [ "$1" != "--" ]; do envs+=("$1"); shift; done; shift
+  args=("$@")
+  (
+    cd "$CASE_DIR/cwd" || exit 99
+    export GH_TOKEN="$TOKEN"
     local e
     for e in "${envs[@]}"; do export "${e%%=*}=${e#*=}"; done
     bash -x "$SCRIPT" "${args[@]}" >trace.out 2>trace.err </dev/null
@@ -173,7 +199,111 @@ for sc in http_401 http_403 http_404 http_429 http_500 redirect empty_body bad_j
   start_case "$sc" "$sc" "01-producer-run-run-1000"; run_script -- 1000; assert_fail "$sc"
 done
 
-# ── Destination collision (Finding 2) ──
+# ══ API endpoint pinning + test-mode gate (credential-exposure finding) ══
+# The production endpoint is hardcoded to https://api.github.com. Test-only
+# overrides exist ONLY under explicit GY_TEST_MODE=1, are validated to a
+# loopback IP literal BEFORE any credential is written or any request is
+# made, and every rejection below is proven with a local request-logging
+# server: the log stays EMPTY, proving zero requests and zero token
+# transmission (not just a nonzero exit code).
+
+# ep_gate <name> <production-mode env assignment> [injected marker path]
+# Production mode must REJECT any test-only control, fail closed, and make
+# ZERO requests (the blackhole+logger server sees nothing) and write no
+# credential config.
+ep_gate() {
+  local name="$1" control="$2" marker="${3:-}" problems="" logf
+  logf="$WORK/$name.req.log"
+  start_case "$name" blackhole "01-producer-run-run-1000" 127.0.0.1 "FAKE_LOG_FILE=$logf"
+  control="${control//@PORT@/$CASE_PORT}"
+  run_script_prod "$control" -- 1000
+  [ "$RC" != "0" ] || problems="$problems exit=0(want nonzero)"
+  [ ! -e "$CASE_DIR/cwd/01-producer-run-run-1000" ] || problems="$problems destination-created"
+  [ "$(find "$CASE_DIR/cwd" -maxdepth 1 -name '*.staging.*' | wc -l)" = "0" ] || problems="$problems staging-left"
+  [ "$(cred_leftovers)" = "0" ] || problems="$problems credtemp-left"
+  grep -q "FAIL-CLOSED" "$CASE_DIR/cwd/trace.err" 2>/dev/null || problems="$problems no-diagnostic"
+  grep -qF "$TOKEN" "$CASE_DIR/cwd/trace.err" 2>/dev/null && problems="$problems TOKEN-IN-STDERR"
+  [ -s "$logf" ] && problems="$problems REQUEST-WAS-MADE(log nonempty)"
+  if [ -n "$marker" ] && [ -e "$CASE_DIR/cwd/$marker" ]; then problems="$problems marker-executed($marker)"; fi
+  stop_server
+  report "$name" "$problems"
+}
+
+ep_gate ep_prod_rejects_test_api_base "GY_TEST_API_BASE=http://127.0.0.1:@PORT@"
+ep_gate ep_prod_rejects_test_mode_on "GY_TEST_MODE=1"
+ep_gate ep_prod_rejects_test_mode_badval "GY_TEST_MODE=yes"
+ep_gate ep_prod_rejects_conflict_act "GY_TEST_CONFLICT_ACT=mkdir_dest"
+ep_gate ep_prod_rejects_conflict_inject "GY_TEST_CONFLICT_ACT=mkdir_dest && touch ./injected-marker" "injected-marker"
+ep_gate ep_prod_rejects_legacy_cmd "GY_TEST_PRE_PROMOTE_CMD=touch ./legacy-marker" "legacy-marker"
+ep_gate ep_prod_rejects_legacy_api_base "GY_API_BASE=http://127.0.0.1:@PORT@"
+
+# Test mode still refuses the removed legacy endpoint override (every mode).
+start_case ep_test_legacy_api_base good "01-producer-run-run-1000"
+run_script "GY_API_BASE=http://127.0.0.1:$CASE_PORT" -- 1000
+assert_fail ep_test_legacy_api_base
+
+# Test mode requires an explicit GY_TEST_API_BASE.
+start_case ep_test_requires_base good "01-producer-run-run-1000"
+run_script "GY_TEST_API_BASE=" -- 1000
+assert_fail ep_test_requires_base
+
+# ep_reject <name> <url> <log|stderr> — in TEST mode, GY_TEST_API_BASE must be
+# REJECTED before any request. prove=log: the URL points exactly at a local
+# blackhole request-logging server; the log must be EMPTY (zero requests,
+# zero token transmission). prove=stderr: the host/scheme is not locally
+# interceptable, so the endpoint-rejection diagnostic on stderr is the
+# evidence (the gate still runs before any credential write or request).
+ep_reject() {
+  local name="$1" url="$2" prove="$3" problems="" logf
+  logf="$WORK/$name.req.log"
+  start_case "$name" blackhole "01-producer-run-run-1000" 127.0.0.1 "FAKE_LOG_FILE=$logf"
+  url="${url//@PORT@/$CASE_PORT}"
+  run_script "GY_TEST_API_BASE=$url" -- 1000
+  [ "$RC" != "0" ] || problems="$problems exit=0(want nonzero)"
+  [ ! -e "$CASE_DIR/cwd/01-producer-run-run-1000" ] || problems="$problems destination-created"
+  [ "$(find "$CASE_DIR/cwd" -maxdepth 1 -name '*.staging.*' | wc -l)" = "0" ] || problems="$problems staging-left"
+  [ "$(cred_leftovers)" = "0" ] || problems="$problems credtemp-left"
+  grep -qF "$TOKEN" "$CASE_DIR/cwd/trace.err" 2>/dev/null && problems="$problems TOKEN-IN-STDERR"
+  grep -q "GY_TEST_API_BASE rejected" "$CASE_DIR/cwd/trace.err" 2>/dev/null || problems="$problems no-endpoint-diagnostic"
+  if [ "$prove" = "log" ] && [ -s "$logf" ]; then problems="$problems REQUEST-WAS-MADE(log nonempty)"; fi
+  stop_server
+  report "$name" "$problems"
+}
+
+# non-loopback IP literals (IPv4 + IPv6)
+ep_reject ep_host_nonloopback_v4  "http://10.9.8.7/"                                   stderr
+ep_reject ep_host_nonloopback_v6  "http://[fd00::1]/"                                  stderr
+# hostnames are never accepted (DNS is never consulted)
+ep_reject ep_host_localhost       "http://localhost:@PORT@/"                           stderr
+ep_reject ep_host_suffix_trick    "http://127.0.0.1.evil.example:@PORT@/"              stderr
+# unexpected schemes
+ep_reject ep_scheme_https         "https://127.0.0.1:@PORT@/"                          stderr
+ep_reject ep_scheme_ftp           "ftp://127.0.0.1:@PORT@/"                            stderr
+# userinfo / path / query / fragment / port — each points exactly at the
+# local logger, so an EMPTY log proves no request was ever made
+ep_reject ep_url_userinfo         "http://user:pass@127.0.0.1:@PORT@/"                 log
+ep_reject ep_url_path             "http://127.0.0.1:@PORT@/api"                        log
+ep_reject ep_url_query            "http://127.0.0.1:@PORT@/?x=1"                       log
+ep_reject ep_url_fragment         "http://127.0.0.1:@PORT@/#frag"                      log
+ep_reject ep_port_443             "http://127.0.0.1:443/"                              stderr
+ep_reject ep_port_0               "http://127.0.0.1:0/"                                stderr
+ep_reject ep_port_nonnumeric      "http://127.0.0.1:notaport/"                         stderr
+# IPv4-mapped IPv6 and non-dotted IPv4 spellings fail closed
+ep_reject ep_v4_mapped_v6         "http://[::ffff:127.0.0.1]:@PORT@/"                  stderr
+ep_reject ep_v4_decimal_host      "http://2130706433/"                                 stderr
+ep_reject ep_v4_leading_zeros     "http://0177.0.0.1:@PORT@/"                          stderr
+# IPv6 zone IDs and raw control/whitespace/non-ASCII characters (parser and
+# curl must never disagree about the URL)
+ep_reject ep_v6_zone_id           "http://[::1%25eth0]:@PORT@/"                        stderr
+ep_reject ep_url_trailing_space   "http://127.0.0.1:@PORT@/ "                          log
+ep_reject ep_url_ctl_char         "$(printf 'http://127.0.0.1:@PORT@/\x01x')"          log
+
+# Valid loopback IPv6 literal IS accepted end-to-end (fake server on ::1).
+start_case ep_v6_ok good "01-producer-run-run-1000" "::1"
+run_script -- 1000
+assert_ok ep_v6_ok
+
+# ══ Destination collision at startup (existing protections) ══
 start_case dest_exists_empty good "01-producer-run-run-1000"; stop_server
 mkdir "$CASE_DIR/cwd/01-producer-run-run-1000"
 run_script -- 1000; assert_fail_keep dest_exists_empty "$CASE_DIR/cwd/01-producer-run-run-1000"
@@ -199,14 +329,18 @@ start_case prior_digest good "01-producer-run-run-1000"; stop_server
 : > "$CASE_DIR/cwd/01-producer-run-run-1000.sha256"
 run_script -- 1000; assert_fail prior_digest
 
-# ── Atomic no-replace promotion (Finding B): deterministic collisions ──
-# GY_TEST_PRE_PROMOTE_CMD runs at the exact pre-promotion boundary (after
-# the startup check, before renameat2 RENAME_NOREPLACE), so each collision
-# class is tested deterministically — no timing races.
+# ══ Atomic no-replace promotion (arbitrary-execution finding): ══
+# deterministic collisions via the ENUMERATED test-only conflict-action seam.
+# GY_TEST_CONFLICT_ACT accepts only the four enumerated actions; the helper
+# runs under `env -i` with a PATH-only allowlist environment — it does NOT
+# inherit GH_TOKEN (the parent exports GH_TOKEN in every case below, so each
+# collision reaching the destination is simultaneously PROOF that the helper
+# never saw the token: the helper self-check aborts if credential-like
+# material appears in its environment).
 
 # collision: an empty directory appears right before promotion
 start_case collide_empty_dir good "01-producer-run-run-1000"
-run_script 'GY_TEST_PRE_PROMOTE_CMD=mkdir "$GY_TEST_OUT"' -- 1000
+run_script 'GY_TEST_CONFLICT_ACT=mkdir_dest' -- 1000
 COL="$CASE_DIR/cwd/01-producer-run-run-1000"
 if [ "$RC" != "0" ] && [ -d "$COL" ] && [ -z "$(ls -A "$COL")" ] \
    && [ "$(find "$CASE_DIR/cwd" -maxdepth 1 -name '*.staging.*' | wc -l)" = "0" ] \
@@ -219,7 +353,7 @@ fi
 # collision: a nonempty directory with a sentinel file appears; sentinel
 # bytes must survive exactly; no marker may be placed inside it.
 start_case collide_nonempty good "01-producer-run-run-1000"
-run_script 'GY_TEST_PRE_PROMOTE_CMD=mkdir "$GY_TEST_OUT" && printf SENTINEL-XYZ > "$GY_TEST_OUT/sentinel.txt"' -- 1000
+run_script 'GY_TEST_CONFLICT_ACT=mkdir_dest_sentinel' -- 1000
 COL="$CASE_DIR/cwd/01-producer-run-run-1000"
 if [ "$RC" != "0" ] && [ -d "$COL" ] \
    && [ "$(ls -A "$COL")" = "sentinel.txt" ] \
@@ -233,7 +367,7 @@ fi
 
 # collision: an existing REGULAR FILE at the destination path
 start_case collide_regular_file good "01-producer-run-run-1000"
-run_script 'GY_TEST_PRE_PROMOTE_CMD=printf filebytes > "$GY_TEST_OUT"' -- 1000
+run_script 'GY_TEST_CONFLICT_ACT=file_dest' -- 1000
 COL="$CASE_DIR/cwd/01-producer-run-run-1000"
 if [ "$RC" != "0" ] && [ -f "$COL" ] && [ "$(cat "$COL")" = "filebytes" ] \
    && [ "$(find "$CASE_DIR/cwd" -maxdepth 1 -name '*.staging.*' | wc -l)" = "0" ]; then
@@ -244,7 +378,7 @@ fi
 
 # collision: an existing SYMLINK at the destination path
 start_case collide_symlink good "01-producer-run-run-1000"
-run_script 'GY_TEST_PRE_PROMOTE_CMD=ln -s /nonexistent-target "$GY_TEST_OUT"' -- 1000
+run_script 'GY_TEST_CONFLICT_ACT=symlink_dest' -- 1000
 COL="$CASE_DIR/cwd/01-producer-run-run-1000"
 if [ "$RC" != "0" ] && [ -L "$COL" ] && [ "$(readlink "$COL")" = "/nonexistent-target" ] \
    && [ "$(find "$CASE_DIR/cwd" -maxdepth 1 -name '*.staging.*' | wc -l)" = "0" ]; then
@@ -253,16 +387,53 @@ else
   echo "FAIL collide_symlink"; FAIL=$((FAIL+1))
 fi
 
-# the test seam itself fails closed: a failing hook aborts promotion and no
-# destination is created at all
-start_case collide_hook_fails good "01-producer-run-run-1000"
-run_script 'GY_TEST_PRE_PROMOTE_CMD=false' -- 1000
+# unknown/invalid action fails closed: no destination is created at all and
+# the staging directory is discarded (helper failure aborts promotion)
+start_case conflict_unknown_fails_closed good "01-producer-run-run-1000"
+run_script 'GY_TEST_CONFLICT_ACT=not_a_real_action' -- 1000
 COL="$CASE_DIR/cwd/01-producer-run-run-1000"
 if [ "$RC" != "0" ] && [ ! -e "$COL" ] \
-   && [ "$(find "$CASE_DIR/cwd" -maxdepth 1 -name '*.staging.*' | wc -l)" = "0" ]; then
-  echo "PASS collide_hook_fails"; PASS=$((PASS+1))
+   && [ "$(find "$CASE_DIR/cwd" -maxdepth 1 -name '*.staging.*' | wc -l)" = "0" ] \
+   && grep -q "unknown test-only conflict action" "$CASE_DIR/cwd/trace.err"; then
+  echo "PASS conflict_unknown_fails_closed"; PASS=$((PASS+1))
 else
-  echo "FAIL collide_hook_fails"; FAIL=$((FAIL+1))
+  echo "FAIL conflict_unknown_fails_closed"; FAIL=$((FAIL+1))
+fi
+
+# shell text is NEVER executed: injected command substitution, metacharacters
+# and command chains in the action value must be rejected AND the injected
+# marker file must provably never be created.
+conflict_inject() {  # <case-suffix> <injected action value>
+  local name="conflict_inject_$1" val="$2" problems=""
+  start_case "$name" good "01-producer-run-run-1000"
+  run_script "GY_TEST_CONFLICT_ACT=$val" -- 1000
+  [ "$RC" != "0" ] || problems="$problems exit=0(want nonzero)"
+  [ ! -e "$CASE_DIR/cwd/01-producer-run-run-1000" ] || problems="$problems destination-created"
+  [ ! -e "$CASE_DIR/cwd/injected-marker" ] || problems="$problems INJECTED-COMMAND-EXECUTED"
+  [ "$(find "$CASE_DIR/cwd" -maxdepth 1 -name '*.staging.*' | wc -l)" = "0" ] || problems="$problems staging-left"
+  grep -q "FAIL-CLOSED" "$CASE_DIR/cwd/trace.err" 2>/dev/null || problems="$problems no-diagnostic"
+  grep -qF "$TOKEN" "$CASE_DIR/cwd/trace.err" 2>/dev/null && problems="$problems TOKEN-IN-STDERR"
+  stop_server
+  report "$name" "$problems"
+}
+conflict_inject chain_and    'mkdir_dest && touch ./injected-marker'
+conflict_inject chain_semi   'mkdir_dest; touch ./injected-marker'
+conflict_inject cmdsubst     '$(touch ./injected-marker)'
+conflict_inject backtick     '`touch ./injected-marker`'
+conflict_inject pipe         'mkdir_dest | touch ./injected-marker'
+conflict_inject redirect     'mkdir_dest > ./injected-marker'
+conflict_inject unknown_then 'not_an_action && touch ./injected-marker'
+
+# the REMOVED legacy seam (GY_TEST_PRE_PROMOTE_CMD) is inert: setting it has
+# no effect anywhere — the run completes normally and the injected command
+# was never executed.
+start_case old_seam_inert good "01-producer-run-run-1000"
+run_script 'GY_TEST_PRE_PROMOTE_CMD=touch ./old-seam-marker' -- 1000
+assert_ok old_seam_inert
+if [ ! -e "$CASE_DIR/cwd/old-seam-marker" ]; then
+  echo "PASS old_seam_inert_no_marker"; PASS=$((PASS+1))
+else
+  echo "FAIL old_seam_inert_no_marker (legacy seam executed!)"; FAIL=$((FAIL+1))
 fi
 
 # ── Second collection cannot overwrite or mix the first ──
@@ -280,7 +451,7 @@ stop_server
 start_case no_token good "01-producer-run-run-1000"; stop_server
 (
   cd "$CASE_DIR/cwd" || exit 99
-  env -u GH_TOKEN GY_API_BASE="http://127.0.0.1:1" bash "$SCRIPT" 1000 >trace.out 2>trace.err </dev/null
+  env -u GH_TOKEN GY_TEST_MODE=1 GY_TEST_API_BASE="http://127.0.0.1:1" bash "$SCRIPT" 1000 >trace.out 2>trace.err </dev/null
 )
 RC=$?; assert_fail missing_token
 
@@ -311,11 +482,58 @@ else
   echo "FAIL credential_via_curl_config"; FAIL=$((FAIL+1))
 fi
 
+# ── Static check: endpoint pinning, TLS on, arbitrary-execution seam gone,
+#    helper allowlist environment ──
+python3 - "$SCRIPT" <<'PYEOF' && { echo "PASS static_endpoint_and_seam_hardening"; PASS=$((PASS+1)); } || { echo "FAIL static_endpoint_and_seam_hardening"; FAIL=$((FAIL+1)); }
+import re, sys
+src = open(sys.argv[1]).read()
+problems = []
+if 'PROD_API_BASE="https://api.github.com"' not in src:
+    problems.append("production endpoint is not hardcoded to https://api.github.com")
+if re.search(r'API_BASE="\$\{GY_API_BASE', src):
+    problems.append("GY_API_BASE default-expansion still present")
+if "GY_TEST_API_BASE:-https" in src or "${GY_TEST_API_BASE:-https" in src:
+    problems.append("test endpoint must not act as a production default")
+for pat in ("--insecure", "curl -k ", "GIT_SSL_NO_VERIFY", "SSL_CERT_FILE", "SSL_CERT_DIR", "CURL_CA_BUNDLE"):
+    if pat in src:
+        problems.append(f"TLS-weakening pattern present: {pat}")
+# validation must precede the credential-config write and any request
+gate = src.find("API endpoint pinning + test-mode gate")
+cfgw = src.find("printf 'header")
+if not (0 < gate < cfgw):
+    problems.append("endpoint gate does not precede the credential config write")
+# the arbitrary-execution seam is gone (no bash -c anywhere, no hook plumbing)
+if "bash -c" in src:
+    problems.append("'bash -c' still present (arbitrary execution primitive)")
+if "GY_TEST_STAGING" in src:
+    problems.append("GY_TEST_STAGING still present")
+# conflict helper: allowlist env, enumerated actions, no token via argv/env
+if 'env -i PATH="$PATH" python3' not in src:
+    problems.append("conflict helper does not use an env -i allowlist environment")
+m = re.search(r"# Test-only conflict-action seam.*?^PYEOF$", src, re.S | re.M)
+if not m:
+    problems.append("conflict helper region not found")
+else:
+    helper = m.group(0)
+    if re.search(r"\$\{?GH_TOKEN", helper):
+        problems.append("helper expands GH_TOKEN (token could reach argv)")
+    gh_lines = [l for l in helper.splitlines()
+                if "GH_TOKEN" in l and not l.strip().startswith("#")]
+    if len(gh_lines) != 1 or 'k == "GH_TOKEN"' not in gh_lines[0]:
+        problems.append("GH_TOKEN must appear in the helper only inside the env-isolation assertion")
+    for act in ("mkdir_dest", "mkdir_dest_sentinel", "file_dest", "symlink_dest"):
+        if f'act == "{act}"' not in helper:
+            problems.append(f"missing enumerated conflict action: {act}")
+if problems:
+    print("\n".join(problems), file=sys.stderr)
+    sys.exit(1)
+PYEOF
+
 # ── Config-file permissions during a live run ──
 start_case perms good "01-producer-run-run-1000"
 (
   cd "$CASE_DIR/cwd" || exit 99
-  export GH_TOKEN="$TOKEN" GY_API_BASE="http://127.0.0.1:$CASE_PORT"
+  export GH_TOKEN="$TOKEN" GY_TEST_MODE=1 GY_TEST_API_BASE="http://$CASE_API_HOSTPORT"
   # while the script sleeps? No sleep hook — instead: run a tiny concurrent probe
   # loop checking perms of any gy-copyout-cred dir while the script runs.
   (

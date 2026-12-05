@@ -7,7 +7,14 @@ receives into the served log fixture so the redaction test can prove the
 token value is scrubbed from exported logs.
 
 Scenario selection: env FAKE_SCENARIO (see SCENARIOS below).
-Usage: fake_github_api.py <port>
+Extra harness options:
+  FAKE_BIND_HOST=<host>   bind address (default 127.0.0.1; "::1" tests the
+                          IPv6 loopback literal path)
+  FAKE_LOG_FILE=<path>    append one "<method> <path>" line per received
+                          request (never logs headers/tokens) so tests can
+                          PROVE that a rejected configuration made zero
+                          requests and transmitted no token.
+Usage: fake_github_api.py
 """
 import io
 import json
@@ -22,6 +29,8 @@ RUN_ID = 1000
 ART_NAMES = ["claims-artifact.json", "claims-artifact-provenance", "sink-ledger.json"]
 
 SCENARIO = os.environ.get("FAKE_SCENARIO", "good")
+LOG_FILE = os.environ.get("FAKE_LOG_FILE", "")
+BIND_HOST = os.environ.get("FAKE_BIND_HOST", "127.0.0.1")
 
 
 def make_zip(files):
@@ -140,6 +149,15 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        # Request counting for the zero-request proofs. Only the method and
+        # path are recorded — never headers, so no token can appear here.
+        if LOG_FILE:
+            with open(LOG_FILE, "a") as w:
+                w.write(f"{self.command} {self.path}\n")
+        if SCENARIO == "blackhole":
+            self._send(404, b'{"message":"blackhole"}')
+            return
+
         token = ""
         auth = self.headers.get("Authorization", "")
         if auth.startswith("Bearer "):
@@ -249,6 +267,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    server = HTTPServer(("127.0.0.1", 0), Handler)
+    import socket
+
+    class Server(HTTPServer):
+        # IPv6 bind hosts (e.g. "::1") need an AF_INET6 socket.
+        address_family = socket.AF_INET6 if ":" in BIND_HOST else socket.AF_INET
+
+    server = Server((BIND_HOST, 0), Handler)
     print(f"Serving on port {server.server_address[1]}", flush=True)
     server.serve_forever()
