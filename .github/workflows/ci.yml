@@ -684,6 +684,19 @@ jobs:
       - name: Relative markdown link check
         run: bash scripts/doc-links-lint.sh
 
+  # PR #135 remediation regression guard: the D5 copy-out tooling's
+  # fail-closed behavior (credential handling, destination collision,
+  # workflow-identity lock-step, HTTP error handling) exercised against a
+  # SYNTHETIC local API with a synthetic token — no network egress, no
+  # production credential.
+  copyout-tooling-tests:
+    name: copy-out tooling tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run copy_out_run_artifacts test battery
+        run: bash scripts/tests/copy_out_run_artifacts_test.sh
+
   # M1 locker-documentation guardrail (GY-OPS-RB-05 R1/R7): validates the
   # committed locker inventory against gy.locker-inventory.v1, validates the
   # embedded screening example against gy.locker-screening.v1, recomputes the
