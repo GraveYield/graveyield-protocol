@@ -5,6 +5,13 @@
 # (fake_github_api.py) and temporary directories. No production credential
 # and no network egress is involved.
 #
+# Covers: workflow-identity lock-step, HTTP error handling, archive safety
+# (Findings A/D: symlink + special-file + control-character + metadata
+# rejection with escaped diagnostics, on BOTH the artifact and log archive
+# paths), atomic no-replace promotion via the deterministic pre-promotion
+# test seam (Finding B), canonical evidence-bundle layout (Finding C),
+# credential hygiene, and completion-marker behavior.
+#
 # Usage: scripts/tests/copy_out_run_artifacts_test.sh
 set -u
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -61,11 +68,17 @@ assert_ok() {
   local name="$1" out="$CASE_DIR/cwd/$CASE_OUT" problems=""
   [ "$RC" = "0" ] || problems="$problems exit=$RC(want 0)"
   [ -f "$out/COLLECTION-COMPLETE.txt" ] || problems="$problems no-marker"
-  [ -f "$out/artifact-digests.txt" ] || problems="$problems no-digests"
-  [ -f "$out/ci-log.txt" ] || problems="$problems no-log"
-  [ -f "$out/workflow-metadata.json" ] || problems="$problems no-metadata"
+  # Canonical 01-producer-run layout (Finding C): the five producer files
+  # land at the top level of the collection with their exact bytes.
+  local f
+  for f in claims-artifact.json claims-artifact.sha256 claims-artifact.bytes \
+           claims-artifact-provenance.json sink-ledger.json workflow-metadata.json \
+           ci-log.txt artifact-digests.txt COLLECTION-COMPLETE.txt; do
+    [ -f "$out/$f" ] || problems="$problems missing:$f"
+  done
+  [ ! -e "$out/artifacts" ] || problems="$problems nested-artifacts-dir"
+  [ "$(wc -l < "$out/artifact-digests.txt")" = "5" ] || problems="$problems digest-count"
   jq -e '.copyout_verification.source_sha_equals_main_tip == true' "$out/workflow-metadata.json" >/dev/null 2>&1 || problems="$problems metadata-unverified"
-  [ "$(find "$out/artifacts" -type f | wc -l)" = "3" ] || problems="$problems bad-artifact-count"
   grep -rqF "$TOKEN" "$out" 2>/dev/null && problems="$problems TOKEN-IN-OUTPUT"
   grep -qF "$TOKEN" "$CASE_DIR/cwd/trace.out" "$CASE_DIR/cwd/trace.err" 2>/dev/null && problems="$problems TOKEN-IN-TRACE"
   [ "$(find "$out" -name '*.staging.*' | wc -l)" = "0" ] || problems="$problems staging-left"
@@ -78,6 +91,9 @@ assert_fail() {
   local name="$1" out="$CASE_DIR/cwd/$CASE_OUT" problems=""
   [ "$RC" != "0" ] || problems="$problems exit=0(want nonzero)"
   [ ! -e "$out" ] || problems="$problems destination-created-despite-failure"
+  # A rejected collection must leave no promoted destination or partial
+  # evidence: no staging directory may survive the EXIT trap.
+  [ "$(find "$CASE_DIR/cwd" -maxdepth 1 -name '*.staging.*' | wc -l)" = "0" ] || problems="$problems staging-left"
   grep -qF "$TOKEN" "$CASE_DIR/cwd/trace.out" "$CASE_DIR/cwd/trace.err" 2>/dev/null && problems="$problems TOKEN-IN-TRACE"
   grep -qF "$TOKEN" "$CASE_DIR/cwd/trace.err" 2>/dev/null && problems="$problems TOKEN-IN-STDERR"
   [ "$(cred_leftovers)" = "0" ] || problems="$problems credtemp-left($(cred_leftovers))"
@@ -99,6 +115,37 @@ report() {
 
 # ── Happy path ──
 start_case good good "01-producer-run-run-1000"; run_script -- 1000; assert_ok good
+
+# ── Archive entry-type + control-character validation (Findings A/D) ──
+for sc in symlink_zip symlink_desc_zip fifo_zip chardev_zip no_mode_zip dos_mode_zip missing_inner_zip extra_inner_zip; do
+  start_case "$sc" "$sc" "01-producer-run-run-1000"; run_script -- 1000; assert_fail "$sc"
+done
+
+# Ordinary regular files + directory entries must still be accepted (artifact path).
+start_case art_dirs_ok art_dirs_ok "01-producer-run-run-1000"; run_script -- 1000; assert_ok art_dirs_ok
+
+# The same unsafe archive classes on the WORKFLOW-LOG archive path.
+for sc in log_symlink_zip log_fifo_zip log_ctl_char_zip log_no_mode_zip; do
+  start_case "$sc" "$sc" "01-producer-run-run-1000"; run_script -- 1000; assert_fail "$sc"
+done
+start_case log_dirs_ok log_dirs_ok "01-producer-run-run-1000"; run_script -- 1000; assert_ok log_dirs_ok
+
+# ── Safe diagnostics for control-character entry names (Finding D) ──
+# The diagnostic must contain an ESCAPED rendering of the name and must NOT
+# contain the raw control bytes (which could inject terminal sequences or
+# forge log lines).
+start_case ctl_diag ctl_char_zip "01-producer-run-run-1000"; run_script -- 1000; assert_fail ctl_diag
+python3 - "$CASE_DIR/cwd/trace.err" <<'PYEOF' && { echo "PASS ctl_diag_escaped"; PASS=$((PASS+1)); } || { echo "FAIL ctl_diag_escaped"; FAIL=$((FAIL+1)); }
+import sys
+data = open(sys.argv[1], "rb").read()
+sys.exit(0 if (b"bad\nname.txt" not in data) and (b"bad\\nname.txt" in data) else 1)
+PYEOF
+start_case tab_diag tab_char_zip "01-producer-run-run-1000"; run_script -- 1000; assert_fail tab_diag
+python3 - "$CASE_DIR/cwd/trace.err" <<'PYEOF' && { echo "PASS tab_diag_escaped"; PASS=$((PASS+1)); } || { echo "FAIL tab_diag_escaped"; FAIL=$((FAIL+1)); }
+import sys
+data = open(sys.argv[1], "rb").read()
+sys.exit(0 if (b"bad\tname.txt" not in data) and (b"bad\\tname.txt" in data) else 1)
+PYEOF
 
 # ── Workflow identity / metadata (Finding 3) ──
 for sc in wrong_branch wrong_event wrong_path wrong_name wrong_repo failed_run missing_metadata bad_head_sha wrong_tip; do
@@ -130,9 +177,88 @@ start_case dest_has_files good "01-producer-run-run-1000"; stop_server
 mkdir -p "$CASE_DIR/cwd/01-producer-run-run-1000"; echo prior > "$CASE_DIR/cwd/01-producer-run-run-1000/old.txt"
 run_script -- 1000; assert_fail_keep dest_has_files "$CASE_DIR/cwd/01-producer-run-run-1000/old.txt"
 
+# A destination that is a (broken) symlink is refused at startup and never
+# followed or replaced.
+start_case dest_broken_symlink good "01-producer-run-run-1000"; stop_server
+ln -s /nonexistent-target "$CASE_DIR/cwd/01-producer-run-run-1000"
+run_script -- 1000
+if [ "$RC" != "0" ] && [ -L "$CASE_DIR/cwd/01-producer-run-run-1000" ] \
+   && [ "$(readlink "$CASE_DIR/cwd/01-producer-run-run-1000")" = "/nonexistent-target" ] \
+   && [ "$(cred_leftovers)" = "0" ]; then
+  echo "PASS dest_broken_symlink"; PASS=$((PASS+1))
+else
+  echo "FAIL dest_broken_symlink"; FAIL=$((FAIL+1))
+fi
+
 start_case prior_digest good "01-producer-run-run-1000"; stop_server
 : > "$CASE_DIR/cwd/01-producer-run-run-1000.sha256"
 run_script -- 1000; assert_fail prior_digest
+
+# ── Atomic no-replace promotion (Finding B): deterministic collisions ──
+# GY_TEST_PRE_PROMOTE_CMD runs at the exact pre-promotion boundary (after
+# the startup check, before renameat2 RENAME_NOREPLACE), so each collision
+# class is tested deterministically — no timing races.
+
+# collision: an empty directory appears right before promotion
+start_case collide_empty_dir good "01-producer-run-run-1000"
+run_script 'GY_TEST_PRE_PROMOTE_CMD=mkdir "$GY_TEST_OUT"' -- 1000
+COL="$CASE_DIR/cwd/01-producer-run-run-1000"
+if [ "$RC" != "0" ] && [ -d "$COL" ] && [ -z "$(ls -A "$COL")" ] \
+   && [ "$(find "$CASE_DIR/cwd" -maxdepth 1 -name '*.staging.*' | wc -l)" = "0" ] \
+   && [ "$(cred_leftovers)" = "0" ]; then
+  echo "PASS collide_empty_dir"; PASS=$((PASS+1))
+else
+  echo "FAIL collide_empty_dir"; FAIL=$((FAIL+1))
+fi
+
+# collision: a nonempty directory with a sentinel file appears; sentinel
+# bytes must survive exactly; no marker may be placed inside it.
+start_case collide_nonempty good "01-producer-run-run-1000"
+run_script 'GY_TEST_PRE_PROMOTE_CMD=mkdir "$GY_TEST_OUT" && printf SENTINEL-XYZ > "$GY_TEST_OUT/sentinel.txt"' -- 1000
+COL="$CASE_DIR/cwd/01-producer-run-run-1000"
+if [ "$RC" != "0" ] && [ -d "$COL" ] \
+   && [ "$(ls -A "$COL")" = "sentinel.txt" ] \
+   && [ "$(cat "$COL/sentinel.txt")" = "SENTINEL-XYZ" ] \
+   && [ ! -e "$COL/COLLECTION-COMPLETE.txt" ] \
+   && [ "$(find "$CASE_DIR/cwd" -maxdepth 1 -name '*.staging.*' | wc -l)" = "0" ]; then
+  echo "PASS collide_nonempty"; PASS=$((PASS+1))
+else
+  echo "FAIL collide_nonempty"; FAIL=$((FAIL+1))
+fi
+
+# collision: an existing REGULAR FILE at the destination path
+start_case collide_regular_file good "01-producer-run-run-1000"
+run_script 'GY_TEST_PRE_PROMOTE_CMD=printf filebytes > "$GY_TEST_OUT"' -- 1000
+COL="$CASE_DIR/cwd/01-producer-run-run-1000"
+if [ "$RC" != "0" ] && [ -f "$COL" ] && [ "$(cat "$COL")" = "filebytes" ] \
+   && [ "$(find "$CASE_DIR/cwd" -maxdepth 1 -name '*.staging.*' | wc -l)" = "0" ]; then
+  echo "PASS collide_regular_file"; PASS=$((PASS+1))
+else
+  echo "FAIL collide_regular_file"; FAIL=$((FAIL+1))
+fi
+
+# collision: an existing SYMLINK at the destination path
+start_case collide_symlink good "01-producer-run-run-1000"
+run_script 'GY_TEST_PRE_PROMOTE_CMD=ln -s /nonexistent-target "$GY_TEST_OUT"' -- 1000
+COL="$CASE_DIR/cwd/01-producer-run-run-1000"
+if [ "$RC" != "0" ] && [ -L "$COL" ] && [ "$(readlink "$COL")" = "/nonexistent-target" ] \
+   && [ "$(find "$CASE_DIR/cwd" -maxdepth 1 -name '*.staging.*' | wc -l)" = "0" ]; then
+  echo "PASS collide_symlink"; PASS=$((PASS+1))
+else
+  echo "FAIL collide_symlink"; FAIL=$((FAIL+1))
+fi
+
+# the test seam itself fails closed: a failing hook aborts promotion and no
+# destination is created at all
+start_case collide_hook_fails good "01-producer-run-run-1000"
+run_script 'GY_TEST_PRE_PROMOTE_CMD=false' -- 1000
+COL="$CASE_DIR/cwd/01-producer-run-run-1000"
+if [ "$RC" != "0" ] && [ ! -e "$COL" ] \
+   && [ "$(find "$CASE_DIR/cwd" -maxdepth 1 -name '*.staging.*' | wc -l)" = "0" ]; then
+  echo "PASS collide_hook_fails"; PASS=$((PASS+1))
+else
+  echo "FAIL collide_hook_fails"; FAIL=$((FAIL+1))
+fi
 
 # ── Second collection cannot overwrite or mix the first ──
 start_case no_remix good "01-producer-run-run-1000"

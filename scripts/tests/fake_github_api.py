@@ -33,15 +33,99 @@ def make_zip(files):
     return buf.getvalue()
 
 
+def make_zip_raw(entries):
+    """Build a ZIP with explicit per-entry Unix metadata so tests can forge
+    exactly the archive classes the pre-extraction validator must reject.
+    entries: (name, data, unix_mode, create_system) 4-tuples; directory
+    entries use a trailing '/' in the name and an S_IFDIR mode."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data, mode, create_system in entries:
+            zi = zipfile.ZipInfo(name)
+            zi.create_system = create_system
+            zi.external_attr = (mode << 16)
+            if name.endswith("/"):
+                zi.external_attr |= 0x10
+            z.writestr(zi, data)
+    return buf.getvalue()
+
+
+S_IFREG, S_IFDIR, S_IFLNK, S_IFIFO, S_IFCHR = 0o100644, 0o040755, 0o120777, 0o010644, 0o020600
+
+# Unsafe archive classes for the PRODUCER ARTIFACT path (Finding A/D).
+# Each is served as artifact id 11 while 12/13 stay benign, so a failure can
+# only come from the rejected archive itself.
+UNSAFE_ART_ZIPS = {
+    # symbolic link entry
+    "symlink_zip": [("claims-artifact.json", b"{}", S_IFREG, 3), ("link", b"/etc", S_IFLNK, 3)],
+    # symbolic link entry followed by an entry whose path is beneath that link
+    "symlink_desc_zip": [("link", b"../../target", S_IFLNK, 3), ("link/inner.txt", b"x", S_IFREG, 3)],
+    # unsupported special-file entries
+    "fifo_zip": [("fifo", b"", S_IFIFO, 3), ("claims-artifact.json", b"{}", S_IFREG, 3)],
+    "chardev_zip": [("dev", b"", S_IFCHR, 3), ("claims-artifact.json", b"{}", S_IFREG, 3)],
+    # control characters in entry names (newline / tab)
+    "ctl_char_zip": [("bad\nname.txt", b"{}", S_IFREG, 3), ("claims-artifact.json", b"{}", S_IFREG, 3)],
+    "tab_char_zip": [("bad\tname.txt", b"{}", S_IFREG, 3), ("claims-artifact.json", b"{}", S_IFREG, 3)],
+    # fail-closed metadata: no Unix file-type metadata at all
+    "no_mode_zip": [("claims-artifact.json", b"{}", 0, 3)],
+    # fail-closed metadata: DOS-made archive (create_system != 3, no Unix mode)
+    "dos_mode_zip": [("claims-artifact.json", b"{}", S_IFREG, 0)],
+    # canonical-set mismatch: missing expected inner file
+    "missing_inner_zip": [("renamed.json", b"{}", S_IFREG, 3)],
+    # canonical-set mismatch: unexpected extra inner file
+    "extra_inner_zip": [("claims-artifact.json", b"{}", S_IFREG, 3), ("unexpected.txt", b"x", S_IFREG, 3)],
+}
+
+# Ordinary regular files + directory entries must still work: producer
+# artifact with its canonical file plus an extra DIRECTORY entry.
+OK_WITH_DIRS_ART_ZIP = [("claims-artifact.json", b"{}", S_IFREG, 3), ("sub/", b"", S_IFDIR, 3)]
+
+# The same unsafe archive classes on the WORKFLOW-LOG path (Finding A).
+LOG_UNSAFE_ZIPS = {
+    "log_symlink_zip": [("0_run.txt", b"log", S_IFREG, 3), ("link", b"/etc", S_IFLNK, 3)],
+    "log_fifo_zip": [("0_run.txt", b"log", S_IFREG, 3), ("fifo", b"", S_IFIFO, 3)],
+    "log_ctl_char_zip": [("0_\nrun.txt", b"log", S_IFREG, 3)],
+    "log_no_mode_zip": [("0_run.txt", b"log", 0, 3)],
+}
+
+# Workflow-log archives have no canonical file set; ordinary files + dir
+# entries must be accepted there too.
+LOG_OK_WITH_DIRS = [("0_run.txt", b"log", S_IFREG, 3), ("1_run.txt", b"log2", S_IFREG, 3), ("job-logs/", b"", S_IFDIR, 3)]
+
+
+def log_payload(token):
+    # Embed the token value and a credential-bearing URL into the fixture log
+    # to prove redaction scrubs them.
+    log = (
+        "2026-12-05T00:01:00Z ##[group]Run grave-snapshotter-cli\n"
+        f"SNAP_RPC_URL=https://user:{token}@mainnet.example/\n"
+        f"Authorization: Bearer {token}\n"
+        "GET pool ok\n"
+        f"GH_TOKEN={token}\n"
+        "2026-12-05T00:04:00Z artifact uploaded\n"
+    )
+    return log
+
+
 def artifact_payload(art_id, token):
-    body = {
-        11: json.dumps({"version": "gy.claims-artifact.v2", "pool": "PoolSynthetic", "holders": 2}).encode(),
-        12: json.dumps({"artifact_sha256": "f" * 64, "sink_ledger_input_sha256": "a" * 64,
-                        "producer_identity": "grave-snapshotter-cli"}).encode(),
-        13: json.dumps({"schema": "gy.sink-ledger.v1", "exclusions": []}).encode(),
+    # Canonical producer contents per artifact name, exactly as
+    # claims-snapshot.yml uploads them (Finding C: the copy-out layout is
+    # directly bundle-compatible, so the fixtures must use the real names).
+    entries = {
+        11: [("claims-artifact.json",
+              json.dumps({"version": "gy.claims-artifact.v2", "pool": "PoolSynthetic", "holders": 2}).encode(),
+              S_IFREG, 3)],
+        12: [("claims-artifact.sha256", ("f" * 64 + "\n").encode(), S_IFREG, 3),
+             ("claims-artifact.bytes", b"1234\n", S_IFREG, 3),
+             ("claims-artifact-provenance.json",
+              json.dumps({"artifact_sha256": "f" * 64, "sink_ledger_input_sha256": "a" * 64,
+                          "producer_identity": "grave-snapshotter-cli"}).encode(),
+              S_IFREG, 3)],
+        13: [("sink-ledger.json",
+              json.dumps({"schema": "gy.sink-ledger.v1", "exclusions": []}).encode(),
+              S_IFREG, 3)],
     }[art_id]
-    name = f"artifact-{art_id}.json"
-    return make_zip([(name, body)])
+    return make_zip_raw(entries)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -139,30 +223,28 @@ class Handler(BaseHTTPRequestHandler):
         elif p.startswith("/repos/") and p.endswith("/zip") and "/actions/artifacts/" in p:
             art_id = int(p.rsplit("/", 2)[-2])
             if s == "traversal_zip" and art_id == 11:
-                data = make_zip([("artifact-11.json", b"{}"), ("../escaped.txt", b"evil")])
+                data = make_zip_raw([("claims-artifact.json", b"{}", S_IFREG, 3),
+                                     ("../escaped.txt", b"evil", S_IFREG, 3)])
             elif s == "dup_entry_zip" and art_id == 11:
-                buf = io.BytesIO()
-                with zipfile.ZipFile(buf, "w") as z:
-                    z.writestr("artifact-11.json", b"{}")
-                    z.writestr("artifact-11.json", b'{"evil":true}')
-                data = buf.getvalue()
+                data = make_zip_raw([("claims-artifact.json", b"{}", S_IFREG, 3),
+                                     ("claims-artifact.json", b'{"evil":true}', S_IFREG, 3)])
             elif s == "corrupt_zip":
-                data = make_zip([("artifact-11.json", b"{}")])[:20]  # truncated
+                data = artifact_payload(art_id, token)[:20]  # truncated
+            elif s == "art_dirs_ok" and art_id == 11:
+                data = make_zip_raw(OK_WITH_DIRS_ART_ZIP)
+            elif s in UNSAFE_ART_ZIPS and art_id == 11:
+                data = make_zip_raw(UNSAFE_ART_ZIPS[s])
             else:
                 data = artifact_payload(art_id, token)
             self._send(200, data, ctype="application/zip")
         elif p == f"/repos/{REPO}/actions/runs/{RUN_ID}/logs":
-            # Embed the token value and a credential-bearing URL into the
-            # fixture log to prove redaction scrubs them.
-            log = (
-                "2026-12-05T00:01:00Z ##[group]Run grave-snapshotter-cli\n"
-                f"SNAP_RPC_URL=https://user:{token}@mainnet.example/\n"
-                f"Authorization: Bearer {token}\n"
-                "GET pool ok\n"
-                f"GH_TOKEN={token}\n"
-                "2026-12-05T00:04:00Z artifact uploaded\n"
-            )
-            self._send(200, make_zip([("0_run.txt", log.encode())]), ctype="application/zip")
+            if s in LOG_UNSAFE_ZIPS:
+                data = make_zip_raw(LOG_UNSAFE_ZIPS[s])
+            elif s == "log_dirs_ok":
+                data = make_zip_raw(LOG_OK_WITH_DIRS)
+            else:
+                data = make_zip_raw([("0_run.txt", log_payload(token).encode(), S_IFREG, 3)])
+            self._send(200, data, ctype="application/zip")
         else:
             self._send(404, b'{"message":"Not Found"}')
 

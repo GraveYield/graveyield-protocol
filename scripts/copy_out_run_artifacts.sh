@@ -14,6 +14,14 @@
 #   (test seam) GY_API_BASE=<url>         override the API base; the
 #              PRODUCTION default is https://api.github.com and nothing in
 #              the run-day flow sets this variable.
+#   (test seam) GY_TEST_PRE_PROMOTE_CMD=<cmd>
+#              shell command executed at the exact pre-promotion boundary
+#              so the Finding-B regression tests can deterministically
+#              create a colliding destination AFTER the startup check and
+#              BEFORE promotion. It receives GY_TEST_STAGING and GY_TEST_OUT
+#              in its environment. Nothing in the run-day flow sets it, and
+#              it cannot weaken promotion: the atomic no-replace rename runs
+#              after it, unchanged. A hook failure fails closed.
 #
 # Requirements: curl, unzip, jq, python3, sha256sum.
 #
@@ -46,13 +54,25 @@
 # The final destination directory must NOT exist: the script refuses to run
 # if it (or a prior digest/manifest) is present, so previously collected
 # evidence can never be overwritten or mixed. Collection happens in a unique
-# staging directory and is atomically renamed to the destination ONLY after
-# every validation and integrity check succeeds, and the completion marker
-# (`COLLECTION-COMPLETE.txt`) is written as the LAST file inside staging.
-# A directory without the marker is not a completed collection. Archives are
-# integrity-tested (`unzip -t`) and path-checked (absolute paths, `..`,
-# backslashes, duplicate entries, size cap) BEFORE extraction, which never
-# uses overwrite modes.
+# staging directory and is promoted with renameat2(RENAME_NOREPLACE) — an
+# ATOMIC NO-REPLACE operation: if the destination came into existence after
+# the startup check (empty or nonempty, file, directory or symlink), the
+# rename fails and the staging directory is discarded; an existing
+# destination is never replaced, merged into or modified. Promotion is
+# followed by verification of the completion marker
+# (`COLLECTION-COMPLETE.txt`), written as the LAST file inside staging. A
+# directory without the marker is not a completed collection. Archives are
+# integrity-tested (`unzip -t`) and fully validated BEFORE extraction
+# (absolute paths, `..`, backslashes, duplicate entries, size cap, control
+# characters in entry names, and entry file types: only ordinary regular
+# files and directory entries are accepted — symbolic links, FIFOs, device
+# and socket entries, and entries with missing, non-Unix or ambiguous
+# file-type metadata are rejected; the pre-extraction validator decides, not
+# `unzip`). Extraction never uses overwrite modes. Producer artifact
+# archives must additionally contain exactly the canonical producer file set
+# for their artifact name, and the collected files are placed in the
+# canonical D5 evidence-bundle layout (see
+# docs/ops/d5-run-preparation/copyout-bundle-mapping.md).
 set -euo pipefail
 set +x  # defense in depth: never allow tracing to echo credential material
 
@@ -130,29 +150,86 @@ zip_ok() {
   unzip -t -qq "$1" >/dev/null 2>&1 || die "ZIP integrity check failed (truncated/corrupt): $1"
 }
 
-# archive_paths_safe <zip> — reject absolute paths, '..' traversal,
-# backslashes, duplicate entries, and oversized totals BEFORE extraction.
-archive_paths_safe() {
-  python3 - "$1" "$MAX_ARCHIVE_BYTES" <<'PYEOF'
-import sys, zipfile
-path, cap = sys.argv[1], int(sys.argv[2])
-seen, total = set(), 0
-bad = []
+# archive_safe <zip> [expected-file-set] — fail closed BEFORE extraction:
+#   * absolute paths, '..' traversal, backslashes
+#   * duplicate entries and oversized uncompressed totals
+#   * control characters (Unicode category Cc: NUL, newline, carriage
+#     return, tab, DEL, C1, ...) anywhere in an entry name — diagnostics
+#     render names with repr() and a length cap, so raw control bytes or
+#     terminal-escape sequences never reach the log/terminal
+#   * entry file types: only ordinary regular files and directory entries
+#     are accepted. Symbolic links, FIFOs, character/block devices and
+#     sockets are rejected. Fail-closed on missing, non-Unix or malformed
+#     file-type metadata (external_attr==0, create_system!=3, or a mode
+#     whose format field is neither regular nor directory) — an ambiguous
+#     entry is never silently treated as a safe regular file. The
+#     PRE-EXTRACTION validator makes this decision; unzip is not trusted
+#     to reject unsafe entries.
+#   * if an expected file set (comma-separated) is given, the archive's
+#     regular-file entries must match it EXACTLY (canonical producer
+#     artifact contents for that artifact name).
+archive_safe() {
+  python3 - "$1" "$MAX_ARCHIVE_BYTES" "${2:-}" <<'PYEOF'
+import sys, unicodedata, zipfile
+path, cap, expected = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+
+def render(n):
+    if len(n) > 240:
+        n = n[:240] + "...<truncated>"
+    return repr(n)  # escapes control bytes; safe for terminal/log output
+
+S_IFMT, S_IFREG, S_IFDIR = 0o170000, 0o100000, 0o040000
+SPECIAL = {0o120000: "symbolic link", 0o010000: "FIFO", 0o020000: "character device",
+           0o060000: "block device", 0o140000: "socket"}
+seen, file_names, total, bad = set(), set(), 0, []
 with zipfile.ZipFile(path) as z:
     for i in z.infolist():
         n = i.filename
+        if any(unicodedata.category(c) == "Cc" for c in n):
+            bad.append(f"control character in entry name: {render(n)}")
         if n.startswith("/") or ".." in n.split("/") or "\\" in n:
-            bad.append(f"unsafe entry: {n!r}")
+            bad.append(f"unsafe entry: {render(n)}")
         if n in seen:
-            bad.append(f"duplicate entry: {n!r}")
+            bad.append(f"duplicate entry: {render(n)}")
         seen.add(n)
         total += i.file_size
         if total > cap:
             bad.append(f"uncompressed total exceeds {cap} bytes")
+        mode = (i.external_attr >> 16) & 0xFFFF
+        fmt = mode & S_IFMT
+        if i.external_attr == 0:
+            bad.append(f"missing file-type metadata (external_attr=0): {render(n)}")
+        elif i.create_system != 3:
+            bad.append(f"non-Unix file-type metadata (create_system={i.create_system}): {render(n)}")
+        elif fmt not in (S_IFREG, S_IFDIR):
+            kind = SPECIAL.get(fmt, f"unsupported file type {oct(fmt)}")
+            bad.append(f"{kind} entry rejected: {render(n)}")
+        elif fmt == S_IFREG:
+            file_names.add(n)
+if expected:
+    want = {x for x in expected.split(",") if x}
+    for m in sorted(want - file_names):
+        bad.append(f"archive is missing expected file entry: {render(m)}")
+    for e in sorted(file_names - want):
+        bad.append(f"archive contains unexpected file entry: {render(e)}")
 if bad:
     print("\n".join(bad), file=sys.stderr)
     sys.exit(1)
 PYEOF
+}
+
+# canonical producer contents per artifact name (exact-byte files, no
+# renaming or substitution: the archive's own file names ARE the canonical
+# evidence-bundle names — see docs/ops/d5-run-preparation/
+# evidence-bundle-template.md §1 and copyout-bundle-mapping.md)
+CANONICAL_FILES=(claims-artifact.json claims-artifact.sha256 claims-artifact.bytes claims-artifact-provenance.json sink-ledger.json)
+expected_inner() {
+  case "$1" in
+    claims-artifact.json)       printf 'claims-artifact.json';;
+    claims-artifact-provenance) printf 'claims-artifact.sha256,claims-artifact.bytes,claims-artifact-provenance.json';;
+    sink-ledger.json)           printf 'sink-ledger.json';;
+    *) die "unknown producer artifact name '$1'";;
+  esac
 }
 
 # ── 1. Run record: full identity lock-step before ANY download ──
@@ -221,29 +298,48 @@ for name in claims-artifact.json claims-artifact-provenance sink-ledger.json; do
   zipf="$STAGING/$name.zip"
   http "$API_BASE/repos/$REPO/actions/artifacts/$id/zip" "$zipf" "application/zip"
   zip_ok "$zipf"
-  archive_paths_safe "$zipf" || die "artifact '$name' archive contains unsafe/duplicate/oversized entries"
+  archive_safe "$zipf" "$(expected_inner "$name")" \
+    || die "artifact '$name' archive rejected before extraction (unsafe entry, special file, symlink, control character, duplicate, size cap, or non-canonical contents — see reasons above)"
   mkdir "$STAGING/artifacts/$name"
   # stdin from /dev/null: if unzip ever needs a prompt (e.g. duplicate
   # entries), it aborts instead of overwriting — fail closed by construction.
   unzip -q "$zipf" -d "$STAGING/artifacts/$name" < /dev/null \
     || die "extraction of '$name' failed — staging discarded, no partial evidence is kept"
   rm -f "$zipf"
+  # Canonical bundle layout: the extracted files keep their exact bytes and
+  # their archive-given canonical names and are placed at the top level of
+  # the collection (01-producer-run/ compatible). Nothing is renamed,
+  # reformatted or substituted.
+  for rel in $(expected_inner "$name" | tr ',' ' '); do
+    mv "$STAGING/artifacts/$name/$rel" "$STAGING/$rel"
+  done
+  rm -rf "$STAGING/artifacts/$name"
 done
+rmdir "$STAGING/artifacts" 2>/dev/null || true
 
-# ── 4. Digest + byte length for every extracted file (RC-3.4 input) ──
+# ── 4. Digest + byte length for every collected producer file (RC-3.4) ──
+# Explicit canonical file list: nothing outside this set can silently enter
+# the digest inventory.
 : > "$STAGING/artifact-digests.txt"
-find "$STAGING/artifacts" -type f | while read -r f; do
-  rel=${f#"$STAGING"/}
+for rel in "${CANONICAL_FILES[@]}"; do
+  f="$STAGING/$rel"
+  [ -f "$f" ] || die "expected producer file missing from collection: $rel"
   sha=$(sha256sum "$f" | awk '{print $1}')
   len=$(wc -c < "$f" | tr -d '[:space:]')
   printf '%s  %s  %s\n' "$sha" "$len" "$rel" >> "$STAGING/artifact-digests.txt"
 done
+# Defense in depth after ALL staging writes that are regular files so far:
+# no non-regular, non-directory entry (e.g. a symlink that slipped through)
+# may exist anywhere in the collection.
+if [ -n "$(find "$STAGING" ! -type f ! -type d -print -quit)" ]; then
+  die "non-regular entry detected in staging — refusing to collect"
+fi
 
 # ── 5. Workflow log export with redaction (RC-3.3) ──
 logs_zip="$STAGING/logs.zip"
 http "$API_BASE/repos/$REPO/actions/runs/$RUN_ID/logs" "$logs_zip" "application/zip"
 zip_ok "$logs_zip"
-archive_paths_safe "$logs_zip" || die "workflow log archive contains unsafe entries"
+archive_safe "$logs_zip" || die "workflow log archive rejected before extraction (unsafe entry, special file, symlink, control character, duplicate, or size cap — see reasons above)"
 mkdir "$STAGING/logs-raw"
 unzip -q "$logs_zip" -d "$STAGING/logs-raw" < /dev/null \
   || die "workflow log archive for run $RUN_ID could not be extracted"
@@ -281,7 +377,7 @@ with open(out / "ci-log.txt", "w") as w:
 PYEOF
 rm -rf "$STAGING/logs-raw"
 
-# ── 6. Completion marker LAST, then atomic promotion of the destination ──
+# ── 6. Completion marker LAST, then ATOMIC no-replace promotion ──
 {
   echo "collection-complete"
   echo "utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -292,10 +388,57 @@ rm -rf "$STAGING/logs-raw"
   echo "A directory without this marker is NOT a completed evidence collection."
 } > "$STAGING/COLLECTION-COMPLETE.txt"
 
-mv -T "$STAGING" "$OUT" || die "destination '$OUT' came into existence during collection — refusing to overwrite; staging discarded"
+# Test seam (Finding-B regression tests): runs a shell command at the exact
+# pre-promotion boundary, after the startup check has passed, so a test can
+# deterministically create a colliding destination. Never set by the run-day
+# flow. It cannot weaken production behavior: the no-replace rename below
+# runs after it, unchanged, and a hook failure fails closed.
+if [ -n "${GY_TEST_PRE_PROMOTE_CMD:-}" ]; then
+  GY_TEST_STAGING="$STAGING" GY_TEST_OUT="$OUT" bash -c "$GY_TEST_PRE_PROMOTE_CMD" \
+    || die "pre-promotion test hook failed — refusing to promote (fail-closed)"
+fi
+
+# Atomic NO-REPLACE promotion (Linux renameat2 RENAME_NOREPLACE). An ordinary
+# 'mv -T' can still replace an existing EMPTY directory (TOCTOU race), so it
+# is not used: if the destination exists at the moment of promotion — empty,
+# nonempty, regular file, directory or symlink — the rename fails and the
+# collection is discarded. If the primitive is unavailable (non-Linux,
+# unknown architecture, or libc without renameat2 and no known syscall
+# number), promotion FAILS CLOSED rather than falling back to a
+# replace-capable operation. Staging cleanup runs via the EXIT trap.
+python3 - "$STAGING" "$OUT" <<'PYEOF' || die "destination '$OUT' promotion failed (atomic no-replace) — existing destination untouched; staging discarded"
+import ctypes, os, platform, sys
+src, dst = os.fsencode(sys.argv[1]), os.fsencode(sys.argv[2])
+if platform.system() != "Linux":
+    print("atomic no-replace promotion requires Linux; refusing (fail-closed)", file=sys.stderr)
+    sys.exit(2)
+libc = ctypes.CDLL(None, use_errno=True)
+AT_FDCWD, RENAME_NOREPLACE = -100, 1
+rc = -1
+if hasattr(libc, "renameat2"):
+    fn = libc.renameat2
+    fn.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    fn.restype = ctypes.c_int
+    rc = fn(AT_FDCWD, src, AT_FDCWD, dst, RENAME_NOREPLACE)
+else:
+    # glibc < 2.28: direct syscall. Only well-known renameat2 numbers are
+    # used; anything else fails closed.
+    nr = {"x86_64": 316, "aarch64": 276}.get(platform.machine())
+    if nr is None:
+        print("renameat2 unavailable on this architecture; refusing (fail-closed)", file=sys.stderr)
+        sys.exit(2)
+    libc.syscall.restype = ctypes.c_long
+    rc = libc.syscall(ctypes.c_long(nr), ctypes.c_long(AT_FDCWD), ctypes.c_char_p(src),
+                      ctypes.c_long(AT_FDCWD), ctypes.c_char_p(dst), ctypes.c_long(RENAME_NOREPLACE))
+if rc != 0:
+    err = ctypes.get_errno()
+    reason = os.strerror(err) if err else "unknown"
+    print(f"renameat2 RENAME_NOREPLACE failed: errno {err} ({reason})", file=sys.stderr)
+    sys.exit(1)
+PYEOF
 [ -f "$OUT/COLLECTION-COMPLETE.txt" ] || die "completion marker missing after promotion — treat collection as failed"
 
 echo "Copy-out complete: $OUT"
-echo "  workflow-metadata.json, artifact-digests.txt, ci-log.txt (redacted), artifacts/, COLLECTION-COMPLETE.txt"
+echo "  canonical 01-producer-run contents: ${CANONICAL_FILES[*]}, workflow-metadata.json, ci-log.txt (redacted), artifact-digests.txt, COLLECTION-COMPLETE.txt"
 echo "NEXT (RC-3.4): verify claims-artifact.json sha256 == provenance artifact_sha256,"
 echo "byte lengths, and sink-ledger digest == provenance sink_ledger_input_sha256."
