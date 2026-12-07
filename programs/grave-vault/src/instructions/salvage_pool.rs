@@ -510,12 +510,29 @@ pub fn handler<'info>(
                     );
                 }
             }
+            // Reject any foreign SPL token account owned by `vault_authority`
+            // (e.g. another pool's unswept memecoin dust ATA). Only this pool's
+            // memecoin source ATA and WSOL destination ATA may be referenced.
+            let vault_auth_key = ctx.accounts.vault_authority.key();
+            let allowed_memecoin = ctx.accounts.vault_memecoin_token_account.key();
+            let allowed_base = ctx.accounts.vault_base_token_account.key();
+            for route_acct in jupiter_remaining {
+                if *route_acct.owner == ctx.accounts.token_program.key()
+                    && *route_acct.key != allowed_memecoin
+                    && *route_acct.key != allowed_base
+                {
+                    let data = route_acct.try_borrow_data()?;
+                    if data.len() >= 64 && &data[32..64] == vault_auth_key.as_ref() {
+                        return Err(error!(GraveVaultError::PreflightFailed));
+                    }
+                }
+            }
             require!(
-            jupiter_remaining
-                .iter()
-                .any(|a| a.key.as_ref() == ctx.accounts.vault_base_token_account.key().as_ref()),
-            GraveVaultError::PreflightFailed
-        );
+                jupiter_remaining
+                    .iter()
+                    .any(|a| a.key.as_ref() == ctx.accounts.vault_base_token_account.key().as_ref()),
+                GraveVaultError::PreflightFailed
+            );
         }
 
         // ----------------------------------------------------------
@@ -559,7 +576,7 @@ pub fn handler<'info>(
             GraveVaultError::SlippageExceeded
         );
 
-        let _swap_output = {
+        let swap_output = {
             let input = JupiterSwapInput {
                 jupiter_program: &ctx.accounts.jupiter_program.to_account_info(),
                 vault_authority: &ctx.accounts.vault_authority.to_account_info(),
@@ -571,21 +588,12 @@ pub fn handler<'info>(
             jupiter_swap(input)?
         };
 
-        // Refresh + assert slippage floor met. The Raydium-V4-leg base
-        // contribution is `removal.base_received`; the Jupiter swap adds
-        // additional WSOL to the same `vault_base_token_account`, so
-        // post-swap `vault_base_token_account.amount` is the total. We
-        // assert against `min_quote_output_lamports` interpreted as the
-        // floor for the Jupiter swap-leg portion (not total).
+        // Assert slippage floor against the true pre/post swap delta returned
+        // by `jupiter_swap`, preventing pre-funded WSOL balances from masking
+        // a losing swap route.
         ctx.accounts.vault_base_token_account.reload()?;
-        let swap_only_output = ctx
-            .accounts
-            .vault_base_token_account
-            .amount
-            .checked_sub(removal.base_received)
-            .ok_or(error!(GraveVaultError::MathOverflow))?;
         require!(
-            swap_only_output >= params.min_quote_output_lamports,
+            swap_output.output_amount >= params.min_quote_output_lamports,
             GraveVaultError::SlippageExceeded
         );
     } else {
@@ -1022,10 +1030,28 @@ fn lazy_init_system_pda<'info>(
     seed_suffix: &[u8],
     bump: u8,
 ) -> Result<()> {
-    if pda.lamports() > 0 {
+    let rent = Rent::get()?.minimum_balance(0);
+    let current = pda.lamports();
+    if current >= rent {
         return Ok(());
     }
-    let rent = Rent::get()?.minimum_balance(0);
+    if current > 0 {
+        // Account was pre-funded with dust lamports (< rent-exempt minimum).
+        // Top up to rent-exemption so final claims cannot revert with
+        // InsufficientFundsForRent.
+        let deficit = rent.saturating_sub(current);
+        system_program::transfer(
+            CpiContext::new(
+                system_program.key(),
+                system_program::Transfer {
+                    from: payer.to_account_info(),
+                    to: pda.to_account_info(),
+                },
+            ),
+            deficit,
+        )?;
+        return Ok(());
+    }
     let bump_seed = [bump];
     let seeds: &[&[u8]] = &[seed_prefix, seed_suffix, &bump_seed];
     let signer_seeds: &[&[&[u8]]] = &[seeds];

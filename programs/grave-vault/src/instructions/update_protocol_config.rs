@@ -81,6 +81,7 @@ pub fn handler(
         cfg.jupiter_dust_threshold_lamports = v;
     }
     if let Some(v) = params.timelock_seconds {
+        require!(v >= 0, GraveVaultError::InvariantViolation);
         cfg.timelock_seconds = v;
     }
 

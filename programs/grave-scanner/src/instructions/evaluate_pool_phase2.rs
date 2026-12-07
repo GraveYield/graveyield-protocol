@@ -140,6 +140,11 @@ pub fn handler(ctx: Context<EvaluatePoolPhase2>, params: EvaluatePoolPhase2Param
         clock.slot,
     )?;
 
+    require_keys_eq!(
+        params.amm_program_id,
+        *ctx.accounts.pool.owner,
+        GraveScannerError::UnsupportedAmm
+    );
     let pool_data: PoolData = adapters::extract_pool_data(
         &ctx.accounts.pool.to_account_info(),
         &params.pool_address,

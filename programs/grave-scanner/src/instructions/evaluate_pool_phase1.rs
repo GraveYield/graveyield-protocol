@@ -113,6 +113,11 @@ pub fn handler(ctx: Context<EvaluatePoolPhase1>, params: EvaluatePoolPhase1Param
     // passed via `remaining_accounts`. Raydium V4 is wired; the other
     // adapters revert `AmmAdapterUnimplemented` until their layout
     // parsers land.
+    require_keys_eq!(
+        params.amm_program_id,
+        *ctx.accounts.pool.owner,
+        GraveScannerError::UnsupportedAmm
+    );
     let pool_data: PoolData = adapters::extract_pool_data(
         &ctx.accounts.pool.to_account_info(),
         &params.pool_address,
