@@ -1,0 +1,116 @@
+name: Security Guard (Protocol)
+
+on:
+  schedule:
+    - cron: '0 21 * * *' # 9:00 PM UTC daily
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  security-events: read
+
+concurrency:
+  group: security-guard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-and-audit-scan:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Secret scan (Gitleaks CLI)
+        run: |
+          set -euo pipefail
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz" | tar -xz -C /tmp gitleaks
+          /tmp/gitleaks git --redact --verbose .
+
+      - name: RustSec advisory audit (advisory during NS-3 freeze)
+        uses: rustsec/audit-check@v2
+        continue-on-error: true
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Node/SDK high+ audit
+        env:
+          AUDIT_JSON: ''
+        run: |
+          set -euo pipefail
+          corepack enable
+          export AUDIT_JSON=$(pnpm audit --audit-level=high --json || true)
+          node -e '
+            const raw = process.env.AUDIT_JSON || "{}";
+            const data = JSON.parse(raw);
+            const advisories = Object.values(data.advisories || {});
+            // Ignore known unmaintained Solana transitive dep (bigint-buffer) already triaged & dismissed
+            const ignored = new Set(["GHSA-3gc7-fjrx-p6mg"]);
+            const actionable = advisories.filter(a =>
+              (a.severity === "high" || a.severity === "critical") && !ignored.has(a.github_advisory_id)
+            );
+            if (actionable.length > 0) {
+              for (const a of actionable) {
+                console.error(`FAIL [${a.severity}] ${a.module_name}: ${a.github_advisory_id} - ${a.title}`);
+              }
+              process.exit(1);
+            }
+            console.log(`Audit passed (${advisories.length} total advisories, 0 actionable high/critical).`);
+          '
+
+  daily-safe-patch-pr:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Attempt non-breaking SDK dependency fix
+        run: |
+          set -euo pipefail
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm audit --fix || true
+          pnpm typecheck && pnpm test
+
+      - name: Guard NS-3 freeze (reject on-chain program edits)
+        run: |
+          set -euo pipefail
+          if git diff --name-only | grep -qE '^programs/'; then
+            echo "Blocked: automated patch touched programs/ during NS-3 freeze."
+            git checkout -- programs/
+          fi
+
+      - name: Open reviewable PR (never auto-merge)
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: security/daily-guard
+          commit-message: 'chore(security): daily automated dependency patch'
+          title: 'chore(security): daily security guard patch'
+          body: |
+            Automated daily security guard run (`0 21 * * *` UTC).
+            - Off-chain lockfile/SDK updates only (`programs/` untouched for NS-3/D5).
+            - Left open for owner review and merge.
+          draft: true
+          labels: security,automated
