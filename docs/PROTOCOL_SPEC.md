@@ -352,6 +352,14 @@ time-invariant historical fact and the PDA is init-once, so replaying an
 old-but-valid attestation cannot overwrite anything (the second `init`
 fails).
 
+*Owner decision confirmation (2026-12-08, `DR-004` / [`decisions/GY-D5-TRACK-B-002.md`](decisions/GY-D5-TRACK-B-002.md)):*
+`ORACLE-001` (168-byte Ed25519 first-swap launch-price attestation, `>= 9,900` bps)
+remains the sole current C2 mechanism. The current implementation has **zero** Pyth
+dependency; historical v3.0 Pyth descriptions are superseded. Pyth is approved as a
+planned Testnet-phase engineering workstream ([`testnet/GY-TN-PYTH-001.md`](testnet/GY-TN-PYTH-001.md)),
+with its detailed technical role open. Any change to the on-chain C2 mechanism
+requires a separate owner-approved specification decision.
+
 **C3 — Minimum residual TVL.**
 `current_tvl_lamports ≥ min_tvl_lamports`. Default: 0.5 SOL
 (`500_000_000` lamports). **Direction is normative and was previously
@@ -390,7 +398,7 @@ must satisfy before mainnet.
 | # | Input | Source today | Status |
 |---|---|---|---|
 | C1 | `last_swap_unix_ts` | **Indexer-signed Ed25519 attestation** (Phase 1.2): 112-byte message `amm_program_id ‖ pool_address ‖ last_swap_unix_ts ‖ issued_slot ‖ slot_hash`, signed by `ProtocolConfig.activity_oracle`, verified in-transaction through the `ed25519_program` precompile; `issued_slot` must resolve in `SlotHashes` with a byte-exact hash match. | **On-chain cryptographic (ORACLE-002 resolved).** Residual trust (documented, §6.3): the oracle's honesty about the derivation and the indexer's availability. |
-| C2 | `launch_price_q64x64` | **Oracle-signed Ed25519 attestation** (Phase 1.3): 168-byte message `amm_program_id ‖ pool_address ‖ base_mint ‖ quote_mint ‖ first_swap_slot ‖ first_swap_unix_ts ‖ launch_price_q64x64 ‖ issued_slot`, signed by `ProtocolConfig.launch_price_oracle`, verified in-transaction through the `ed25519_program` precompile at `record_launch_price`; the params echo of the attested price is mandatory. | **On-chain cryptographic (ORACLE-001 resolved).** Residual trust (documented, §6.3): the oracle's honesty about the historical derivation, the indexer's archive availability, and the init-once semantics (a mis-recorded baseline is permanent). |
+| C2 | `launch_price_q64x64` | **Oracle-signed Ed25519 attestation** (Phase 1.3): 168-byte message `amm_program_id ‖ pool_address ‖ base_mint ‖ quote_mint ‖ first_swap_slot ‖ first_swap_unix_ts ‖ launch_price_q64x64 ‖ issued_slot`, signed by `ProtocolConfig.launch_price_oracle`, verified in-transaction through the `ed25519_program` precompile at `record_launch_price`; the params echo of the attested price is mandatory. | **On-chain cryptographic (ORACLE-001 resolved; confirmed current 2026-12-08 per `GY-D5-TRACK-B-002` / `DR-004`; zero Pyth dependency today).** Residual trust (documented, §6.3): the oracle's honesty about the historical derivation, the indexer's archive availability, and the init-once semantics (a mis-recorded baseline is permanent). |
 | C2 | `current_price_q64x64` | Derived on-chain: `(quote_reserve << 64) / base_reserve` from the pool's vault balances, after adapter validation (vault ownership = SPL Token program; vault mint == pool-declared mint). | Authoritative (spot price; manipulation analysis below). |
 | C3 | `current_tvl_lamports` | Quote-side vault balance, read on-chain from the SPL token account located by the pool's own `pc_vault` pointer. | Authoritative. |
 | C4 | `lp_supply` | LP mint SPL supply, read on-chain from the account located by the pool's own `lp_mint` pointer. | Authoritative. |

@@ -16,7 +16,7 @@ substance; no credential-bearing material is reproduced):
 |----|----------|------------|---------------|--------|
 | Production snapshot generation (Rust `grave-snapshotter`) | **Helius** | `graveyield-protocol` | Actions secret `SNAPSHOTTER_RPC_URL` | Selection confirmed; secret provisioning NOT verified (no readback) |
 | Independent state revalidation | **Alchemy** | `grave-indexer` | Actions secret `GY_REVALIDATION_RPC_URL` | Selection confirmed; secret provisioning NOT verified (no readback) |
-| Data oracle | **Pyth** | (integration undefined — see `docs/ops/pyth-oracle-integration.md`) | none today | Selection confirmed; integration OWNER DECISION REQUIRED |
+| Data oracle | **Pyth** | Planned Testnet workstream — see [`docs/decisions/GY-D5-TRACK-B-002.md`](../../decisions/GY-D5-TRACK-B-002.md) & [`docs/testnet/GY-TN-PYTH-001.md`](../../testnet/GY-TN-PYTH-001.md) | none today (`ORACLE-001` current) | C2 direction OWNER APPROVED (2026-12-08); Pyth Testnet technical role OPEN (`PYTH-OD-1`–`PYTH-OD-4`) |
 
 Boundary rules preserved unchanged:
 
@@ -277,6 +277,9 @@ overstated:
 4. **Live gPA response-size demonstration** for the real holder population on
    the selected Helius/Alchemy endpoints (operator demonstration in the
    authorized window).
-5. **Pyth selection follow-through:** see `docs/ops/pyth-oracle-integration.md`
-   — no feed, freshness, or confidence parameters are approved; no integration
-   exists; owner decisions required before any implementation.
+5. **Pyth Testnet workstream follow-through:** per `DR-004` /
+   [`../../decisions/GY-D5-TRACK-B-002.md`](../../decisions/GY-D5-TRACK-B-002.md) (2026-12-08), `ORACLE-001` remains the
+   current C2 mechanism with zero Pyth dependency today, and Pyth is approved
+   as a planned Testnet-phase engineering workstream ([`../../testnet/GY-TN-PYTH-001.md`](../../testnet/GY-TN-PYTH-001.md)).
+   No feed, freshness, or confidence parameters are approved (`PYTH-OD-1`–`PYTH-OD-4`
+   remain open), and no Testnet deployment or RPC interaction is authorized.

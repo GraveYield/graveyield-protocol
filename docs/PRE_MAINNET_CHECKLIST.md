@@ -26,7 +26,7 @@ Scopes:
 | Scope | Meaning |
 | --- | --- |
 | `LOCKER` | Locker program IDs / introspection (UNCX, PinkSale, Team Finance) |
-| `ORACLE` | Off-chain data with cryptographic proof requirement (Pyth, last-swap proofs) |
+| `ORACLE` | Off-chain data with cryptographic proof requirement (`ORACLE-001` launch-price & `ORACLE-002` last-swap Ed25519 attestations; historical Pyth design superseded; Pyth planned for Testnet phase per `GY-D5-TRACK-B-002`) |
 | `CPI` | AMM-specific layout parsing or cross-program invocation |
 | `KEYS` | Mainnet program IDs / pubkeys not yet finalised |
 | `IDL` | IDL-level shape changes pending downstream consumer updates |

@@ -1,8 +1,8 @@
 # Pyth Data-Oracle Integration Specification (D5 Track B, Task C)
 
 - **Record:** `GY-D5-TRACK-B-002`
-- **Status:** DOCUMENTED / OWNER DECISION REQUIRED — **no Pyth integration exists in the current implementation, and none is implemented by this record**
-- **Owner selection:** Pyth is the owner's selected data-oracle provider. This record establishes what that selection does and does NOT authorize.
+- **Status:** **PARTIALLY RESOLVED (2026-12-08, `DR-004` / [`../decisions/GY-D5-TRACK-B-002.md`](../decisions/GY-D5-TRACK-B-002.md))** — C2 direction **OWNER APPROVED** (`ORACLE-001` remains current with zero Pyth integration; Pyth approved as a planned Testnet-phase engineering workstream per [`../testnet/GY-TN-PYTH-001.md`](../testnet/GY-TN-PYTH-001.md)); detailed Pyth technical role & parameters remain **OPEN** for Testnet design (`PYTH-OD-1`–`PYTH-OD-4`). **No Pyth integration exists in the current implementation, and none is implemented by this record.**
+- **Owner selection:** Pyth is the owner's selected data-oracle provider and an approved Testnet-phase engineering workstream. This record establishes what that approval does and does NOT authorize.
 - **Related:** `docs/technical-documentation.md` §2 ("Oracle distinction"), `docs/GraveScanner_GraveVault_CombinedTechnicalDocumentation_v4_0.pdf` §1.1 ("What Changed Since Version 3.0"), `docs/published/GraveYield_TechnicalDocumentation_v4_0.pdf` ("Oracle distinction"), `docs/PRE_MAINNET_CHECKLIST.md` (ORACLE-001/002/003), `docs/M1_EXECUTION_SPEC.md`, Roadmap v1.4
 
 ## 1. Verified implementation facts (source-backed)
@@ -95,13 +95,14 @@ must not be conflated:
   modify, or weaken the C1/C2 attestation identity, signing, freshness, or
   replay-protection mechanisms, which are boundary-preserved (§4).
 
-**Recorded state of the owner's selection.** The owner has selected Pyth as
-the data-oracle provider. The intended CURRENT protocol consumer and purpose
-have NOT been confirmed: no requirement, instruction, or configuration names
-what Pyth would be consulted for. This record therefore does not imply that
-Pyth is integrated or consumed — it is not (§1 item 1) — and no feed,
-freshness, confidence, or interface parameter is proposed as approved (§3 is
-PROPOSED only).
+**Recorded state of the owner's decision (updated 2026-12-08, `DR-004` / [`../decisions/GY-D5-TRACK-B-002.md`](../decisions/GY-D5-TRACK-B-002.md)).** The owner has
+explicitly confirmed that `ORACLE-001` (first-swap Ed25519 attestation, `>= 9,900` bps)
+remains the sole current C2 mechanism with **zero** Pyth dependency, and has approved
+Pyth as a planned **Testnet-phase engineering workstream** ([`../testnet/GY-TN-PYTH-001.md`](../testnet/GY-TN-PYTH-001.md)).
+The detailed Testnet technical role of Pyth (reference/comparison source, additional
+validation source, or proposed future alternative) remains **OPEN** pending Testnet
+design evaluation and separate owner approval (`PYTH-OD-1`–`PYTH-OD-4`). No feed,
+freshness, confidence, or interface parameter is approved (§3 remains PROPOSED only).
 
 ## 2. Required Pyth investigation — answers from source
 
@@ -167,19 +168,22 @@ integration is later approved, it must be assessed against all nine D5 gates
 (an oracle read adds a new external dependency to whatever operation consumes
 it, and its failure modes must join the fail-closed demonstration matrix).
 
-## 6. Unresolved owner decisions
+## 6. Narrowed open technical decisions (deferred to Testnet phase)
 
-1. **Purpose (the outstanding owner question, verbatim):** Is Pyth intended
-   to restore the legacy SOL/USD and base-asset USD price functions, or is
-   it intended for a different purpose? No protocol logic may consume Pyth,
-   and no integration work may begin, until this question is answered by an
-   explicit owner decision. OWNER DECISION REQUIRED.
-2. **Feeds:** which feed IDs, on which cluster, bound to which mints
-   (unanswerable until #1 is decided).
-3. **Policy parameters:** freshness bound, confidence limit, exponent handling
-   (§3 values are PROPOSED starting points only).
-4. **Interface:** Pyth receiver/price-update account interface and the
-   instruction-level binding design.
-5. **Documentation alignment:** whether to issue a Technical Documentation v4+
-   errata explicitly retiring the v3.0 Pyth statement (recommended; requires
-   owner sign-off).
+*Updated 2026-12-08 (`DR-004` / [`../decisions/GY-D5-TRACK-B-002.md`](../decisions/GY-D5-TRACK-B-002.md)): the C2 methodology decision is **CLOSED / APPROVED** (`ORACLE-001` remains current; Pyth does not replace `ORACLE-001` today; Pyth is established as a planned Testnet-phase engineering workstream). The remaining open technical decisions below are tracked in [`../testnet/GY-TN-PYTH-001.md`](../testnet/GY-TN-PYTH-001.md) and do not reopen the approved C2 decision:*
+
+1. **Architectural role (`PYTH-OD-1`):** Select whether Pyth in the Testnet phase
+   serves as (a) a reference/comparison source alongside `ORACLE-001`, (b) an
+   additional validation source, or (c) a proposed future alternative (which
+   would require a separate specification amendment).
+2. **Target assets & feeds (`PYTH-OD-2`):** Which feed IDs, on which cluster,
+   bound to which mints (unanswerable until `PYTH-OD-1` is decided).
+3. **Policy parameters (`PYTH-OD-3`):** Freshness bound, confidence limit,
+   outlier/disagreement tolerance, and exponent handling (§3 values remain
+   PROPOSED starting points only).
+4. **Interface (`PYTH-OD-4`):** On-chain `PriceUpdateV2` receiver consumption
+   vs. off-chain Hermes/Benchmarks verification path.
+5. **Historical v3.0 errata:** The legacy v3.0 Pyth statement is explicitly
+   reconciled and labeled **HISTORICAL / SUPERSEDED** in
+   [`../decisions/GY-D5-TRACK-B-002.md`](../decisions/GY-D5-TRACK-B-002.md) and
+   [`../technical-documentation.md`](../technical-documentation.md) §2.

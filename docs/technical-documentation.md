@@ -136,14 +136,18 @@ some thresholds within program bounds.
 | C6 | Multi-epoch confirmation | Phase 2 must occur at least 2 Solana epochs after Phase 1, approximately 4–6 days, and repeat the same criterion bitmap. | On-chain epoch/anchor state. Phase 2 requires a fresh C1 attestation. An invalidated anchor cannot be certified; a live certificate cannot be overwritten, while an expired certificate can be reissued in place. |
 
 **Oracle distinction.** The code uses protocol-configured Ed25519 signing
-keys for activity (C1) and launch-price (C2) attestations. It does not
-currently use Pyth as the price-collapse oracle described in the old
-technical document. On-chain signature validation is implemented; hosting,
-archival history derivation, key custody/rotation and downtime response
-remain operational requirements. The D5 reconciliation of this statement
-with the v3.0 legacy description (SOL/USD and base-asset USD price/oracle
-functions) and with the owner's Pyth selection — consumer and purpose
-unresolved — is recorded in [`ops/pyth-oracle-integration.md`](ops/pyth-oracle-integration.md) §1.1.
+keys for activity (C1, `ORACLE-002`) and launch-price (C2, `ORACLE-001`)
+attestations. It does **not** use Pyth as the price-collapse oracle described
+in the historical/superseded v3.0 technical document. On-chain signature
+validation is implemented; hosting, archival history derivation, key
+custody/rotation and downtime response remain operational requirements
+(`ORACLE-003`). Per owner decision `GY-D5-TRACK-B-002` / `DR-004` (2026-12-08,
+[`decisions/GY-D5-TRACK-B-002.md`](decisions/GY-D5-TRACK-B-002.md)), `ORACLE-001`
+(first-swap reserve-ratio baseline, `>= 9,900` bps) is confirmed as the
+current C2 mechanism with zero Pyth integration, and Pyth is established as
+a planned Testnet-phase engineering workstream ([`testnet/GY-TN-PYTH-001.md`](testnet/GY-TN-PYTH-001.md);
+detailed technical role open). Historical v3.0 reconciliation is preserved in
+[`ops/pyth-oracle-integration.md`](ops/pyth-oracle-integration.md) §1.1.
 
 ## 3. GraveScanner program
 
