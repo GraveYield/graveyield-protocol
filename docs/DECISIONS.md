@@ -15,6 +15,7 @@
 | DR-001 | 2026-10-25 | NS-1: deployer key custody resolved — dead key; path B (fresh devnet deployment); current deployment retained as frozen static reference | B1, NS-1 (gates NS-2) |
 | DR-002 | 2026-11-03 | NS-2 authority key lost (forensics 2026-11-03; owner-side search empty); NS-2 deployments preserved untouched as historical evidence; NS-3 approved with fresh deployment identities — keys generated and held by the owner, deployment executed manually by the owner | phase-4 assessment B1, decision D1 (branch b) |
 | DR-003 | 2026-11-19 | M1 owner decision package: D-04 acquisition/P2/register/sinks; D-05/Q-04; D-09/Q-05; D-02 governance trust; dedicated fork keys; D-06 P1–P7; D-16/G-18b unavailable; GY-M1-CR-001 cluster ruling; authorize M1 execution specification | M1 specification and owner-decision provenance |
+| DR-004 | 2026-12-08 | Approved C2 oracle decision (`GY-D5-TRACK-B-002`): ORACLE-001 (168-byte Ed25519 first-swap launch-price attestation, >=9,900 bps) remains the current C2 mechanism with zero Pyth integration; Pyth approved as a planned Testnet-phase engineering workstream (`GY-TN-PYTH-001`) with its detailed technical role open; D5-first sequencing (`TN-D-6 = Option 2`) preserved | `GY-D5-TRACK-B-002` (C2 direction settled; Pyth Testnet technical role open) |
 
 ---
 
@@ -195,3 +196,18 @@ The complete terms, limitations, and evidence requirements are in [`decisions/GY
 **Authorization.** The owner authorizes preparation and commitment of the M1 execution specification and associated governance/operations documentation. This is documentation authorization only. It does not authorize code implementation, broad refactoring, key generation or transfer, deployment, program upgrades, live transactions, pool operations, real-user funds, or Mainnet production activity.
 
 **Verification and remaining gates.** M1 execution remains gated by the engineering and operational prerequisites in `docs/M1_EXECUTION_SPEC.md`, including the SlotHashes fix and regression test, D-01 sourcing predicate, canonical indexer wiring, Rust snapshotter sole-producer wiring, independent snapshot validation, sink CLI support, Jupiter fork validation, cluster plumbing, P2 no-claim monitoring, locker-screening execution, and oracle custody/funded-payer records. OWN-13 remains open. OWN-14 remains open beyond the key-custody policy stated above.
+
+---
+
+## DR-004 — Approved C2 oracle decision and Pyth Testnet engineering workstream — 2026-12-08
+
+**Decision record:** [`decisions/GY-D5-TRACK-B-002.md`](decisions/GY-D5-TRACK-B-002.md)
+**Testnet design plan:** [`testnet/GY-TN-PYTH-001.md`](testnet/GY-TN-PYTH-001.md)
+**Testnet readiness matrix:** [`testnet/GY-TN-READINESS-001.md`](testnet/GY-TN-READINESS-001.md)
+
+**Decision.** The owner explicitly approves:
+1. **ORACLE-001 remains the current C2 mechanism.** On-chain Criterion 2 continues to use protocol-configured 168-byte Ed25519 launch-price attestations (`ProtocolConfig.launch_price_oracle`, `record_launch_price`, init-once `LaunchPrice` PDA), with the launch-price baseline defined as the pool's quote-per-base reserve ratio immediately before its first successful swap and a collapse threshold of at least 9,900 basis points (99%).
+2. **Zero Pyth dependency in the current implementation.** Pyth does not replace ORACLE-001 today, and historical v3.0/Whitepaper descriptions of Pyth as an active C2 dependency remain superseded.
+3. **Pyth approved as a planned Testnet-phase engineering workstream.** Detailed technical architecture and role (reference/comparison source, additional validation source, or proposed future alternative) remain **OPEN** (`PYTH-OD-1` through `PYTH-OD-4`) pending Testnet evaluation and separate owner decisions. Any future change to the current on-chain C2 mechanism requires a separate owner-approved specification amendment.
+4. **D5-first sequencing preserved (`TN-D-6 = Option 2`).** This decision does not close any D5 gate (`0 of 9` currently passed) and does not authorize public Testnet RPC queries (`Category B-RO` / `TN-D-1`), Testnet deployment/initialization/transactions (`Category B-SC`), D5 producer dispatch (`OD-5`), publication (`OD-6`), acceptance (`OD-7`), or `D-1-FISHIN-RO-001`.
+5. **Record-ID hygiene (proposed):** Historical PR #135 (`docs/ops/d5-run-preparation/provider-independence-attestation-DRAFT.md:3`) also carries `GY-D5-TRACK-B-002`; this register retains `GY-D5-TRACK-B-002` for the C2/Pyth decision (matching Roadmap v1.5.1 §4.8/§11 and PR #134) and proposes re-numbering the BL-02 draft to `GY-D5-TRACK-B-003` upon owner sign-off.

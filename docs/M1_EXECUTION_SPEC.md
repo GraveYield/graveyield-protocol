@@ -16,7 +16,8 @@
   execution authorization, acceptance) remain mandatory and owner-only.
   Historical statements in this document are not rewritten; this note
   governs interpretation from the amendment date.
-- **Decision basis:** `DR-003`, `GY-M1-ODR-001`, `GY-M1-CR-001`
+- **C2 Oracle Confirmation (2026-12-08, `DR-004` / [`decisions/GY-D5-TRACK-B-002.md`](decisions/GY-D5-TRACK-B-002.md)):** `ORACLE-001` (168-byte Ed25519 first-swap launch-price attestation, `>= 9,900` bps decline) remains the sole current C2 mechanism for M1 with **zero** Pyth dependency. Pyth is a separate planned Testnet-phase engineering workstream ([`testnet/GY-TN-PYTH-001.md`](testnet/GY-TN-PYTH-001.md)) and must not be assumed available in M1 stages.
+- **Decision basis:** `DR-003`, `DR-004`, `GY-M1-ODR-001`, `GY-M1-CR-001`, `GY-D5-TRACK-B-002`
 
 ## 0. Purpose and authority
 
