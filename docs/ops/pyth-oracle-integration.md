@@ -1,6 +1,6 @@
 # Pyth Data-Oracle Integration Specification (D5 Track B, Task C)
 
-- **Record:** `GY-D5-TRACK-B-002`
+- **Record:** `GY-D5-TRACK-B-002` *(record-ID collision note: `docs/ops/d5-run-preparation/provider-independence-attestation-DRAFT.md:3`, merged later in PR #135, also carries `GY-D5-TRACK-B-002`; proposed disambiguation in [`../decisions/GY-D5-TRACK-B-002.md`](../decisions/GY-D5-TRACK-B-002.md) retains `GY-D5-TRACK-B-002` for this C2/Pyth decision and proposes re-numbering the BL-02 draft to `GY-D5-TRACK-B-003` upon owner sign-off)*
 - **Status:** **PARTIALLY RESOLVED (2026-12-08, `DR-004` / [`../decisions/GY-D5-TRACK-B-002.md`](../decisions/GY-D5-TRACK-B-002.md))** — C2 direction **OWNER APPROVED** (`ORACLE-001` remains current with zero Pyth integration; Pyth approved as a planned Testnet-phase engineering workstream per [`../testnet/GY-TN-PYTH-001.md`](../testnet/GY-TN-PYTH-001.md)); detailed Pyth technical role & parameters remain **OPEN** for Testnet design (`PYTH-OD-1`–`PYTH-OD-4`). **No Pyth integration exists in the current implementation, and none is implemented by this record.**
 - **Owner selection:** Pyth is the owner's selected data-oracle provider and an approved Testnet-phase engineering workstream. This record establishes what that approval does and does NOT authorize.
 - **Related:** `docs/technical-documentation.md` §2 ("Oracle distinction"), `docs/GraveScanner_GraveVault_CombinedTechnicalDocumentation_v4_0.pdf` §1.1 ("What Changed Since Version 3.0"), `docs/published/GraveYield_TechnicalDocumentation_v4_0.pdf` ("Oracle distinction"), `docs/PRE_MAINNET_CHECKLIST.md` (ORACLE-001/002/003), `docs/M1_EXECUTION_SPEC.md`, Roadmap v1.4
@@ -128,16 +128,28 @@ the following is a technically justified STARTING POINT for owner
 consideration, labelled **PROPOSED** and explicitly NOT an owner-approved
 protocol rule:
 
-- **Staleness:** reject a price update whose `publish_time` is older than a
-  small wall-clock bound (Pyth's own client conventions are of the order of
-  tens of seconds; e.g., 60 seconds) OR whose price is not available at the
-  consuming transaction's slot context. Justification: eligibility evaluation
-  is a slow process (C6 spans epochs) relative to which a sub-minute bound is
-  conservative without being operationally brittle.
-- **Confidence:** reject when `confidence / price` exceeds a small ratio
-  (e.g., 1–10%) or when confidence is non-positive. Justification: a
-  price-collapse determination (C2-adjacent semantics) must not rest on a
-  price the oracle itself reports as low-confidence.
+- **Staleness rules (separate from confidence & deviation):** reject a price
+  update whose `publish_time` is older than a small wall-clock bound (**PROPOSED**
+  starting point: `<= 60` seconds, aligned with [`../testnet/GY-TN-PYTH-001.md`](../testnet/GY-TN-PYTH-001.md) §2.2),
+  whose `publish_time` is in the future (`> clock.unix_timestamp`), OR whose
+  price is not available at the consuming transaction's slot context.
+  Justification: eligibility evaluation is a slow process (C6 spans epochs)
+  relative to which a sub-minute bound is conservative without being
+  operationally brittle.
+- **Confidence-interval limits (separate from staleness & deviation):** reject
+  when `confidence / price` exceeds an owner-approved maximum uncertainty ratio
+  (**PROPOSED** starting point: `1%–5%` / `100–500` bps, harmonized with
+  [`../testnet/GY-TN-PYTH-001.md`](../testnet/GY-TN-PYTH-001.md) §2.2 — replacing the
+  earlier unaligned `1–10%` placeholder; NOT approved), when `price <= 0`, or
+  when confidence fails policy checks. Justification: a C2-adjacent
+  determination must not rest on a price the oracle itself reports as
+  low-confidence.
+- **Price-deviation / cross-source disagreement thresholds (separate from
+  confidence & staleness):** divergence between Pyth-derived prices and on-chain
+  pool reserve spot price / `ORACLE-001` evidence must be governed by an
+  independent tolerance (**PROPOSED / TBD** pending empirical Testnet
+  observation under `PYTH-OD-3`, never conflated with Pyth's internal
+  confidence interval).
 - **Feed binding:** the feed's exponent, mint binding, and echo fields must be
   validated in-transaction; unsupported feeds/networks fail closed.
 - **Failure semantics:** missing feed, malformed account, unavailable update,
@@ -181,8 +193,10 @@ it, and its failure modes must join the fail-closed demonstration matrix).
 3. **Policy parameters (`PYTH-OD-3`):** Freshness bound, confidence limit,
    outlier/disagreement tolerance, and exponent handling (§3 values remain
    PROPOSED starting points only).
-4. **Interface (`PYTH-OD-4`):** On-chain `PriceUpdateV2` receiver consumption
-   vs. off-chain Hermes/Benchmarks verification path.
+4. **Interface (`PYTH-OD-4`):** On-chain **Pyth Core** (`PriceUpdateV2`,
+   listed on Solana Mainnet & Devnet only) vs. on-chain **Pyth Pro**
+   (per-transaction signed updates via `pyth-lazer-solana-contract`, listed on
+   Solana Mainnet, Devnet & Testnet) vs. **off-chain Hermes/Benchmarks**.
 5. **Historical v3.0 errata:** The legacy v3.0 Pyth statement is explicitly
    reconciled and labeled **HISTORICAL / SUPERSEDED** in
    [`../decisions/GY-D5-TRACK-B-002.md`](../decisions/GY-D5-TRACK-B-002.md) and

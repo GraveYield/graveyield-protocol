@@ -10,16 +10,19 @@
 - **Testnet readiness sequence:** [`../testnet/GY-TN-READINESS-001.md`](../testnet/GY-TN-READINESS-001.md)
 - **Governing baseline inspected:** `GraveYield/graveyield-protocol` `main @ 997db398cb6f0c9edcf3b743c3512c74f291c840`
 
-> **Record-ID Collision Notice (preserved without silent rewrite):** Both
-> [`../ops/pyth-oracle-integration.md`](../ops/pyth-oracle-integration.md) (line 3,
-> merged via PR #134) and
+> **Record-ID Collision Notice & Proposed Correction (historical records preserved):**
+> Both [`../ops/pyth-oracle-integration.md`](../ops/pyth-oracle-integration.md)
+> (line 3, merged first via PR #134) and
 > [`../ops/d5-run-preparation/provider-independence-attestation-DRAFT.md`](../ops/d5-run-preparation/provider-independence-attestation-DRAFT.md)
-> (line 3, merged via PR #135) carry the identifier `GY-D5-TRACK-B-002`. This
-> decision record governs the **Pyth / C2 oracle decision** registered under
+> (line 3, merged later via PR #135) carry the identifier `GY-D5-TRACK-B-002`.
+> This decision record governs the **Pyth / C2 oracle decision** registered under
 > `GY-D5-TRACK-B-002` in Roadmap v1.5.1 §4.8 and §11. The provider-independence
 > attestation draft (BL-02 / OD-2) is a separate D5 Gate 3 artifact and is not
-> modified or satisfied by this decision. Re-numbering the BL-02 draft's record ID
-> is flagged for separate documentation hygiene.
+> modified or satisfied by this decision.
+> **Proposed correction (owner sign-off required):** retain `GY-D5-TRACK-B-002`
+> for this C2/Pyth oracle decision and re-assign the BL-02 provider-independence
+> attestation draft to **`GY-D5-TRACK-B-003`** in a separate documentation-hygiene
+> update (leaving PR #135's historical commit intact).
 
 ---
 
@@ -114,8 +117,10 @@ and are tracked in [`../testnet/GY-TN-PYTH-001.md`](../testnet/GY-TN-PYTH-001.md
 3. **PYTH-OD-3 (Policy Parameters):** Approve concrete maximum staleness age,
    maximum confidence-interval ratio, outlier/disagreement thresholds, and
    verification level (`VerificationLevel::Full` vs. partial).
-4. **PYTH-OD-4 (Integration Path):** Approve on-chain `PriceUpdateV2` receiver
-   consumption vs. off-chain Hermes/Benchmarks verification path.
+4. **PYTH-OD-4 (Integration Path):** Approve on-chain **Pyth Core**
+   (`PriceUpdateV2`, listed on Solana Mainnet & Devnet only) vs. on-chain
+   **Pyth Pro** (per-transaction signed updates via `pyth-lazer-solana-contract`,
+   listed on Solana Mainnet, Devnet & Testnet) vs. **off-chain Hermes/Benchmarks**.
 
 ---
 

@@ -58,51 +58,77 @@ future owner sign-off under `PYTH-OD-1` through `PYTH-OD-4`). No feed IDs,
 account layouts, program addresses, or trust assumptions are invented.
 
 ### 2.1 Researched Technical Facts (Official Pyth Documentation)
-1. **Pull Oracle Model on Solana:** Pyth retired its legacy Solana push oracle
-   in 2024 in favor of the **Pyth Pull Oracle** model, where off-chain price
-   updates generated on Pythnet are fetched (via Hermes) and submitted on-chain
-   to price-update accounts owned by the Pyth Solana Receiver program.
-   - Sources: [Pyth Pull Oracle Launches on Solana](https://www.pyth.network/blog/pyth-network-pull-oracle-on-solana),
-     [Use Prices on Solana and SVM Chains — Pyth Developer Hub](https://docs.pyth.network/pro/use-prices-on-blockchain/solana).
-2. **Rust / Anchor Integration (`pyth-solana-receiver-sdk`):** Solana programs
-   consume `PriceUpdateV2` accounts via `pyth-solana-receiver-sdk`
-   (`Account<'info, PriceUpdateV2>` in Anchor, which enforces account ownership
-   by the Pyth Solana Receiver program). `PriceUpdateV2` carries
-   `write_authority`, `verification_level` (`VerificationLevel`),
-   `price_message` (`PriceFeedMessage`), and `posted_slot`, and exposes
-   `get_price_no_older_than(&Clock::get()?, maximum_age, &feed_id)`.
-   - Sources: [pyth-solana-receiver-sdk on Lib.rs](https://lib.rs/crates/pyth-solana-receiver-sdk),
-     [Use Prices on Solana and SVM Chains — Pyth Developer Hub](https://docs.pyth.network/pro/use-prices-on-blockchain/solana).
-3. **Fixed-Point Representation & Confidence Intervals:** Pyth publishes every
-   price in fixed-point form (`price * 10^expo`) alongside a confidence interval
-   using the **same** exponent (`conf * 10^expo`), representing publisher
-   estimation uncertainty across venues. Integrators must check both staleness
-   and confidence intervals rather than consuming bare prices.
-   - Sources: [Best Practices — Pyth Developer Hub](https://docs.pyth.network/pro/best-practices),
+Official Pyth documentation distinguishes three separate integration surfaces
+that are **not** interchangeable (different contracts, SDKs, and feed-ID
+formats):
+
+1. **Pyth Core & Pyth Core Compatible (`PriceUpdateV2` / Solana Receiver):**
+   - Verifies signed price updates and **stores prices on-chain** in
+     `PriceUpdateV2` (ephemeral price-update accounts or persistent price-feed
+     accounts) so consuming Solana programs can read them via
+     `pyth-solana-receiver-sdk` (`Account<'info, PriceUpdateV2>`, enforcing
+     Receiver program ownership, `VerificationLevel`, and
+     `get_price_no_older_than(&Clock::get()?, maximum_age, &feed_id)`).
+   - Uses **32-byte hexadecimal** feed IDs. Pyth Core was upgraded in place on
+     2026-08-26 to use the Pyth Pro router backend while preserving the
+     `PriceUpdateV2` interface ("Pyth Core" and "Pyth Core Compatible").
+   - **Solana cluster availability (official docs):** Pyth's Contract Addresses
+     page lists **Pyth Core** and **Pyth Core Compatible** on **Solana Mainnet
+     and Solana Devnet only** — they are **not** listed as deployed on Solana
+     Testnet.
+   - Sources: [Use Prices on Blockchains](https://docs.pyth.network/pro/use-prices-on-blockchain),
+     [Contract Addresses](https://docs.pyth.network/pro/contract-addresses),
+     [How the Upgraded Pyth Core Works](https://docs.pyth.network/price-feeds/core/upgrade/how-it-works),
+     [Use Prices on Solana and SVM Chains](https://docs.pyth.network/pro/use-prices-on-blockchain/solana),
+     [pyth-solana-receiver-sdk](https://lib.rs/crates/pyth-solana-receiver-sdk).
+2. **Pyth Pro Signed Updates (formerly Pyth Lazer):**
+   - Carries a **signed price update inside each transaction** and verifies it
+     on the spot without storing prices on-chain. Consumed in SVM smart
+     contracts via the Pyth Lazer SDK (`pyth-lazer-solana-contract`) and
+     fetched off-chain via Pyth Pro WebSocket/REST APIs.
+   - Uses **numeric** feed IDs (incompatible with Pyth Core 32-byte hex IDs and
+     `PriceUpdateV2` accounts).
+   - **Solana cluster availability (official docs):** Pyth's Contract Addresses
+     page lists the Pyth Pro program on **Solana Mainnet, Solana Devnet, and
+     Solana Testnet** (live executable status on Solana Testnet remains
+     `UNVERIFIED` until an authorized `Category B-RO` check).
+   - Sources: [Use Prices on Blockchains](https://docs.pyth.network/pro/use-prices-on-blockchain),
+     [Contract Addresses](https://docs.pyth.network/pro/contract-addresses),
+     [Consume Data on Solana and Fogo](https://docs.pyth.network/price-feeds/pro/integrate-as-consumer/svm).
+3. **Off-Chain Hermes & Benchmarks APIs:**
+   - **Hermes** serves real-time signed pull updates for **Pyth Core**
+     (32-byte hex feed IDs) for off-chain consumption or posting to Solana
+     `PriceUpdateV2` accounts.
+   - **Benchmarks** serves historical **Pyth Core** market data for listed
+     feeds over intervals when those feeds were actively published (distinct
+     from Pyth Pro's own REST/WebSocket/History endpoints).
+   - Sources: [API Instances and Providers](https://docs.pyth.network/price-feeds/core/api-instances-and-providers),
+     [Pyth Benchmarks](https://www.pyth.network/blog/introducing-the-pyth-benchmarks).
+4. **Fixed-Point Representation & Confidence Intervals:**
+   - Pyth publishes prices in fixed-point form (`price * 10^expo`) with a
+     confidence interval using the **same** exponent (`conf * 10^expo`),
+     measuring publisher estimation uncertainty across venues. Integrators must
+     enforce both freshness/staleness and confidence-interval bounds rather
+     than consuming bare prices.
+   - Sources: [Best Practices](https://docs.pyth.network/pro/best-practices),
      [Pyth Primer: Confidence Intervals](https://www.pyth.network/blog/pyth-primer-dont-be-pretty-confident-be-pyth-confident).
-4. **Historical Data (Benchmarks API):** Pyth provides historical market data
-   for listed Pyth feeds through the **Pyth Benchmarks** API (distinct from
-   real-time Hermes updates), covering only assets and time intervals where a
-   Pyth feed was actively published.
-   - Sources: [API Instances and Providers — Pyth Developer Hub](https://docs.pyth.network/price-feeds/core/api-instances-and-providers),
-     [Pyth Benchmarks: Historical Price Data On Demand](https://www.pyth.network/blog/introducing-the-pyth-benchmarks).
 
 ### 2.2 Proposed GraveYield Design Requirements (PROPOSED — NOT APPROVED)
 
 | # | Design Dimension | Proposed Requirement / Technical Assessment | Open Decision / Constraint |
 |---|---|---|---|
-| 1 | **Product & feed selection** | Use the Pyth Pull Oracle (`PriceUpdateV2` / Hermes) — never the deprecated push oracle (`pyth-sdk-solana`). Do **not** hardcode or invent feed IDs until `PYTH-OD-1` and `PYTH-OD-2` select target pairs; pin approved 32-byte hex feed IDs in versioned config after verified lookup against official Pyth feed registries. | `PYTH-OD-2` |
+| 1 | **Product & feed selection** | Never use the deprecated legacy push oracle (`pyth-sdk-solana`). Explicitly choose between (a) **Pyth Core** (`PriceUpdateV2` / Hermes, 32-byte hex feed IDs — listed on Solana Mainnet & Devnet only), (b) **Pyth Pro** (per-transaction signed updates via `pyth-lazer-solana-contract`, numeric feed IDs — listed on Solana Mainnet, Devnet & Testnet), or (c) **off-chain Hermes/Benchmarks** only. Do **not** invent deployment addresses or feed IDs; pin verified identifiers from official Pyth registries only after `PYTH-OD-2` and `PYTH-OD-4`. | `PYTH-OD-2`, `PYTH-OD-4` |
 | 2 | **Asset & quote-pair coverage** | Distinguish **quote/base-asset feeds** (e.g., SOL/USD, USDC/USD, which have broad Pyth coverage) from **long-tail derelict memecoin feeds** (most abandoned Raydium V4 memecoins have **no** Pyth feed). Design must explicitly handle missing token feeds without fabricating prices. | `PYTH-OD-1`, `PYTH-OD-2` |
-| 3 | **Feed freshness & staleness** | Enforce an explicit `maximum_age` wall-clock bound (proposed starting point: `<= 60` seconds for live on-chain evaluation via `get_price_no_older_than`, matching Pyth conventions) and reject future timestamps (`publish_time > clock.unix_timestamp`). Never accept unbounded or cached stale prices. | `PYTH-OD-3` |
-| 4 | **Confidence intervals & thresholds** | Require `price > 0`, `conf > 0` (or explicitly handle `conf == 0` per policy), and reject when `conf / price` exceeds an owner-approved maximum ratio (proposed starting point: `1%`–`5%`, exact bps TBD). High-uncertainty oracle quotes must fail closed. | `PYTH-OD-3` |
+| 3 | **Staleness rules (separate policy parameter)** | Enforce an explicit `maximum_age` wall-clock freshness bound (**PROPOSED** starting point: `<= 60` seconds for live evaluation, aligned across this plan and `docs/ops/pyth-oracle-integration.md` §3) and reject future timestamps (`publish_time > clock.unix_timestamp`). Never accept unbounded or cached stale prices. | `PYTH-OD-3` |
+| 4 | **Confidence-interval limits (separate policy parameter)** | Measures Pyth's own publisher-uncertainty band (`conf / price`), strictly separate from cross-source price deviation (#7) and staleness (#3). Require `price > 0`, valid `conf` per policy, and reject when `conf / price` exceeds an owner-approved maximum ratio (**PROPOSED** starting point: `1%–5%` / `100–500` bps, harmonized with `docs/ops/pyth-oracle-integration.md` §3; NOT approved). High-uncertainty oracle quotes must fail closed. | `PYTH-OD-3` |
 | 5 | **Price scaling, decimals & raw-unit conversion** | Convert Pyth `(price: i64, conf: u64, expo: i32)` into GraveYield's `Q64.64` (`u128`) or explicit rational representation using checked integer arithmetic (`u128` / `i128`, no floating-point on-chain). Reject negative/zero prices, unsupported exponent ranges, and any intermediate overflow (`MathOverflow` fail-closed). | `PYTH-OD-3` |
-| 6 | **Signer, receiver, verification & trust boundaries** | For on-chain reads: verify `PriceUpdateV2` account ownership by the pinned Pyth Solana Receiver program (e.g., Anchor `Account<'info, PriceUpdateV2>`), require `VerificationLevel::Full` (reject partial Wormhole guardian verification unless separately approved), and bind the feed ID to the pool's validated mints at instruction level. Trust boundary: Wormhole guardian set + Pyth first-party publishers (distinct from GraveYield's Ed25519 oracle keys). | `PYTH-OD-3`, `PYTH-OD-4` |
-| 7 | **Outlier, manipulation & disagreement handling** | Define deterministic divergence bounds between Pyth-derived prices and on-chain reserve spot price / `ORACLE-001` baseline. If disagreement exceeds the approved tolerance: (a) under Option A, log structured divergence telemetry; (b) under Option B, fail closed with a typed error (never average or silently pick the lower price). | `PYTH-OD-1`, `PYTH-OD-3` |
+| 6 | **Signer, receiver, verification & trust boundaries** | Verification depends on `PYTH-OD-4`: (a) **Pyth Core (`PriceUpdateV2`):** verify account ownership by the pinned Pyth Solana Receiver program (`Account<'info, PriceUpdateV2>`), require `VerificationLevel::Full` unless separately approved, and bind the 32-byte hex feed ID to validated pool mints; (b) **Pyth Pro:** verify signed transaction updates via `pyth-lazer-solana-contract` against the pinned Pyth Pro program and numeric feed ID. Trust boundary: Pyth Pro router quorum / Wormhole verification + Pyth first-party publishers (distinct from GraveYield's Ed25519 oracle keys). | `PYTH-OD-3`, `PYTH-OD-4` |
+| 7 | **Price-deviation & disagreement thresholds (separate policy parameter)** | Strictly separate from Pyth's internal confidence interval (#4) and staleness (#3). Define deterministic cross-source divergence bounds (`|pyth_price - reserve_or_oracle001_price| / reference`) — exact bps threshold **PROPOSED / TBD** pending empirical Testnet observation. When exceeded: (a) under Option A, emit structured divergence telemetry; (b) under Option B, fail closed with a typed error (never average or silently pick the lower price). | `PYTH-OD-1`, `PYTH-OD-3` |
 | 8 | **Missing feed & unavailable service behavior** | Missing feed ID, missing/uninitialized `PriceUpdateV2`, Hermes HTTP error/429/timeout, or zero-publisher status must **fail closed** (abort with typed error) in any gating path. No silent fallback to stale data, zero prices, or unverified third-party APIs. | `PYTH-OD-1`, `PYTH-OD-4` |
 | 9 | **Historical price availability** | Pyth Benchmarks provides historical prices only for feeds listed at the requested timestamp. It cannot supply launch-time prices for pools whose tokens were not listed on Pyth at pool launch. | Structural fact; impacts Option C |
 | 10 | **First-swap launch-price baseline compatibility** | `ORACLE-001` defines C2's baseline as the pool's own pre-first-swap reserve ratio (`quote_reserve / base_reserve`). Pyth publishes aggregate market prices (typically USD-denominated) and does not observe pool-specific pre-first-swap AMM reserves. Therefore, Pyth is **not** drop-in compatible with the first-swap baseline definition without a separate C2 spec amendment. | `PYTH-OD-1`; separate C2 spec amendment if ever changed |
 | 11 | **Reconciliation with ORACLE-001 evidence** | Any reconciliation layer must record both evidence payloads side-by-side (ORACLE-001 168-byte attestation fields + Pyth `feed_id`, `price`, `conf`, `expo`, `publish_time`, `posted_slot`, `verification_level`) with deterministic unit normalization so independent reviewers can reproduce divergence calculations. | `PYTH-OD-1`, `PYTH-OD-4` |
-| 12 | **On-chain receiver vs. off-chain evidence paths** | Compare (a) **on-chain path** (`PriceUpdateV2` passed into `grave-scanner` instruction via `pyth-solana-receiver-sdk`, adding compute/account/tx-size overhead for posting VAA updates) vs. (b) **off-chain path** (indexer/tooling queries Hermes/Benchmarks and logs or binds evidence alongside ORACLE-001). Recommend evaluating off-chain/local interface first in Testnet before any on-chain program change. | `PYTH-OD-4` |
+| 12 | **On-chain Pyth Core vs. on-chain Pyth Pro vs. off-chain paths** | Compare three distinct paths: (a) **on-chain Pyth Core** (`PriceUpdateV2` via `pyth-solana-receiver-sdk` — listed on Solana Mainnet & Devnet only, not Testnet); (b) **on-chain Pyth Pro** (per-transaction signed updates via `pyth-lazer-solana-contract` — listed on Solana Mainnet, Devnet & Testnet); and (c) **off-chain Hermes / Benchmarks** (indexer/tooling queries off-chain APIs and logs/reconciles evidence alongside `ORACLE-001` with zero on-chain program change). Recommend evaluating off-chain/local interfaces first before any on-chain program change. | `PYTH-OD-4` |
 | 13 | **Failure & fail-closed behavior** | Every error class (wrong owner, wrong feed ID, partial verification, stale `publish_time`, future `publish_time`, non-positive price, excessive confidence ratio, arithmetic overflow, missing feed, Hermes unavailable, ORACLE-001 disagreement) must map to an explicit typed error and abort with zero state mutation. | Mandatory invariant |
 
 ---
@@ -125,7 +151,7 @@ matrix is implemented or executed by this PR.
 | `PYTH-T08` | Disagreement between Pyth & ORACLE-001 | Local integration test | Paired ORACLE-001 attestation + Pyth fixture with matching vs. diverging prices | Agreement passes; divergence beyond threshold triggers configured diagnostic flag (Option A) or fail-closed abort (Option B); ORACLE-001 never silently overridden | **DESIGNED** | Category A |
 | `PYTH-T09` | Invalid or unauthorized evidence | Local unit / program-test | Wrong account owner (non-Receiver), wrong `feed_id`, `VerificationLevel::Partial`, tampered account bytes | Fails closed at ownership, verification-level, and feed-binding checks | **DESIGNED** | Category A |
 | `PYTH-T10` | End-to-end fail-closed behavior | Local program-test / harness | Matrix combining all negative classes (`PYTH-T04`–`PYTH-T09`) | Zero state mutation, zero cert issuance, deterministic typed error on every negative path | **DESIGNED** | Category A |
-| `PYTH-T11` | Testnet read-only feed/account verification | Public Solana Testnet (read-only) | Live Testnet Pyth Receiver program & approved Testnet feed accounts (if applicable) | Confirms Testnet Receiver executable state, `PriceUpdateV2` layout compatibility, and feed availability for selected pairs | **DESIGNED** | **Category B-RO** (`TN-D-1` + `TN-D-5`, held post-D5) |
+| `PYTH-T11` | Cluster read-only deployment & feed verification (architecture-dependent) | Public Solana Testnet (read-only) — or Devnet/local-fork for Pyth Core `PriceUpdateV2` | Official [Pyth Contract Addresses](https://docs.pyth.network/pro/contract-addresses) & [Price Feed IDs](https://docs.pyth.network/price-feeds/core/price-feeds/price-feed-ids) lookup for owner-selected `PYTH-OD-4` path (no invented IDs/addresses) | Confirms live cluster executability and feed availability for the approved path: (a) if **Pyth Pro** is selected, verifies live Pyth Pro program executability on Solana Testnet (no `PriceUpdateV2` accounts exist for Pyth Pro); (b) if **Pyth Core (`PriceUpdateV2`)** is selected, verifies absence/status on Testnet (official docs list Mainnet & Devnet only) and validates `PriceUpdateV2` layout compatibility on Devnet or local fork; (c) if **off-chain Hermes/Benchmarks** is selected, verifies read-only API availability for selected feeds | **DESIGNED** | **Category B-RO** (`TN-D-1` + `TN-D-5` for Testnet read-only; held post-D5) |
 | `PYTH-T12` | Testnet integration & state-changing validation | Public Solana Testnet (state-changing) | Deployed Testnet GraveYield programs (Scope A) + approved Pyth integration PR | Demonstrates authorized Testnet validation flow under approved `PYTH-OD-1`–`PYTH-OD-4` design without relaxing C1–C6 | **DESIGNED** | **Category B-SC** (Post-D5 `OD-7` + `TN-D-1` + separate B-SC auth + `PYTH-OD-1..4`) |
 
 ---
