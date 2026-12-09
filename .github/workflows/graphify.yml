@@ -54,11 +54,13 @@ jobs:
             exit 0
           fi
           git commit -m "chore: update graphify knowledge graph"
-          git push --force-with-lease origin "$BRANCH"
+          git push --force origin "$BRANCH"
           if ! gh pr list --head "$BRANCH" --state open --json number --jq 'length' | grep -q '^[1-9]'; then
-            gh pr create \
+            if ! gh pr create \
               --base main \
               --head "$BRANCH" \
               --title "chore: update graphify knowledge graph" \
-              --body "Automated AST-only Graphify knowledge graph update (no API key required)."
+              --body "Automated AST-only Graphify knowledge graph update (no API key required)."; then
+              echo "::warning::Branch '$BRANCH' was pushed with updated graph artifacts, but GitHub Actions is not permitted to create pull requests. Open it manually at https://github.com/${{ github.repository }}/pull/new/$BRANCH or enable 'Allow GitHub Actions to create and approve pull requests' in repository Actions settings."
+            fi
           fi
