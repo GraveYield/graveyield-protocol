@@ -1,0 +1,64 @@
+name: Update Graphify Knowledge Graph
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "graphify-out/**"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: graphify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-graph:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install graphifyy
+        run: pip install --upgrade graphifyy
+
+      - name: Build or update knowledge graph (AST-only, no API key)
+        run: |
+          if [ -f graphify-out/graph.json ]; then
+            graphify update . --force
+          else
+            graphify extract . --code-only
+          fi
+          graphify cluster-only . --no-viz --no-label
+
+      - name: Open or update PR with graph artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BRANCH="chore/update-graphify-graph"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add -f graphify-out/GRAPH_REPORT.md graphify-out/graph.json
+          if git diff --cached --quiet; then
+            echo "No graph changes to commit."
+            exit 0
+          fi
+          git commit -m "chore: update graphify knowledge graph"
+          git push --force-with-lease origin "$BRANCH"
+          if ! gh pr list --head "$BRANCH" --state open --json number --jq 'length' | grep -q '^[1-9]'; then
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "chore: update graphify knowledge graph" \
+              --body "Automated AST-only Graphify knowledge graph update (no API key required)."
+          fi
