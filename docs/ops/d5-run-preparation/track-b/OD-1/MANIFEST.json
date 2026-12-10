@@ -6,7 +6,7 @@
   "independent_external_assessment": "NOT COMPLETED",
   "owner_confirmation": "PENDING",
   "decision_disposition": "PARTIALLY VERIFIED",
-  "detached_exercise_attestation_record_digest_sha256": "2f7aee86779489feb9690d80680290a5cd3b32a35b00dd2a9d91d96ffa1fd276",
+  "detached_exercise_attestation_record_digest_sha256": "eceae7fee3385822c7d89960c9301761befa38744847879957fe46c5bce3b5bc",
   "secret_hygiene": "No personal email addresses, endpoint URLs, API keys, tokens, or credentials included.",
   "included_file_count": 7,
   "included_artifacts": [
@@ -17,8 +17,8 @@
       "evidence_classification": "derived",
       "source": "Formal OD-1 qualification record per GY-D5-AGENT-REVIEW-001 rev 2 and DR-006",
       "acquisition_date_utc": "2026-12-10",
-      "byte_length": 15164,
-      "sha256": "98171aeef905242e3e8099381ffed884fac9df6381c96e11c7e51abb197c8c43"
+      "byte_length": 15232,
+      "sha256": "74d48513be7dcc78a8b0a2e65c9798d6a203798226b451bf9ceb17852cb05b10"
     },
     {
       "artifact_id": "GY-D5-TRACK-B-OD1-ART-02",
@@ -37,8 +37,8 @@
       "evidence_classification": "assessed",
       "source": "Non-production fresh-context exercise reviewer output (od1-fresh-context-exercise-2026-12-10-0742Z; byte-exact retained copy)",
       "acquisition_date_utc": "2026-12-10",
-      "byte_length": 7676,
-      "sha256": "2f7aee86779489feb9690d80680290a5cd3b32a35b00dd2a9d91d96ffa1fd276"
+      "byte_length": 12673,
+      "sha256": "eceae7fee3385822c7d89960c9301761befa38744847879957fe46c5bce3b5bc"
     },
     {
       "artifact_id": "GY-D5-TRACK-B-OD1-ART-04",
@@ -77,8 +77,8 @@
       "evidence_classification": "derived",
       "source": "Consolidated Track B readiness and evidence-gap report (NOT an independent certification)",
       "acquisition_date_utc": "2026-12-10",
-      "byte_length": 8078,
-      "sha256": "41974384b2035c9e6c03be31354f10c6582423b71e216b52f3ab894fbd92fdee"
+      "byte_length": 8123,
+      "sha256": "c2b820cfcd4124bd8ea50dac567c28a026d2ba9e9710d3f935d47f6abd969922"
     }
   ],
   "canonical_repository_references": [
@@ -131,6 +131,46 @@
       "location": "Production D5 evidence bundle (01-producer-run/ through 05-publication-readback/)",
       "availability_status": "PLANNED / NOT YET CREATED",
       "gap_summary": "No live D5 operational run has occurred; Gate 9 remains NOT DEMONSTRATED."
+    }
+  ],
+  "original_pre_amendment_exercise_report_sha256": "2f7aee86779489feb9690d80680290a5cd3b32a35b00dd2a9d91d96ffa1fd276",
+  "exercise_manifest_sha256": "586512351ddd62a0ff17436127269b3cdf96a2b75682e7ab2f06dfdfee216c0a",
+  "normative_d5_evidence_bundle_digest_sha256": "NOT APPLICABLE (non-production exercise)",
+  "frozen_input_provenance_mapping": [
+    {
+      "frozen_filename": "frozen-input-manifest.json",
+      "immutable_source_location": "docs/ops/d5-run-preparation/track-b/OD-1/frozen-input-manifest.json",
+      "source_ref": "PR #149 (branch docs/track-b-od1-od2-evidence-2026-12-10)",
+      "byte_length": 1072,
+      "sha256": "586512351ddd62a0ff17436127269b3cdf96a2b75682e7ab2f06dfdfee216c0a"
+    },
+    {
+      "frozen_filename": "GY-D5-AGENT-REVIEW-001.md",
+      "immutable_source_location": "docs/decisions/GY-D5-AGENT-REVIEW-001.md",
+      "source_ref": "GraveYield/graveyield-protocol @ a20cbf34a7032622bfbe02f0ee5c51d019ce091a",
+      "byte_length": 21325,
+      "sha256": "91fddfe4dd1ea0bbe63802b4bbafff1f6851daad053aaa6259a17919efe444d4"
+    },
+    {
+      "frozen_filename": "NON-PRODUCTION-PRODUCER-CLAIM.json",
+      "immutable_source_location": "docs/ops/d5-run-preparation/track-b/OD-1/NON-PRODUCTION-PRODUCER-CLAIM.json",
+      "source_ref": "PR #149 (branch docs/track-b-od1-od2-evidence-2026-12-10)",
+      "byte_length": 983,
+      "sha256": "105789e0d27f162b16cf5f2cd26d58a6aa33a37388e6931484cbfa4beed26843"
+    },
+    {
+      "frozen_filename": "manifest-test-vectors.json",
+      "immutable_source_location": "docs/ops/manifest-test-vectors.json",
+      "source_ref": "GraveYield/graveyield-protocol @ a20cbf34a7032622bfbe02f0ee5c51d019ce091a",
+      "byte_length": 19527,
+      "sha256": "3c827d615c58ed5147e6f1ee2408c529752f122dc036b85483e335c874e701dd"
+    },
+    {
+      "frozen_filename": "validate-locker-docs-schemas.py",
+      "immutable_source_location": "scripts/validate-locker-docs-schemas.py",
+      "source_ref": "GraveYield/graveyield-protocol @ a20cbf34a7032622bfbe02f0ee5c51d019ce091a",
+      "byte_length": 88673,
+      "sha256": "fc65d96e27595b707dd903edb8ae6ea3fa57f795fa83c3cfb91d21a62251d92d"
     }
   ]
 }

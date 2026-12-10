@@ -30,7 +30,7 @@
 - **Included Supporting Artifacts (`INCLUDED IN PR`):**
   - [`OD-1/od1-reviewer-qualification-record.md`](OD-1/od1-reviewer-qualification-record.md) (`GY-D5-TRACK-B-OD1-ART-01`, `derived`)
   - [`OD-1/identity-and-separation-evidence.md`](OD-1/identity-and-separation-evidence.md) (`GY-D5-TRACK-B-OD1-ART-02`, `derived`)
-  - [`OD-1/fresh-context-exercise-report.md`](OD-1/fresh-context-exercise-report.md) (`GY-D5-TRACK-B-OD1-ART-03`, `assessed` non-production exercise output, byte-exact SHA-256 `2f7aee86779489feb9690d80680290a5cd3b32a35b00dd2a9d91d96ffa1fd276`)
+  - [`OD-1/fresh-context-exercise-report.md`](OD-1/fresh-context-exercise-report.md) (`GY-D5-TRACK-B-OD1-ART-03`, `assessed` limited non-production exercise report — not a conforming §5 production attestation, SHA-256 `eceae7fee3385822c7d89960c9301761befa38744847879957fe46c5bce3b5bc`)
   - [`OD-1/read-only-access-evidence.md`](OD-1/read-only-access-evidence.md) (`GY-D5-TRACK-B-OD1-ART-04`, `derived`)
   - [`OD-1/frozen-input-manifest.json`](OD-1/frozen-input-manifest.json) (`GY-D5-TRACK-B-OD1-ART-05`, `original`, byte-exact SHA-256 `586512351ddd62a0ff17436127269b3cdf96a2b75682e7ab2f06dfdfee216c0a`)
   - [`OD-1/NON-PRODUCTION-PRODUCER-CLAIM.json`](OD-1/NON-PRODUCTION-PRODUCER-CLAIM.json) (`GY-D5-TRACK-B-OD1-ART-06`, `original`, byte-exact SHA-256 `105789e0d27f162b16cf5f2cd26d58a6aa33a37388e6931484cbfa4beed26843`)
