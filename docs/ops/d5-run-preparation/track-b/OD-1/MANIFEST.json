@@ -6,7 +6,7 @@
   "independent_external_assessment": "NOT COMPLETED",
   "owner_confirmation": "PENDING",
   "decision_disposition": "PARTIALLY VERIFIED",
-  "detached_exercise_attestation_record_digest_sha256": "eceae7fee3385822c7d89960c9301761befa38744847879957fe46c5bce3b5bc",
+  "detached_exercise_attestation_record_digest_sha256": "620d3b6595b854d09baf72977852839ec68ed5fba9f4feaf70f4ec318e8b8fba",
   "secret_hygiene": "No personal email addresses, endpoint URLs, API keys, tokens, or credentials included.",
   "included_file_count": 7,
   "included_artifacts": [
@@ -17,8 +17,8 @@
       "evidence_classification": "derived",
       "source": "Formal OD-1 qualification record per GY-D5-AGENT-REVIEW-001 rev 2 and DR-006",
       "acquisition_date_utc": "2026-12-10",
-      "byte_length": 15232,
-      "sha256": "74d48513be7dcc78a8b0a2e65c9798d6a203798226b451bf9ceb17852cb05b10"
+      "byte_length": 15569,
+      "sha256": "3323f3f93bbee7d361435c08c830cbd2b214d4ce6303f970575fb23585b67bed"
     },
     {
       "artifact_id": "GY-D5-TRACK-B-OD1-ART-02",
@@ -37,8 +37,8 @@
       "evidence_classification": "assessed",
       "source": "Non-production fresh-context exercise reviewer output (od1-fresh-context-exercise-2026-12-10-0742Z; byte-exact retained copy)",
       "acquisition_date_utc": "2026-12-10",
-      "byte_length": 12673,
-      "sha256": "eceae7fee3385822c7d89960c9301761befa38744847879957fe46c5bce3b5bc"
+      "byte_length": 12719,
+      "sha256": "620d3b6595b854d09baf72977852839ec68ed5fba9f4feaf70f4ec318e8b8fba"
     },
     {
       "artifact_id": "GY-D5-TRACK-B-OD1-ART-04",
@@ -78,7 +78,7 @@
       "source": "Consolidated Track B readiness and evidence-gap report (NOT an independent certification)",
       "acquisition_date_utc": "2026-12-10",
       "byte_length": 8123,
-      "sha256": "c2b820cfcd4124bd8ea50dac567c28a026d2ba9e9710d3f935d47f6abd969922"
+      "sha256": "32938c9389d3c60cdfc8fb41cc8e1da01cc044220c1fe1c650d3843882c348a9"
     }
   ],
   "canonical_repository_references": [
@@ -140,7 +140,7 @@
     {
       "frozen_filename": "frozen-input-manifest.json",
       "immutable_source_location": "docs/ops/d5-run-preparation/track-b/OD-1/frozen-input-manifest.json",
-      "source_ref": "PR #149 (branch docs/track-b-od1-od2-evidence-2026-12-10)",
+      "source_ref": "GraveYield/graveyield-protocol@54662691d1dd7e9a1c1918b8f7f1bc083ad06f27",
       "byte_length": 1072,
       "sha256": "586512351ddd62a0ff17436127269b3cdf96a2b75682e7ab2f06dfdfee216c0a"
     },
@@ -154,7 +154,7 @@
     {
       "frozen_filename": "NON-PRODUCTION-PRODUCER-CLAIM.json",
       "immutable_source_location": "docs/ops/d5-run-preparation/track-b/OD-1/NON-PRODUCTION-PRODUCER-CLAIM.json",
-      "source_ref": "PR #149 (branch docs/track-b-od1-od2-evidence-2026-12-10)",
+      "source_ref": "GraveYield/graveyield-protocol@54662691d1dd7e9a1c1918b8f7f1bc083ad06f27",
       "byte_length": 983,
       "sha256": "105789e0d27f162b16cf5f2cd26d58a6aa33a37388e6931484cbfa4beed26843"
     },

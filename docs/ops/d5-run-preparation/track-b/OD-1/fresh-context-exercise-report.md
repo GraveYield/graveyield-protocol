@@ -62,9 +62,9 @@ During the exercise, the transient sandbox directory `frozen-input/` was confirm
 
 | Frozen Filename | Immutable Source Location (Repo Path & Commit / PR Path) | Exercise Mode | Actual Bytes | Actual SHA-256 | Manifest Match |
 |---|---|---|---|---|---|
-| `frozen-input-manifest.json` | `docs/ops/d5-run-preparation/track-b/OD-1/frozen-input-manifest.json` (included in PR #149) | `0444` | `1072` | `586512351ddd62a0ff17436127269b3cdf96a2b75682e7ab2f06dfdfee216c0a` | Matches `exercise_manifest_sha256` |
+| `frozen-input-manifest.json` | `docs/ops/d5-run-preparation/track-b/OD-1/frozen-input-manifest.json` @ `54662691d1dd7e9a1c1918b8f7f1bc083ad06f27` | `0444` | `1072` | `586512351ddd62a0ff17436127269b3cdf96a2b75682e7ab2f06dfdfee216c0a` | Matches `exercise_manifest_sha256` |
 | `GY-D5-AGENT-REVIEW-001.md` | `docs/decisions/GY-D5-AGENT-REVIEW-001.md` @ `a20cbf34a7032622bfbe02f0ee5c51d019ce091a` | `0444` | `21325` | `91fddfe4dd1ea0bbe63802b4bbafff1f6851daad053aaa6259a17919efe444d4` | Exact match (SHA-256 & bytes) |
-| `NON-PRODUCTION-PRODUCER-CLAIM.json` | `docs/ops/d5-run-preparation/track-b/OD-1/NON-PRODUCTION-PRODUCER-CLAIM.json` (included in PR #149) | `0444` | `983` | `105789e0d27f162b16cf5f2cd26d58a6aa33a37388e6931484cbfa4beed26843` | Exact match (SHA-256 & bytes) |
+| `NON-PRODUCTION-PRODUCER-CLAIM.json` | `docs/ops/d5-run-preparation/track-b/OD-1/NON-PRODUCTION-PRODUCER-CLAIM.json` @ `54662691d1dd7e9a1c1918b8f7f1bc083ad06f27` | `0444` | `983` | `105789e0d27f162b16cf5f2cd26d58a6aa33a37388e6931484cbfa4beed26843` | Exact match (SHA-256 & bytes) |
 | `manifest-test-vectors.json` | `docs/ops/manifest-test-vectors.json` @ `a20cbf34a7032622bfbe02f0ee5c51d019ce091a` | `0444` | `19527` | `3c827d615c58ed5147e6f1ee2408c529752f122dc036b85483e335c874e701dd` | Exact match (SHA-256 & bytes) |
 | `validate-locker-docs-schemas.py` | `scripts/validate-locker-docs-schemas.py` @ `a20cbf34a7032622bfbe02f0ee5c51d019ce091a` | `0444` | `88673` | `fc65d96e27595b707dd903edb8ae6ea3fa57f795fa83c3cfb91d21a62251d92d` | Exact match (SHA-256 & bytes) |
 
