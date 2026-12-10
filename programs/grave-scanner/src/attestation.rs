@@ -442,6 +442,13 @@ fn load_instruction_pair(
     let scanner_ix =
         instructions_sysvar::load_instruction_at_checked(current_index as usize, &sysvar_info)
             .map_err(|_| GraveScannerError::AttestationMissing)?;
+    // Prevent CPI-wrapper spoofing: the introspected top-level instruction at
+    // `current_index` MUST be this program, never an outer wrapper program.
+    require_keys_eq!(
+        scanner_ix.program_id,
+        crate::ID,
+        GraveScannerError::AttestationMissing
+    );
     let precompile_ix = instructions_sysvar::load_instruction_at_checked(
         (current_index - 1) as usize,
         &sysvar_info,
@@ -473,6 +480,11 @@ pub fn verify_last_swap_attestation(
     let (precompile_ix, scanner_ix, current_index) = load_instruction_pair(instruction_sysvar)?;
 
     verify_ed25519_offsets(&precompile_ix, current_index, &scanner_ix.data, att.oracle)?;
+    require!(
+        &scanner_ix.data[IX_DATA_MSG_OFFSET..IX_DATA_MSG_OFFSET + ATTESTATION_MSG_LEN]
+            == att.msg.as_slice(),
+        GraveScannerError::AttestationBindingMismatch
+    );
 
     let slot_hashes_data = slot_hashes
         .try_borrow_data()
@@ -622,6 +634,11 @@ pub fn verify_launch_price_attestation(
         LAUNCH_PRICE_MSG_LEN,
         LAUNCH_PRICE_IX_MIN_LEN,
     )?;
+    require!(
+        &scanner_ix.data[LAUNCH_PRICE_MSG_OFFSET..LAUNCH_PRICE_MSG_OFFSET + LAUNCH_PRICE_MSG_LEN]
+            == att.msg.as_slice(),
+        GraveScannerError::AttestationBindingMismatch
+    );
 
     verify_launch_price_message(&att, now_unix_ts, now_slot)
 }

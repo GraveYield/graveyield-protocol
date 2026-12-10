@@ -105,6 +105,10 @@ pub fn handler(ctx: Context<Initialize>, params: InitializeParams) -> Result<()>
     cfg.max_slippage_bps = if params.max_slippage_bps == 0 {
         DEFAULT_MAX_SLIPPAGE_BPS
     } else {
+        require!(
+            params.max_slippage_bps <= 10_000,
+            GraveVaultError::SlippageExceeded
+        );
         params.max_slippage_bps
     };
     cfg.jupiter_dust_threshold_lamports = if params.jupiter_dust_threshold_lamports == 0 {
@@ -115,6 +119,10 @@ pub fn handler(ctx: Context<Initialize>, params: InitializeParams) -> Result<()>
     cfg.timelock_seconds = if params.timelock_seconds == 0 {
         DEFAULT_TIMELOCK_SECONDS
     } else {
+        require!(
+            params.timelock_seconds >= 0,
+            GraveVaultError::InvariantViolation
+        );
         params.timelock_seconds
     };
 

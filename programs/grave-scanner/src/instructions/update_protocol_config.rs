@@ -98,9 +98,11 @@ pub(crate) fn apply_config_update(
         cfg.cert_ttl_seconds = v;
     }
     if let Some(v) = params.activity_oracle {
+        require!(v != Pubkey::default(), GraveScannerError::InvariantViolation);
         cfg.activity_oracle = v;
     }
     if let Some(v) = params.launch_price_oracle {
+        require!(v != Pubkey::default(), GraveScannerError::InvariantViolation);
         cfg.launch_price_oracle = v;
     }
 
