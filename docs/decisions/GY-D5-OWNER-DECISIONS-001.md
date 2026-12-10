@@ -6,6 +6,7 @@
 - **Status:** **OWNER-SETTLED DECISIONS RECORDED (Operational Verification, Evidence, and Execution Gates Remain Open)**
 - **Execution Classification:** Category A only (documentation & governance record — zero public-cluster interaction)
 - **Governing baseline inspected:** `GraveYield/graveyield-protocol` `main @ 90a9d8bae30f48e92773c883a7ee76ac9c80bcdb`
+- **Append-only addendum (`DR-006`, 2026-12-10):** See [§5](#5-addendum--owner-approved-d5-decisions-2026-12-10-dr-006) (inspected at `GraveYield/graveyield-protocol` `main @ ec5efd7e12dfaadec661633804bbe5ee81de76b4`, after PR #144 `61b22ae715f18cd66c7986288f1eb97c9ca28050`). Sections §§1–4 below preserve the original 2026-12-09 (`DR-005`, PR #144) record untouched for historical auditability.
 - **Companion records (preserved untouched):**
   - [`GY-D5-AGENT-REVIEW-001.md`](GY-D5-AGENT-REVIEW-001.md) (Independent agent-review amendment, D5 Gate 9, rev 2)
   - [`../ops/d5-run-preparation/rpc-provider-allocation.md`](../ops/d5-run-preparation/rpc-provider-allocation.md) (`GY-D5-TRACK-B-001`, RPC provider allocation)
@@ -145,3 +146,147 @@ gate and do **not** authorize:
 6. **Final D5 operational acceptance** (`GY_D6_D5_ACCEPTANCE_REF` — retains separate authorization gate **`OD-7`**).
 
 Every action above retains its separate, explicit owner-authorization gate.
+
+---
+
+## 5. Addendum — Owner-Approved D5 Decisions (2026-12-10, `DR-006`)
+
+- **Register entry:** [`../DECISIONS.md`](../DECISIONS.md) (`DR-006`)
+- **Approval Date:** 2026-12-10 (UTC+8)
+- **Baseline Inspected:** `GraveYield/graveyield-protocol` `main @ ec5efd7e12dfaadec661633804bbe5ee81de76b4` (historical `DR-005` baseline merged in PR #144 at `61b22ae715f18cd66c7986288f1eb97c9ca28050` preserved untouched in §§1–4 above)
+- **Execution Classification:** Category A only (documentation and governance record — zero public-cluster interaction, zero operational authorization)
+
+### Status Taxonomy Used in This Addendum
+
+| Label | Meaning |
+|---|---|
+| **OWNER APPROVED** | Explicit governance decision approved by the protocol owner on the stated date; does not by itself satisfy operational verification or execution gates. |
+| **SELECTED** | Candidate, provider, reviewer, or parameter chosen by the owner; selection alone does not establish verification, independence, or execution approval. |
+| **VERIFIED** | Directly established by primary repository, workflow, or independent audit evidence. |
+| **PARTIALLY VERIFIED** | Governance selection or implementation/preparatory controls exist, while operational evidence, independence proof, or live verification remains incomplete. |
+| **UNVERIFIED** | Required evidence, operational configuration, enumeration, or attestation has not yet been produced or independently checked. |
+| **BLOCKED** | Action or gate cannot proceed until prerequisite evidence and/or separate explicit owner authorization is recorded. |
+
+### Summary of 2026-12-10 Approved Owner Decisions (`DR-006`)
+
+| Item | Approved Owner Decision (2026-12-10) | Governance Status | Verification / Execution Status |
+|---|---|---|---|
+| **OD-1 (Independent D5 Reviewer)** | **Gemini Agent** supersedes **Neon 4** (historically appointed 2026-12-09 under `DR-005` / PR #144) as the current owner-designated independent D5 reviewer. | **OWNER APPROVED** / **SELECTED** | **UNVERIFIED** (qualification evidence, independence evidence, and actual review not yet complete; cannot approve D5 on owner's behalf) |
+| **OD-1 (Evidence Retention)** | Adopt stricter rule: retain D5 certification evidence for **certification lifetime plus at least two additional years**; preserve `GraveYield / D5 / Evidence Archive`, SHA-256 manifest, dated run folders, and separate encrypted backup. | **OWNER APPROVED** | **UNVERIFIED** (archive configuration, access controls, manifest execution, and encrypted backup verification not yet completed) |
+| **OD-2 (RPC Provider Allocation)** | Retain existing allocation: **Helius** (snapshot producer, `SNAPSHOTTER_RPC_URL`) and **Alchemy** (independent RPC revalidator, `GY_REVALIDATION_RPC_URL`). Provider selection is not reopened. | **OWNER APPROVED** / **SELECTED** | **PARTIALLY VERIFIED** (provider selection settled; underlying infrastructure independence and shared-upstream exclusion remain **UNVERIFIED**) |
+| **OD-3 (FISHIN/WSOL Pool Accounting)** | Record **FISHIN/WSOL** as the settled initial salvage candidate; next accounting work must produce an independently reviewable per-pool `gy.sink-ledger.v1` reconciling every LP-token holding account, balance, authority/program, custody classification, and exclusions. | **OWNER APPROVED** / **SELECTED** | **UNVERIFIED** (LP-holder inventory, custody investigation, and exclusion ledger not yet complete; public Mainnet RPC investigation **BLOCKED** pending separate authorization) |
+| **OD-4 (Production Snapshot Commitment)** | Approve **`finalized`** as the commitment level for the D5 production snapshot. | **OWNER APPROVED** / **SELECTED** | **UNVERIFIED** / **BLOCKED** (exact pool, AMM program, LP mint, token program, and run parameters still **UNVERIFIED**; producer dispatch `OD-5` remains **BLOCKED**) |
+| **GitHub Controls (`OD-8`) & Secrets (`RC-0`)** | Verify effective GitHub ruleset/branch-protection posture without modifying rulesets; reconcile live workflow secret requirements before provisioning; fail-closed presence checks only; preserve `GY_CLAIMS_GITHUB_TOKEN` discrepancy until reconciled. | **OWNER APPROVED** (preparation direction) | **UNVERIFIED** (effective `OD-8` ruleset confirmation and `RC-0` secret reconciliation/presence checks not yet complete; ruleset modification and secret provisioning **BLOCKED** without separate authorization) |
+
+### 5.1 OD-1 — Independent D5 Reviewer (Gemini Agent Supersedes Neon 4)
+
+- **Decision (`OWNER APPROVED` / `SELECTED`, 2026-12-10):**
+  - **Gemini Agent** supersedes **Neon 4** (recorded as **Gemini Neon 4** in `DR-005` / PR #144 on 2026-12-09) as the current owner-designated independent D5 reviewer under [`GY-D5-AGENT-REVIEW-001.md`](GY-D5-AGENT-REVIEW-001.md) (rev 2).
+  - **Historical record preserved:** Neon 4's prior 2026-12-09 appointment in §§1–2.1 and `DR-005` (PR #144, `61b22ae`) is preserved untouched as part of the historical governance audit trail.
+- **Mandatory review requirements:**
+  - Fresh review context isolated from prior producer/operator sessions.
+  - Read-only access to the frozen evidence bundle.
+  - Strict separation from the producer and evidence-preparation process.
+  - Structured written review explicitly identifying **passed**, **failed**, and **unverified** requirements (aligned with `GY-D5-AGENT-REVIEW-001.md` §2 and §5, `reviewer_kind = "independent-agent"`).
+  - **Model/version and invocation attestation:** Because Gemini Agent's underlying model will evolve over time, every D5 review attestation under `GY-D5-AGENT-REVIEW-001.md` (rev 2, §5) must explicitly record `agent_identity`, the exact `agent_model_version`, the fresh `reviewer_invocation_identity`, the `review_procedure` (name, version, and digest), and the `evidence_bundle_digest_sha256` and `evidence_artifact_digests[]` reviewed.
+  - **Authority boundary:** The reviewer **cannot approve D5 on the owner's behalf**; final D5 acceptance remains solely an owner decision (`OD-7`).
+- **Verification boundary (`UNVERIFIED`):**
+  - The owner's appointment decision is **OWNER APPROVED**.
+  - The review itself, Gemini Agent's qualification evidence, and its independence evidence are **UNVERIFIED** and not yet complete. Appointing Gemini Agent does **not** satisfy `BL-04`, `BL-06`, `BL-11`, or D5 Gate 9.
+
+### 5.2 OD-1 (Evidence Retention) — Stricter Retention Rule Adopted
+
+- **Decision (`OWNER APPROVED`, 2026-12-10):**
+  - The owner adopts the stricter retention rule: **retain D5 certification evidence for the certification lifetime plus at least two additional years**.
+  - This resolves the open retention-baseline reconciliation flagged in `DR-005` §2.2 in favor of the stricter [`../ops/GY-OPS-RB-05.md`](../ops/GY-OPS-RB-05.md) (`certification lifetime + >=2 years`) standard rather than a standalone two-year minimum.
+- **Preserved archive arrangements (`OWNER APPROVED`):**
+  - Primary archive: **`GraveYield / D5 / Evidence Archive`** in the owner's Google Drive.
+  - **SHA-256 manifest** for every frozen evidence bundle.
+  - **Dated run folders** isolating each run's frozen bundle.
+  - **Separate encrypted backup** independent of the primary Google Drive archive.
+- **Verification boundary (`UNVERIFIED`):**
+  - The retention policy decision is **OWNER APPROVED**.
+  - Operational setup, access controls, SHA-256 manifest workflow execution, and encrypted backup configuration/recovery verification remain **UNVERIFIED**. This record does **not** claim that the archive or backup has been configured or verified.
+
+### 5.3 OD-2 — RPC Provider Allocation (Helius & Alchemy Retained)
+
+- **Decision (`OWNER APPROVED` / `SELECTED`, 2026-12-10):**
+  - Retain the existing owner-selected RPC provider allocation (reaffirming `GY-D5-TRACK-B-001` and `DR-005`):
+    - **Helius**: snapshot producer (`SNAPSHOTTER_RPC_URL`).
+    - **Alchemy**: independent RPC revalidator (`GY_REVALIDATION_RPC_URL`).
+  - Provider selection is **settled** and is not reopened; no provider switch or plan upgrade is proposed or authorized here.
+- **Distinction between provider selection and infrastructure independence (`PARTIALLY VERIFIED` / `UNVERIFIED`):**
+  - Helius and Alchemy are separate competing RPC providers (**VERIFIED** at company level per `GY-D5-TRACK-B-001` §3.1).
+  - Their underlying **infrastructure independence has not yet been established** (**UNVERIFIED**).
+  - Shared upstream infrastructure, validator pools, peering, or subcontractor dependencies have **not been ruled out**.
+  - Commercial competition alone does **not** prove infrastructure independence. Any unknowns must remain explicitly documented as **UNVERIFIED** until the written provider-independence attestation (`BL-02`, [`../ops/d5-run-preparation/provider-independence-attestation-DRAFT.md`](../ops/d5-run-preparation/provider-independence-attestation-DRAFT.md)) is completed and independently reviewed.
+
+### 5.4 OD-3 — FISHIN/WSOL Pool Accounting & Sink Ledger Requirements
+
+- **Decision (`OWNER APPROVED` / `SELECTED`, 2026-12-10):**
+  - **FISHIN/WSOL** is recorded as the settled initial salvage candidate.
+- **Required next accounting work (`UNVERIFIED` / pending):**
+  - Identify and reconcile:
+    1. Every LP-token holding account;
+    2. Each account's raw LP-token balance;
+    3. The controlling authority or program;
+    4. The account's custody classification;
+    5. Any burn, locker, protocol-controlled, treasury-related, or other exclusion classification;
+    6. Evidence supporting each classification and exclusion.
+  - Produce an independently reviewable per-pool **`gy.sink-ledger.v1`** exclusion ledger.
+  - If no qualifying exclusion accounts exist, the ledger must explicitly document that result with supporting evidence (explicit-empty ledger under `D-04-D`).
+- **Verification boundary (`UNVERIFIED` / `BLOCKED`):**
+  - Candidate selection is **OWNER APPROVED** / **SELECTED**.
+  - The LP-holder inventory, custody investigation, and exclusion ledger are **UNVERIFIED** and not yet complete. No account classifications are invented here, and no holder enumeration has occurred. Public Mainnet RPC investigation of FISHIN/WSOL remains **BLOCKED** pending separate owner authorization (`D-1-FISHIN-RO-001`).
+
+### 5.5 OD-4 — Production Snapshot Commitment (`finalized`)
+
+- **Decision (`OWNER APPROVED` / `SELECTED`, 2026-12-10):**
+  - **`finalized`** is approved as the commitment level for the D5 production snapshot.
+- **Verification & execution boundary (`UNVERIFIED` / `BLOCKED`):**
+  - The exact pool address, AMM program, LP mint, token program, and all other production run parameters remain **UNVERIFIED** and must be verified and documented in a governed run-parameter record before any producer dispatch.
+  - Approval of the `finalized` commitment level does **not** authorize executing the snapshot; producer workflow dispatch remains **BLOCKED** behind separate explicit owner authorization (`OD-5`).
+
+### 5.6 GitHub Controls (`OD-8`) & Secret Requirements (`RC-0`)
+
+- **Decision (`OWNER APPROVED` preparation direction, 2026-12-10):**
+  - Verify the effective GitHub repository ruleset and branch-protection posture (`OD-8`).
+  - Do **not** modify repository rulesets without separate owner authorization.
+  - Reconcile the actual workflow secret requirements against the live workflow definitions before provisioning any secrets (`RC-0`).
+  - Use **fail-closed secret-presence checks only**.
+  - **Never** read back, display, log, or commit secret values.
+- **Preserved `GY_CLAIMS_GITHUB_TOKEN` discrepancy (`UNVERIFIED` / open reconciliation):**
+  - As documented in [`../ops/d5-run-preparation/run-day-checklist.md`](../ops/d5-run-preparation/run-day-checklist.md) (Amendment note, 2026-12-05, rev 3), no live workflow currently references a repository secret literally named `GY_CLAIMS_GITHUB_TOKEN` (`publish-claims-artifact.yml` declares `permissions: contents: write` and falls back to the automatic `GITHUB_TOKEN`), whereas older `RC-0` checklists list five secret placements including `GY_CLAIMS_GITHUB_TOKEN`.
+  - This discrepancy is explicitly preserved until the live workflow definitions are reconciled. An unnecessary secret must **not** be provisioned based solely on an outdated checklist.
+- **Verification boundary (`UNVERIFIED` / `BLOCKED`):**
+  - Effective `OD-8` ruleset confirmation and `RC-0` secret reconciliation/presence verification remain **UNVERIFIED**. Ruleset modifications and secret provisioning remain **BLOCKED** pending separate authorization.
+
+### 5.7 D5 Gate Status & Outstanding Operational Requirements (Unchanged)
+
+- **D5 Operational Acceptance Gate Status:** **`0 of 9` gates fully passed** (`0` Verified / `6` Partially verified / `2` Not verified / `1` Not verified/Blocked). No D5 gate is marked passed by `DR-006`.
+- **Outstanding requirements before any genuine D5 producer run (`OD-5`):**
+  - `OD-1` / `BL-04`: Gemini Agent qualification and independence evidence; operational setup and verification of `GraveYield / D5 / Evidence Archive` and the separate encrypted backup.
+  - `OD-2` / `BL-02`: Completed written Helius/Alchemy infrastructure-independence attestation (`OWNER-REQUIRED` fields + independent review).
+  - `OD-3` / `BL-05`: Complete FISHIN/WSOL LP-holder inventory, custody reconciliation, and independently reviewed per-pool `gy.sink-ledger.v1` (or explicit-empty ledger with supporting evidence) with owner approval (`D-04-D`).
+  - `OD-4` / `BL-07`: Verified and documented exact pool, AMM program, LP mint, token program, and remaining run parameters (paired with approved `finalized` commitment).
+  - `OD-8` / `BL-03`: Owner verification and confirmation of effective GitHub ruleset/branch-protection posture (without unauthorized ruleset changes).
+  - `RC-0`: Reconciliation of live workflow secret requirements (including `GY_CLAIMS_GITHUB_TOKEN` disposition) and fail-closed secret-presence verification only (zero credential readback).
+  - `BL-06`: Execution and independent-agent review of `GY-OPS-RB-05` locker screening (`gy.locker-screening.v2`).
+  - Separate execution authorizations: `OD-5` (producer dispatch), `OD-6` (exact-byte publication), and `OD-7` (final D5 acceptance).
+
+### 5.8 Preserved Invariants & Explicit Non-Authorization Statement (`DR-006`)
+
+This addendum **preserves unchanged** all protocol invariants listed in §4 (C1–C6 eligibility criteria, exact `40% / 40% / 20%` settlement split, non-expiring LP-holder claims, `D-04` stranded Salvor leaf, no protocol token/NFT/points/staking/airdrop, all nine D5 gates, and all historical decision IDs `DR-001`–`DR-005` and PR #144).
+
+**Explicit Non-Authorization Statement:**
+Recording these 2026-12-10 owner decisions is strictly **Category A** documentation and governance work. It grants **no operational authorization** and does **not** authorize:
+
+1. Public Mainnet or Testnet RPC activity (including `TN-D-1` / `Category B-RO` or `D-1-FISHIN-RO-001`);
+2. Producer workflow dispatch (`OD-5`);
+3. Claims artifact publication (`OD-6`);
+4. Final D5 acceptance (`OD-7`);
+5. Deployment, initialization, on-chain transactions, or salvage (`Category B-SC` or Mainnet);
+6. Treasury transfers or wallet operations;
+7. Secret provisioning or credential changes;
+8. GitHub ruleset or branch-protection modifications;
+9. FISHIN/WSOL LP-holder investigation using public Mainnet RPC.
