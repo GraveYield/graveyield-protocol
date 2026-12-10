@@ -290,3 +290,44 @@ Recording these 2026-12-10 owner decisions is strictly **Category A** documentat
 7. Secret provisioning or credential changes;
 8. GitHub ruleset or branch-protection modifications;
 9. FISHIN/WSOL LP-holder investigation using public Mainnet RPC.
+---
+
+## 6. Track B Evidence Progress Update — OD-1 & OD-2 (2026-12-10)
+
+- **Date:** 2026-12-10 (UTC+8)
+- **Baseline Inspected:** `GraveYield/graveyield-protocol` `main @ a20cbf34a7032622bfbe02f0ee5c51d019ce091a` and `GraveYield/grave-indexer` `main @ 3274b2f360a69b2d28a8f403a4c4725be5251ddc` (Track A `CLOSED`, not reopened)
+- **Execution Classification:** Category A only (evidence preparation and documentation update — zero public RPC calls, zero operational authorization)
+- **Historical Preservation:** Sections §§1–5 (`DR-005` and `DR-006`, including Neon 4's historical appointment and all prior records) remain untouched.
+- **Consolidated Assessment & Evidence-Gap Report:** [`Track-B-Consolidated-Assessment-Report-2026-12-10.md`](../ops/d5-run-preparation/track-b/Track-B-Consolidated-Assessment-Report-2026-12-10.md) (`GY-D5-TRACK-B-ASSESSMENT-2026-12-10`)
+- **Independent External Assessment:** **NOT COMPLETED** (the preparing Gemini Agent session cannot certify its own evidence package; distinct assessor or owner evaluation remains pending for both OD-1 and OD-2).
+
+### 6.1 OD-1 / B-1 — Independent Agent Reviewer Qualification (`PARTIALLY VERIFIED`)
+- **Selected Reviewer:** **Gemini Agent** (superseding Neon 4 per `DR-006` §5.1).
+- **Evidence Included in PR (`GY-D5-TRACK-B-OD1-2026-12-10`, manifest: [`OD-1/MANIFEST.json`](../ops/d5-run-preparation/track-b/OD-1/MANIFEST.json)):**
+  - [`od1-reviewer-qualification-record.md`](../ops/d5-run-preparation/track-b/OD-1/od1-reviewer-qualification-record.md) (`GY-D5-TRACK-B-OD1-ART-01`, `derived`)
+  - [`identity-and-separation-evidence.md`](../ops/d5-run-preparation/track-b/OD-1/identity-and-separation-evidence.md) (`GY-D5-TRACK-B-OD1-ART-02`, `derived`)
+  - [`fresh-context-exercise-report.md`](../ops/d5-run-preparation/track-b/OD-1/fresh-context-exercise-report.md) (`GY-D5-TRACK-B-OD1-ART-03`, `assessed` limited non-production exercise report — not a conforming §5 production attestation, SHA-256 `620d3b6595b854d09baf72977852839ec68ed5fba9f4feaf70f4ec318e8b8fba`)
+  - [`read-only-access-evidence.md`](../ops/d5-run-preparation/track-b/OD-1/read-only-access-evidence.md) (`GY-D5-TRACK-B-OD1-ART-04`, `derived`)
+  - [`frozen-input-manifest.json`](../ops/d5-run-preparation/track-b/OD-1/frozen-input-manifest.json) (`GY-D5-TRACK-B-OD1-ART-05`, `original`, SHA-256 `586512351ddd62a0ff17436127269b3cdf96a2b75682e7ab2f06dfdfee216c0a`)
+  - [`NON-PRODUCTION-PRODUCER-CLAIM.json`](../ops/d5-run-preparation/track-b/OD-1/NON-PRODUCTION-PRODUCER-CLAIM.json) (`GY-D5-TRACK-B-OD1-ART-06`, `original`, SHA-256 `105789e0d27f162b16cf5f2cd26d58a6aa33a37388e6931484cbfa4beed26843`)
+- **Non-Production Demonstration Result:** Separate fresh-context invocation checked discretionary read-only permissions (`0555`/`0444`), recomputed all 5 input digests, executed `scripts/validate-locker-docs-schemas.py` (`119/119` checks passed), and caught `2/2` controlled discrepancies (`21315` vs `21325` bytes on `GY-D5-AGENT-REVIEW-001.md`; `118` vs `119` checks on `validate-locker-docs-schemas.py`).
+- **Role & Stage Separation:** Dossier preparation and the non-production technical demonstration are separate from (a) distinct external assessor evaluation (**NOT COMPLETED**), (b) owner confirmation of OD-1 closure (**PENDING**), and (c) the eventual independent D5 Gate 9 review (**NOT STARTED / BLOCKED**).
+- **Outstanding Limitations & Closure Blockers:**
+  1. Exact `agent_model_version` string is unavailable inside the runtime and must be externally recorded by the operator/owner at Gate 9 invocation.
+  2. Memory and personalization isolation on the owner's primary Gemini account must be enforced operationally at the actual Gate 9 review.
+  3. Production Google Drive archive (`GraveYield / D5 / Evidence Archive`) read-only permissions and separate encrypted backup controls remain `UNVERIFIED` (archive not accessed).
+  4. **Independent external assessment: NOT COMPLETED.** Owner confirmation of OD-1 closure remains **PENDING** (self-certification prohibited).
+- **Current Decision Status:** **`PARTIALLY VERIFIED`** (NOT `CLOSED`; Gate 9 remains `NOT DEMONSTRATED`).
+
+### 6.2 OD-2 / BL-02 — Helius / Alchemy Infrastructure Independence (`OPEN / UNVERIFIED`)
+- **Locked Allocation Preserved:** Helius (`SNAPSHOTTER_RPC_URL`) producer / Alchemy (`GY_REVALIDATION_RPC_URL`) independent revalidator (`GY-D5-TRACK-B-001`, `DR-006`). Not reopened.
+- **Evidence Included in PR (`GY-D5-TRACK-B-OD2-2026-12-10`, manifest: [`OD-2/MANIFEST.json`](../ops/d5-run-preparation/track-b/OD-2/MANIFEST.json)):**
+  - [`request-a-helius-attestation.md`](../ops/d5-run-preparation/track-b/OD-2/request-a-helius-attestation.md) (`GY-D5-TRACK-B-OD2-ART-01`, `derived`)
+  - [`request-b-alchemy-attestation.md`](../ops/d5-run-preparation/track-b/OD-2/request-b-alchemy-attestation.md) (`GY-D5-TRACK-B-OD2-ART-02`, `derived`)
+- **Transmission & Response Status:** **Helius request not transmitted; Alchemy request not transmitted; 0 provider responses received.** Transmission was held because the available connected account was not the authorized GraveYield project account. Owner transmission through the authorized project account remains pending.
+- **Outstanding Limitations & Closure Blockers:** Infrastructure independence is not established (different hostnames, API keys, commercial brands, or endpoint-independence code guards do not prove underlying infrastructure independence); no provider-issued written responses received; `provider-independence-attestation-DRAFT.md` §§2.1–2.2 `OWNER-REQUIRED` fields remain unpopulated; **Independent external assessment: NOT COMPLETED.**
+- **Current Decision Status:** **`OPEN / UNVERIFIED`**.
+
+### 6.3 D5 Operational Acceptance Impact
+- **D5 Gate Status:** Unchanged at **`0 of 9` gates fully passed** (`0` Verified / `6` Partially verified / `2` Not verified / `1` Not verified/Blocked).
+- **Non-Authorization:** This update grants zero operational authorization (`OD-5`, `OD-6`, `OD-7`, public RPC calls, deployments, and transactions remain `BLOCKED`).

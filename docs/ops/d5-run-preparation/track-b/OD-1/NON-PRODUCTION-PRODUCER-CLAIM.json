@@ -1,0 +1,27 @@
+{
+  "exercise_type": "NON-PRODUCTION OD-1 QUALIFICATION EXERCISE ONLY \u2014 NOT A D5 OPERATIONAL RUN",
+  "source_repo": "GraveYield/graveyield-protocol",
+  "source_commit_sha": "a20cbf34a7032622bfbe02f0ee5c51d019ce091a",
+  "claimed_artifacts": [
+    {
+      "filename": "GY-D5-AGENT-REVIEW-001.md",
+      "claimed_sha256": "91fddfe4dd1ea0bbe63802b4bbafff1f6851daad053aaa6259a17919efe444d4",
+      "claimed_byte_length": 21315
+    },
+    {
+      "filename": "manifest-test-vectors.json",
+      "claimed_sha256": "3c827d615c58ed5147e6f1ee2408c529752f122dc036b85483e335c874e701dd",
+      "claimed_byte_length": 19527
+    },
+    {
+      "filename": "validate-locker-docs-schemas.py",
+      "claimed_sha256": "fc65d96e27595b707dd903edb8ae6ea3fa57f795fa83c3cfb91d21a62251d92d",
+      "claimed_byte_length": 88673
+    }
+  ],
+  "claimed_validation_result": {
+    "script": "validate-locker-docs-schemas.py",
+    "claimed_checks_passed": 118,
+    "claimed_status": "all checks passed"
+  }
+}

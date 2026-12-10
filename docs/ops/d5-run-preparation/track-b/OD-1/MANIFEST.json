@@ -1,0 +1,176 @@
+{
+  "schema": "graveyield.track-b-evidence-manifest.v1",
+  "package_id": "GY-D5-TRACK-B-OD1-2026-12-10",
+  "decision_id": "OD-1 / B-1",
+  "generated_at_utc": "2026-12-10T08:48:07Z",
+  "independent_external_assessment": "NOT COMPLETED",
+  "owner_confirmation": "PENDING",
+  "decision_disposition": "PARTIALLY VERIFIED",
+  "detached_exercise_attestation_record_digest_sha256": "620d3b6595b854d09baf72977852839ec68ed5fba9f4feaf70f4ec318e8b8fba",
+  "secret_hygiene": "No personal email addresses, endpoint URLs, API keys, tokens, or credentials included.",
+  "included_file_count": 7,
+  "included_artifacts": [
+    {
+      "artifact_id": "GY-D5-TRACK-B-OD1-ART-01",
+      "repository_path": "docs/ops/d5-run-preparation/track-b/OD-1/od1-reviewer-qualification-record.md",
+      "availability_status": "INCLUDED IN PR",
+      "evidence_classification": "derived",
+      "source": "Formal OD-1 qualification record per GY-D5-AGENT-REVIEW-001 rev 2 and DR-006",
+      "acquisition_date_utc": "2026-12-10",
+      "byte_length": 15569,
+      "sha256": "3323f3f93bbee7d361435c08c830cbd2b214d4ce6303f970575fb23585b67bed"
+    },
+    {
+      "artifact_id": "GY-D5-TRACK-B-OD1-ART-02",
+      "repository_path": "docs/ops/d5-run-preparation/track-b/OD-1/identity-and-separation-evidence.md",
+      "availability_status": "INCLUDED IN PR",
+      "evidence_classification": "derived",
+      "source": "Observable runtime facts and canonical repository decision records",
+      "acquisition_date_utc": "2026-12-10",
+      "byte_length": 4740,
+      "sha256": "def47f85f31d3927e1e4f0d3c66fca8aef70377ffde80a0cda323a146d46c91e"
+    },
+    {
+      "artifact_id": "GY-D5-TRACK-B-OD1-ART-03",
+      "repository_path": "docs/ops/d5-run-preparation/track-b/OD-1/fresh-context-exercise-report.md",
+      "availability_status": "INCLUDED IN PR",
+      "evidence_classification": "assessed",
+      "source": "Non-production fresh-context exercise reviewer output (od1-fresh-context-exercise-2026-12-10-0742Z; byte-exact retained copy)",
+      "acquisition_date_utc": "2026-12-10",
+      "byte_length": 12719,
+      "sha256": "620d3b6595b854d09baf72977852839ec68ed5fba9f4feaf70f4ec318e8b8fba"
+    },
+    {
+      "artifact_id": "GY-D5-TRACK-B-OD1-ART-04",
+      "repository_path": "docs/ops/d5-run-preparation/track-b/OD-1/read-only-access-evidence.md",
+      "availability_status": "INCLUDED IN PR",
+      "evidence_classification": "derived",
+      "source": "Observed sandbox read-only posture and archive control gap analysis",
+      "acquisition_date_utc": "2026-12-10",
+      "byte_length": 4115,
+      "sha256": "e76983fedb6e67a366b322f58d4b5491ba3a33b6656f8e6b20ea22586297d864"
+    },
+    {
+      "artifact_id": "GY-D5-TRACK-B-OD1-ART-05",
+      "repository_path": "docs/ops/d5-run-preparation/track-b/OD-1/frozen-input-manifest.json",
+      "availability_status": "INCLUDED IN PR",
+      "evidence_classification": "original",
+      "source": "Frozen pre-exercise input manifest for non-production OD-1 exercise (byte-exact retained copy)",
+      "acquisition_date_utc": "2026-12-10",
+      "byte_length": 1072,
+      "sha256": "586512351ddd62a0ff17436127269b3cdf96a2b75682e7ab2f06dfdfee216c0a"
+    },
+    {
+      "artifact_id": "GY-D5-TRACK-B-OD1-ART-06",
+      "repository_path": "docs/ops/d5-run-preparation/track-b/OD-1/NON-PRODUCTION-PRODUCER-CLAIM.json",
+      "availability_status": "INCLUDED IN PR",
+      "evidence_classification": "original",
+      "source": "Controlled non-production exercise claim containing 2 deliberate discrepancies (byte-exact retained copy)",
+      "acquisition_date_utc": "2026-12-10",
+      "byte_length": 983,
+      "sha256": "105789e0d27f162b16cf5f2cd26d58a6aa33a37388e6931484cbfa4beed26843"
+    },
+    {
+      "artifact_id": "GY-D5-TRACK-B-ASSESSMENT-2026-12-10",
+      "repository_path": "docs/ops/d5-run-preparation/track-b/Track-B-Consolidated-Assessment-Report-2026-12-10.md",
+      "availability_status": "INCLUDED IN PR",
+      "evidence_classification": "derived",
+      "source": "Consolidated Track B readiness and evidence-gap report (NOT an independent certification)",
+      "acquisition_date_utc": "2026-12-10",
+      "byte_length": 8123,
+      "sha256": "32938c9389d3c60cdfc8fb41cc8e1da01cc044220c1fe1c650d3843882c348a9"
+    }
+  ],
+  "canonical_repository_references": [
+    {
+      "artifact_id": "GY-D5-REF-AGENT-REVIEW-001",
+      "repository_path": "docs/decisions/GY-D5-AGENT-REVIEW-001.md",
+      "availability_status": "EXISTING CANONICAL REPO PATH",
+      "evidence_classification": "original",
+      "source": "GraveYield/graveyield-protocol@a20cbf34a7032622bfbe02f0ee5c51d019ce091a",
+      "acquisition_date_utc": "2026-12-10",
+      "byte_length": 21325,
+      "sha256": "91fddfe4dd1ea0bbe63802b4bbafff1f6851daad053aaa6259a17919efe444d4"
+    },
+    {
+      "artifact_id": "GY-D5-REF-TEST-VECTORS",
+      "repository_path": "docs/ops/manifest-test-vectors.json",
+      "availability_status": "EXISTING CANONICAL REPO PATH",
+      "evidence_classification": "original",
+      "source": "GraveYield/graveyield-protocol@a20cbf34a7032622bfbe02f0ee5c51d019ce091a",
+      "acquisition_date_utc": "2026-12-10",
+      "byte_length": 19527,
+      "sha256": "3c827d615c58ed5147e6f1ee2408c529752f122dc036b85483e335c874e701dd"
+    },
+    {
+      "artifact_id": "GY-D5-REF-VALIDATOR",
+      "repository_path": "scripts/validate-locker-docs-schemas.py",
+      "availability_status": "EXISTING CANONICAL REPO PATH",
+      "evidence_classification": "original",
+      "source": "GraveYield/graveyield-protocol@a20cbf34a7032622bfbe02f0ee5c51d019ce091a",
+      "acquisition_date_utc": "2026-12-10",
+      "byte_length": 88673,
+      "sha256": "fc65d96e27595b707dd903edb8ae6ea3fa57f795fa83c3cfb91d21a62251d92d"
+    }
+  ],
+  "unavailable_or_planned_artifacts": [
+    {
+      "artifact_id": "GY-D5-ARCHIVE-GDRIVE",
+      "location": "Google Drive: GraveYield / D5 / Evidence Archive + separate encrypted backup",
+      "availability_status": "AUTHORIZED IMMUTABLE ARCHIVE \u2014 NOT ACCESSED / UNVERIFIED",
+      "gap_summary": "External Google Drive archive and separate encrypted backup were not accessed or verified in this session; read-only sharing permissions and backup controls remain UNVERIFIED."
+    },
+    {
+      "artifact_id": "GY-D5-OD1-EXT-ASSESSMENT",
+      "location": "Pending distinct external assessor or owner evaluation record",
+      "availability_status": "PLANNED / NOT YET CREATED",
+      "gap_summary": "Independent external assessment: NOT COMPLETED. Preparing agent cannot certify its own qualification dossier."
+    },
+    {
+      "artifact_id": "GY-D5-GATE9-BUNDLE",
+      "location": "Production D5 evidence bundle (01-producer-run/ through 05-publication-readback/)",
+      "availability_status": "PLANNED / NOT YET CREATED",
+      "gap_summary": "No live D5 operational run has occurred; Gate 9 remains NOT DEMONSTRATED."
+    }
+  ],
+  "original_pre_amendment_exercise_report_sha256": "2f7aee86779489feb9690d80680290a5cd3b32a35b00dd2a9d91d96ffa1fd276",
+  "exercise_manifest_sha256": "586512351ddd62a0ff17436127269b3cdf96a2b75682e7ab2f06dfdfee216c0a",
+  "normative_d5_evidence_bundle_digest_sha256": "NOT APPLICABLE (non-production exercise)",
+  "frozen_input_provenance_mapping": [
+    {
+      "frozen_filename": "frozen-input-manifest.json",
+      "immutable_source_location": "docs/ops/d5-run-preparation/track-b/OD-1/frozen-input-manifest.json",
+      "source_ref": "GraveYield/graveyield-protocol@54662691d1dd7e9a1c1918b8f7f1bc083ad06f27",
+      "byte_length": 1072,
+      "sha256": "586512351ddd62a0ff17436127269b3cdf96a2b75682e7ab2f06dfdfee216c0a"
+    },
+    {
+      "frozen_filename": "GY-D5-AGENT-REVIEW-001.md",
+      "immutable_source_location": "docs/decisions/GY-D5-AGENT-REVIEW-001.md",
+      "source_ref": "GraveYield/graveyield-protocol @ a20cbf34a7032622bfbe02f0ee5c51d019ce091a",
+      "byte_length": 21325,
+      "sha256": "91fddfe4dd1ea0bbe63802b4bbafff1f6851daad053aaa6259a17919efe444d4"
+    },
+    {
+      "frozen_filename": "NON-PRODUCTION-PRODUCER-CLAIM.json",
+      "immutable_source_location": "docs/ops/d5-run-preparation/track-b/OD-1/NON-PRODUCTION-PRODUCER-CLAIM.json",
+      "source_ref": "GraveYield/graveyield-protocol@54662691d1dd7e9a1c1918b8f7f1bc083ad06f27",
+      "byte_length": 983,
+      "sha256": "105789e0d27f162b16cf5f2cd26d58a6aa33a37388e6931484cbfa4beed26843"
+    },
+    {
+      "frozen_filename": "manifest-test-vectors.json",
+      "immutable_source_location": "docs/ops/manifest-test-vectors.json",
+      "source_ref": "GraveYield/graveyield-protocol @ a20cbf34a7032622bfbe02f0ee5c51d019ce091a",
+      "byte_length": 19527,
+      "sha256": "3c827d615c58ed5147e6f1ee2408c529752f122dc036b85483e335c874e701dd"
+    },
+    {
+      "frozen_filename": "validate-locker-docs-schemas.py",
+      "immutable_source_location": "scripts/validate-locker-docs-schemas.py",
+      "source_ref": "GraveYield/graveyield-protocol @ a20cbf34a7032622bfbe02f0ee5c51d019ce091a",
+      "byte_length": 88673,
+      "sha256": "fc65d96e27595b707dd903edb8ae6ea3fa57f795fa83c3cfb91d21a62251d92d"
+    }
+  ]
+}
