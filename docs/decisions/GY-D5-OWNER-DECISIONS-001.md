@@ -290,3 +290,34 @@ Recording these 2026-12-10 owner decisions is strictly **Category A** documentat
 7. Secret provisioning or credential changes;
 8. GitHub ruleset or branch-protection modifications;
 9. FISHIN/WSOL LP-holder investigation using public Mainnet RPC.
+
+---
+
+## 6. Track B Evidence Progress Update — OD-1 & OD-2 (2026-12-10)
+
+- **Date:** 2026-12-10 (UTC+8)
+- **Baseline Inspected:** `GraveYield/graveyield-protocol` `main @ a20cbf34a7032622bfbe02f0ee5c51d019ce091a` and `GraveYield/grave-indexer` `main @ 3274b2f360a69b2d28a8f403a4c4725be5251ddc` (Track A `CLOSED`, not reopened)
+- **Execution Classification:** Category A only (evidence preparation and documentation update — zero public RPC calls, zero operational authorization)
+- **Historical Preservation:** Sections §§1–5 (`DR-005` and `DR-006`, including Neon 4's historical appointment and all prior records) remain untouched.
+
+### 6.1 OD-1 / B-1 — Independent Agent Reviewer Qualification (`PARTIALLY VERIFIED`)
+- **Selected Reviewer:** **Gemini Agent** (superseding Neon 4 per `DR-006` §5.1).
+- **Evidence Prepared:** Formal qualification dossier (`GY-D5-TRACK-B-OD1-2026-12-10`), identity/separation evidence, read-only access evidence, and a non-production fresh-context independence demonstration (`frozen-input-manifest.json` SHA-256 `586512351ddd62a0ff17436127269b3cdf96a2b75682e7ab2f06dfdfee216c0a`).
+- **Demonstration Result:** Separate fresh-context invocation verified read-only permissions (`0555`/`0444`), recomputed all 5 input digests, executed `scripts/validate-locker-docs-schemas.py` (`119/119` checks passed), and caught `2/2` controlled discrepancies (`21315` vs `21325` bytes on `GY-D5-AGENT-REVIEW-001.md`; `118` vs `119` checks on `validate-locker-docs-schemas.py`).
+- **Outstanding Limitations & Closure Blockers:**
+  1. Exact `agent_model_version` string is not programmatically exposed inside the runtime and must be externally recorded by the operator/owner at Gate 9 invocation.
+  2. Memory/personalization isolation on the owner's primary Gemini account must be enforced operationally at Gate 9.
+  3. Production Google Drive archive (`GraveYield / D5 / Evidence Archive`) read-only permissions and separate encrypted backup remain `UNVERIFIED`.
+  4. Independent assessment by a distinct qualified assessor or the project owner remains **PENDING** (self-certification prohibited).
+- **Current Decision Status:** **`PARTIALLY VERIFIED`** (NOT `CLOSED`; Gate 9 remains `NOT DEMONSTRATED`).
+
+### 6.2 OD-2 / BL-02 — Helius / Alchemy Infrastructure Independence (`OPEN` / `UNVERIFIED`)
+- **Locked Allocation Preserved:** Helius (`SNAPSHOTTER_RPC_URL`) producer / Alchemy (`GY_REVALIDATION_RPC_URL`) independent revalidator (`GY-D5-TRACK-B-001`, `DR-006`). Not reopened.
+- **Evidence Prepared (`GY-D5-TRACK-B-OD2-2026-12-10`):** Secret-free technical attestation requests prepared for Helius (`support@helius.xyz`, Helius Blockchain Technologies Inc.) and Alchemy (`support@alchemy.com` / Dashboard Support Widget, Alchemy Insights, Inc.), plus pre-attestation dependency assessment.
+- **Transmission & Response Status:** **NOT YET TRANSMITTED / 0 RESPONSES RECEIVED.** Requests were held because the agent session's connected Gmail is a set-aside personal account rather than `graveyield.dev@gmail.com`. Owner transmission from the authorized project account is required.
+- **Outstanding Limitations & Closure Blockers:** No provider-issued written responses received; shared cloud/CDN/subcontractor/node-operator dependencies remain unverified; `provider-independence-attestation-DRAFT.md` §§2.1–2.2 `OWNER-REQUIRED` fields remain unpopulated; independent assessment remains **PENDING**.
+- **Current Decision Status:** **`OPEN`** (evidence status: **`UNVERIFIED`**).
+
+### 6.3 D5 Operational Acceptance Impact
+- **D5 Gate Status:** Unchanged at **`0 of 9` gates fully passed** (`0` Verified / `6` Partially verified / `2` Not verified / `1` Not verified/Blocked).
+- **Non-Authorization:** This update grants zero operational authorization (`OD-5`, `OD-6`, `OD-7`, public RPC calls, deployments, and transactions remain `BLOCKED`).
