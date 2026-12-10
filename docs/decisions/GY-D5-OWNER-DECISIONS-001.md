@@ -188,6 +188,7 @@ Every action above retains its separate, explicit owner-authorization gate.
   - Read-only access to the frozen evidence bundle.
   - Strict separation from the producer and evidence-preparation process.
   - Structured written review explicitly identifying **passed**, **failed**, and **unverified** requirements (aligned with `GY-D5-AGENT-REVIEW-001.md` §2 and §5, `reviewer_kind = "independent-agent"`).
+  - **Model/version and invocation attestation:** Because Gemini Agent's underlying model will evolve over time, every D5 review attestation under `GY-D5-AGENT-REVIEW-001.md` (rev 2, §5) must explicitly record `agent_identity`, the exact `agent_model_version`, the fresh `reviewer_invocation_identity`, the `review_procedure` (name, version, and digest), and the `evidence_bundle_digest_sha256` and `evidence_artifact_digests[]` reviewed.
   - **Authority boundary:** The reviewer **cannot approve D5 on the owner's behalf**; final D5 acceptance remains solely an owner decision (`OD-7`).
 - **Verification boundary (`UNVERIFIED`):**
   - The owner's appointment decision is **OWNER APPROVED**.
