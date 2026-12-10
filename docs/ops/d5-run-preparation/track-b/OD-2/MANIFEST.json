@@ -1,0 +1,101 @@
+{
+  "schema": "graveyield.track-b-evidence-manifest.v1",
+  "package_id": "GY-D5-TRACK-B-OD2-2026-12-10",
+  "decision_id": "OD-2 / BL-02",
+  "generated_at_utc": "2026-12-10T08:15:00Z",
+  "independent_external_assessment": "NOT COMPLETED",
+  "owner_confirmation": "PENDING",
+  "decision_disposition": "OPEN / UNVERIFIED",
+  "locked_provider_allocation": {
+    "producer": {
+      "provider": "Helius",
+      "secret_name": "SNAPSHOTTER_RPC_URL"
+    },
+    "independent_revalidation": {
+      "provider": "Alchemy",
+      "secret_name": "GY_REVALIDATION_RPC_URL"
+    }
+  },
+  "secret_hygiene": "No personal email addresses, endpoint URLs, API keys, tokens, or credentials included.",
+  "included_file_count": 3,
+  "included_artifacts": [
+    {
+      "artifact_id": "GY-D5-TRACK-B-OD2-ART-01",
+      "repository_path": "docs/ops/d5-run-preparation/track-b/OD-2/request-a-helius-attestation.md",
+      "availability_status": "INCLUDED IN PR",
+      "evidence_classification": "derived",
+      "source": "Prepared technical attestation request for Helius (NOT TRANSMITTED; 0 responses received)",
+      "acquisition_date_utc": "2026-12-10",
+      "byte_length": 5338,
+      "sha256": "59eb7055a4137105b5f895da747119f48318e34e00d159ae0a599b8c1135e6c3"
+    },
+    {
+      "artifact_id": "GY-D5-TRACK-B-OD2-ART-02",
+      "repository_path": "docs/ops/d5-run-preparation/track-b/OD-2/request-b-alchemy-attestation.md",
+      "availability_status": "INCLUDED IN PR",
+      "evidence_classification": "derived",
+      "source": "Prepared technical attestation request for Alchemy (NOT TRANSMITTED; 0 responses received)",
+      "acquisition_date_utc": "2026-12-10",
+      "byte_length": 5372,
+      "sha256": "5818f5749d84c8ed0010ae2d9c7464495a8ec6d1f585eb95238f8027c72b2b2a"
+    },
+    {
+      "artifact_id": "GY-D5-TRACK-B-ASSESSMENT-2026-12-10",
+      "repository_path": "docs/ops/d5-run-preparation/track-b/Track-B-Consolidated-Assessment-Report-2026-12-10.md",
+      "availability_status": "INCLUDED IN PR",
+      "evidence_classification": "derived",
+      "source": "Consolidated Track B readiness and evidence-gap report (NOT an independent certification)",
+      "acquisition_date_utc": "2026-12-10",
+      "byte_length": 8078,
+      "sha256": "41974384b2035c9e6c03be31354f10c6582423b71e216b52f3ab894fbd92fdee"
+    }
+  ],
+  "canonical_repository_references": [
+    {
+      "artifact_id": "GY-D5-TRACK-B-001",
+      "repository_path": "docs/ops/d5-run-preparation/rpc-provider-allocation.md",
+      "availability_status": "EXISTING CANONICAL REPO PATH",
+      "evidence_classification": "original",
+      "source": "GraveYield/graveyield-protocol@a20cbf34a7032622bfbe02f0ee5c51d019ce091a",
+      "acquisition_date_utc": "2026-12-10",
+      "byte_length": 20998,
+      "sha256": "c9d1467af84b16842738b3be361af59feec3e3b0cd4d6bd4e4da7d64751d4bbc"
+    },
+    {
+      "artifact_id": "GY-D5-REF-ATTESTATION-DRAFT",
+      "repository_path": "docs/ops/d5-run-preparation/provider-independence-attestation-DRAFT.md",
+      "availability_status": "EXISTING CANONICAL REPO PATH",
+      "evidence_classification": "original",
+      "source": "GraveYield/graveyield-protocol@a20cbf34a7032622bfbe02f0ee5c51d019ce091a",
+      "acquisition_date_utc": "2026-12-10",
+      "byte_length": 9702,
+      "sha256": "f80ab251b6b3feccfae37d450329da635a46a6bfcb7bdf0c3efd6a915a95904d"
+    }
+  ],
+  "unavailable_or_planned_artifacts": [
+    {
+      "artifact_id": "GY-D5-OD2-HELIUS-RESPONSE",
+      "location": "Written Helius provider attestation response",
+      "availability_status": "PLANNED / NOT YET CREATED",
+      "gap_summary": "Helius request not transmitted; no provider response received. Transmission held pending owner use of authorized GraveYield project account."
+    },
+    {
+      "artifact_id": "GY-D5-OD2-ALCHEMY-RESPONSE",
+      "location": "Written Alchemy provider attestation response",
+      "availability_status": "PLANNED / NOT YET CREATED",
+      "gap_summary": "Alchemy request not transmitted; no provider response received. Transmission held pending owner use of authorized GraveYield project account."
+    },
+    {
+      "artifact_id": "GY-D5-OD2-OWNER-FIELDS",
+      "location": "docs/ops/d5-run-preparation/provider-independence-attestation-DRAFT.md \u00a7\u00a72.1-2.2 OWNER-REQUIRED fields",
+      "availability_status": "PLANNED / NOT YET CREATED",
+      "gap_summary": "Owner-required account/plan tier and shared vs. dedicated node posture fields remain unpopulated."
+    },
+    {
+      "artifact_id": "GY-D5-OD2-EXT-ASSESSMENT",
+      "location": "Independent external / owner assessment of provider responses",
+      "availability_status": "PLANNED / NOT YET CREATED",
+      "gap_summary": "Independent external assessment: NOT COMPLETED."
+    }
+  ]
+}

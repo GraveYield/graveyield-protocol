@@ -1,9 +1,13 @@
 # OD-2 Provider Infrastructure Independence Attestation Request — Request B (Alchemy)
 
+- **Artifact ID:** `GY-D5-TRACK-B-OD2-ART-02`
+- **Package ID:** `GY-D5-TRACK-B-OD2-2026-12-10` (manifest: [`MANIFEST.json`](MANIFEST.json))
 - **Decision ID:** `OD-2 / BL-02`
-- **Governing Allocation Record:** `GY-D5-TRACK-B-001` (`docs/ops/d5-run-preparation/rpc-provider-allocation.md`)
+- **Governing Allocation Record:** `GY-D5-TRACK-B-001` ([`rpc-provider-allocation.md`](../../rpc-provider-allocation.md))
 - **Prepared Date:** 2026-12-10 (UTC+8)
-- **Submission Status:** **PREPARED — NOT YET TRANSMITTED** (Requires owner transmission from authorized GraveYield project account `graveyield.dev@gmail.com` or existing Alchemy Dashboard support widget; session Workspace Gmail is `wendell.israel1696@gmail.com`, which is a set-aside personal account and must not be used per §3.4.)
+- **Evidence Classification:** `derived` (prepared attestation request; not provider-issued evidence)
+- **Submission Status:** **PREPARED — NOT YET TRANSMITTED** — Transmission was held because the available connected account was not the authorized GraveYield project account. Owner transmission through the authorized project account remains pending.
+- **Provider Response Status:** **NO RESPONSE RECEIVED** (`UNVERIFIED`)
 - **Target Provider:** Alchemy (`Alchemy Insights, Inc.`)
 - **Verified Official Channels:**
   - Technical / Account Email Support: `support@alchemy.com` (source: https://www.alchemy.com/blog/introducing-support-tickets)
@@ -17,7 +21,7 @@
 ## Ready-to-Send Request Text (Request B — Alchemy)
 
 **To:** Alchemy Technical, Infrastructure, Security, or Enterprise Support (`support@alchemy.com`)  
-**From:** GraveYield Protocol Project Owner (`graveyield.dev@gmail.com` — existing authorized project account)  
+**From:** GraveYield Protocol Project Owner (authorized GraveYield project account)  
 **Subject:** Technical Attestation Request — Solana Mainnet-Beta RPC Infrastructure Independence (GraveYield Protocol)
 
 Hello Alchemy Infrastructure / Security / Enterprise Support Team,
@@ -42,5 +46,4 @@ While we note Alchemy's public security documentation (referencing AWS, GCP, and
 Thank you for your time and assistance.
 
 Best regards,  
-GraveYield Protocol — Project Owner  
-(`graveyield.dev@gmail.com`)
+GraveYield Protocol — Project Owner
