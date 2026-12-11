@@ -1,6 +1,22 @@
 # D5 run-day checklist (blocker-closure plan Track A-2)
 
 - **Version:** 1.0.2 (preparation checklist; nothing operational is executed by this document).
+- **Amendment note (2026-12-11, revision 4):** live OD-8 branch-protection
+  verification of `GraveYield/graveyield-protocol` `main` (recorded in
+  [`od8-effective-branch-protection-verification-2026-12-11.md`](od8-effective-branch-protection-verification-2026-12-11.md)):
+  the Branches API reports `protected: true`, while the legacy
+  `protection.enabled` field is `false` — the active repository ruleset
+  (`16172420`, name `main`, target `branch`, enforcement `active`, include
+  `~DEFAULT_BRANCH`, no exclusions, no bypass actors) is the effective
+  protection mechanism (classic branch protection is not enabled). On
+  2026-12-11, the protocol owner explicitly reviewed and accepted this
+  effective ruleset, including its `0` required approving reviews setting,
+  with no ruleset modifications requested or authorized. Accordingly,
+  `RC-0.4` is marked **SATISFIED** (configuration verification only; canonical
+  closure on `main` upon PR merge). **`RC-0.3` is NOT satisfied**: secret
+  provisioning and fail-closed presence checks remain separate and
+  outstanding, `BL-02` and `BL-03` remain open, D5 remains `0 of 9` gates
+  passed, and `OD-5`/`OD-6`/`OD-7` remain blocked.
 - **Amendment note (2026-12-05, revision 3):** live secret-binding reconciliation
   of RC-0.3 against the merged workflows (verified at `graveyield-protocol`
   `main` `9ba1a53` / `grave-indexer` `main` `a2cbca8`): (a)
@@ -52,7 +68,7 @@ against verbal confirmation.
 | RC-0.1 | Independent reviewer appointed; bundle retention location + duration recorded (per `GY-D5-AGENT-REVIEW-001`, the reviewer may be an independent agent reviewer meeting §2 of that record) | Owner | OD-1 / B-1 (BL-04) | Owner decision record |
 | RC-0.2 | Two genuinely independent RPC providers selected; written independence attestation exists (no URLs/credentials). Working allocation owner-confirmed: Helius (producer, `SNAPSHOTTER_RPC_URL`) / Alchemy (revalidation, `GY_REVALIDATION_RPC_URL`) — see `rpc-provider-allocation.md`; the infrastructure-independence attestation itself remains UNVERIFIED until the owner records it | Owner | OD-2 / B-2 (BL-02) | Attestation file destined for `02-revalidation/` |
 | RC-0.3 | `SNAPSHOTTER_RPC_URL` (protocol), `GY_REVALIDATION_RPC_URL`, `GY_CLAIMS_PRODUCER_TOKEN` (actions:read on protocol only), `GY_CLAIMS_GITHUB_TOKEN` (indexer) provisioned; presence verified via the workflows' own fail-closed gates ONLY — values never read or printed | Owner / ops | B-3 (BL-02, BL-03) | Workflow gates pass their presence checks |
-| RC-0.4 | `graveyield-protocol` `main` branch-protected (branches API `protected: true`) | Owner | OD-8 (BL-03) | Read-only branches API check |
+| RC-0.4 | `graveyield-protocol` `main` branch-protected (branches API `protected: true`). **SATISFIED** (active repository ruleset `16172420` verified live 2026-12-11 with `protected: true` and legacy `protection.enabled: false`; effective ruleset including `0` required approving reviews explicitly accepted by owner on 2026-12-11; configuration verification only — `RC-0.3` secrets and `BL-03` token requirements remain open) | Owner | OD-8 (BL-03) | [`od8-effective-branch-protection-verification-2026-12-11.md`](od8-effective-branch-protection-verification-2026-12-11.md) |
 | RC-0.5 | Governed `gy.sink-ledger.v1` ledger for the candidate pool approved (D-04-D) and independently reviewed; explicit-empty ledger equally valid under the same discipline | Owner + reviewer | OD-3 / B-4, D-1 (BL-05) | Ledger document + approval record + reviewer sign-off |
 | RC-0.6 | Production parameters fixed by owner record: pool, AMM program, LP mint, token program; commitment chosen (`confirmed` \| `finalized`). **OWNER APPROVED** (governed inputs fixed in [`../../decisions/GY-D5-OD4-PRODUCTION-PARAMETERS-001.md`](../../decisions/GY-D5-OD4-PRODUCTION-PARAMETERS-001.md) / `DR-007`, citing `DR-006` §5.5 for `finalized` commitment; owner approval of parameter values is NOT independent verification of live pool state, and dispatch remains BLOCKED behind `OD-5` and all other Phase 0 preconditions) | Owner | OD-4 / B-5 (BL-07) | [`GY-D5-OD4-PRODUCTION-PARAMETERS-001.md`](../../decisions/GY-D5-OD4-PRODUCTION-PARAMETERS-001.md) |
 | RC-0.7 | GY-OPS-RB-05 locker screening executed and independently reviewed (reviewer attestation per schema `gy.locker-screening.v2`: the required independent-agent attestation per `GY-D5-AGENT-REVIEW-001` §5 — a human countersignature satisfies only the historical v1.0.0 contract and is rejected by the v2 schema); determination recorded with limits stated (best-effort within the ratified inventory; UNCX is the only query-authoritative locker; not universal detection) | Operator + reviewer | C-1 / D-2 (BL-06) | `gy.locker-screening.v2` artifact with `manifest_sha256` + complete `reviewer_attestation` |

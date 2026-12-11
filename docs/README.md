@@ -85,6 +85,7 @@ anything below disagrees with the canonical spec set, the canonical set wins.
 | Ops runbook (Phase 11 services: indexer, vault observer, Merkle service, alerting, scenarios) | [`OPS.md`](OPS.md) |
 | Adversary battery (Phase 12: 15 threat classes, refusal proofs, findings ledger) | [`ADVERSARY.md`](ADVERSARY.md) |
 | D5 run-day preparation materials (blocker-closure plan Track A-1/A-2/A-3; evidence-bundle + MANIFEST template aligned with the producer provenance sidecar and `graveyield.claims-revalidation.v1`, run-day checklist with copy-out procedure and retention gap analysis, fail-closed demonstration matrix for the §5.2 gate-8 classes; 2026-12-04; preparation only — no operational execution performed, no gate status changed, D5 verdict preserved) | [`ops/d5-run-preparation/README.md`](ops/d5-run-preparation/README.md) |
+| D5 OD-8 effective branch-protection verification record (2026-12-11; live ruleset `16172420` on `main`, `protected: true` with legacy `protection.enabled: false`, owner acceptance of `0` required approvals; satisfies `RC-0.4` and the branch-protection component of `BL-03` only — `RC-0.3`, `BL-02`, `BL-03` remaining items, and `OD-5`–`OD-7` remain open) | [`ops/d5-run-preparation/od8-effective-branch-protection-verification-2026-12-11.md`](ops/d5-run-preparation/od8-effective-branch-protection-verification-2026-12-11.md) |
 
 ## Glossary
 
