@@ -30,7 +30,7 @@ canon outside this list is either superseded or unrelated to the project.
 
 | Topic | Document |
 |-------|----------|
-| Revised Engineering and M1 Execution Roadmap v1.4 (2026-11-30; owner-provided governing roadmap for workstream status and the §5.2 D5 operational acceptance gates, committed here as the canonical copy for traceability per the D5 correction addendum §10 item 1; governance wording yields to `M1_EXECUTION_SPEC.md` and owner-approved decisions) | [`GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md`](GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md) |
+| Revised Engineering and M1 Execution Roadmap v1.4 (2026-11-30; owner-provided governing roadmap for workstream status and the §5.2 D5 operational acceptance gates, committed here as the canonical copy for traceability per the D5 correction addendum §10 item 1; governance wording yields to `M1_EXECUTION_SPEC.md` and owner-approved decisions, including [`decisions/GY-D5-OD2-RESOLUTION-001.md`](decisions/GY-D5-OD2-RESOLUTION-001.md) / `DR-008` amending only Gate 3's `OD-2`/`BL-02` attestation prerequisite) | [`GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md`](GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md) |
 
 ## Decision records
 

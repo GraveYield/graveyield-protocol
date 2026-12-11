@@ -68,16 +68,26 @@ The following status distinctions are mandatory across all D5 governance, readin
 
 ## 2. Roadmap & Gate 3 Governance Amendment
 
-Under the committed historical Roadmap v1.4 ([`../GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md`](../GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md) §5.2 Gate 3 — *Roadmap v1.5.1 is not yet committed in `graveyield-protocol`, and this record does not rewrite Roadmap v1.4 or fabricate Roadmap v1.5.1*), Gate 3 states:
+### 2.1 Historical Baseline (Preserved Untouched)
+
+The committed historical Roadmap v1.4 ([`../GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md`](../GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md) §5.2 Gate 3 — *Roadmap v1.5.1 is not yet committed in `graveyield-protocol`, and this record does not rewrite Roadmap v1.4 or fabricate Roadmap v1.5.1*) states:
 
 > *Independent RPC revalidation: an authorized, genuinely independent RPC source revalidates the relevant state. Evidence must identify the RPC/validation context without disclosing credentials. Mocks or two aliases to the same underlying source do not establish independence.*
 
-By explicit owner decision on 2026-12-11, this record enacts a narrow governance amendment superseding **only** the `OD-2` / `BL-02` written provider-infrastructure attestation and independent infrastructure-independence assessment prerequisites for Gate 3 under the current D5 profile.
+### 2.2 Explicit Precedence Statement & Narrow Gate 3 Amendment
 
-All remaining Gate 3 technical and evidentiary requirements remain in full force:
-- Independent revalidation must execute against the exact producer artifact bytes using Alchemy (`GY_REVALIDATION_RPC_URL`) prior to any publication (`publish-claims-artifact.yml` / `claimsRevalidation.ts`).
-- `assertRevalidationEndpointIndependence` must continue to reject identical normalized hostnames or aliases between `SNAPSHOTTER_RPC_URL` and `GY_REVALIDATION_RPC_URL`.
-- Evidence must identify the safe RPC/validation context (`endpoint_kind`: `public-rpc` or `private-rpc`, and provider names) without disclosing credentials, URLs, or API keys.
+Per Roadmap v1.4 §1 ("later owner-approved decisions take precedence over older roadmap wording"), this dated owner-approved amendment (`GY-D5-OD2-RESOLUTION-001` / `DR-008`, 2026-12-11) **governs only the `OD-2` / `BL-02` provider-infrastructure-independence acceptance condition for the current D5 profile**. Specifically, it supersedes **only** the part of Gate 3 that would otherwise require demonstrating underlying provider-infrastructure independence through written provider-infrastructure attestations and an independent infrastructure-independence assessment.
+
+For the current D5 profile, the amended Gate 3 interpretation is explicitly:
+
+1. **Owner-approved provider allocation:** The owner-approved producer/revalidator allocation is **Helius / Alchemy** (`SNAPSHOTTER_RPC_URL` / `GY_REVALIDATION_RPC_URL`).
+2. **Mandatory independent revalidation:** The requirement for full independent revalidation of the actual producer artifact bytes (`claimsRevalidationCli` / `revalidate-independent` gate in `publish-claims-artifact.yml`) remains **mandatory**.
+3. **Mandatory fail-closed endpoint-independence guard:** The existing endpoint-independence guard (`assertRevalidationEndpointIndependence` / `revalidationEndpointIdentityKey` in `grave-indexer`, plus `rc03-secret-preflight`) remains **mandatory and fail closed**, rejecting identical normalized hostnames or aliases.
+4. **Configuration controls, not proof:** The endpoint guard and different provider hostnames are configuration controls; they do **not** prove independent underlying infrastructure.
+5. **Infrastructure independence status:** Underlying provider infrastructure independence remains **`UNVERIFIED`**.
+6. **Owner residual-risk acceptance:** The owner has accepted the residual infrastructure-dependency risk through **`GY-D5-OD2-RESOLUTION-001` / `DR-008`**.
+7. **Waived acceptance prerequisites:** Written provider attestations and independent infrastructure assessment are no longer acceptance prerequisites for `OD-2` or the amended Gate 3 interpretation under this D5 profile (**`WAIVED AS ACCEPTANCE PREREQUISITE BY OWNER DECISION`**).
+8. **Acceptance amendment, not technical verification:** This is an **explicit owner-approved acceptance amendment**, not technical verification of infrastructure independence. Evidence must continue to identify the safe RPC/validation context (`endpoint_kind`: `public-rpc` or `private-rpc`, and provider names) without disclosing credentials, URLs, or API keys.
 
 ---
 
