@@ -21,11 +21,17 @@ substance; no credential-bearing material is reproduced):
 Boundary rules preserved unchanged:
 
 1. **Selection is not independence.** This record does not attest that Helius and
-   Alchemy provide genuinely independent upstream RPC infrastructure. That
-   demonstration remains owner evidence (BL-02) and is marked **UNVERIFIED**
-   (§3). No workflow, test, or document may treat "different provider names" as
-   independence evidence (Roadmap v1.4 D5 gate 3: "Mocks or two aliases to the
-   same underlying source do not establish independence").
+   Alchemy provide genuinely independent upstream RPC infrastructure. Under the
+   owner's 2026-12-11 decision ([`../../decisions/GY-D5-OD2-RESOLUTION-001.md`](../../decisions/GY-D5-OD2-RESOLUTION-001.md) /
+   `DR-008`), `OD-2` is **`OWNER-RESOLVED`** by accepting the residual
+   infrastructure-dependency risk, `BL-02` is **`OWNER-ACCEPTED RESIDUAL RISK —
+   NOT TECHNICALLY VERIFIED`**, provider infrastructure independence remains
+   **`UNVERIFIED`**, and written provider attestations and independent
+   infrastructure assessment are **`WAIVED AS ACCEPTANCE PREREQUISITE BY OWNER
+   DECISION`** under the current D5 profile (§3). No workflow, test, or document
+   may treat "different provider names" or distinct hostnames as proof of
+   underlying infrastructure independence (Roadmap v1.4 D5 gate 3: "Mocks or two
+   aliases to the same underlying source do not establish independence").
 2. **Roles are not interchangeable without owner approval.** Production
    snapshot generation must not move to Alchemy, and independent revalidation
    must not move to Helius, unless repository evidence reveals a concrete
