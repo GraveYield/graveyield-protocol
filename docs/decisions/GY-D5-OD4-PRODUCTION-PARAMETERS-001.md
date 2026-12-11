@@ -66,6 +66,13 @@ The governed LP token program for this candidate pool is **Classic SPL Token** (
 - **Selection is not independence:** Recording this Helius/Alchemy provider allocation does **not** establish or attest underlying infrastructure independence. **`OD-2` / `BL-02` remains separately OPEN / UNVERIFIED** until provider-issued written responses, completed `OWNER-REQUIRED` fields in [`../ops/d5-run-preparation/provider-independence-attestation-DRAFT.md`](../ops/d5-run-preparation/provider-independence-attestation-DRAFT.md), and independent assessment are completed.
 - **Credential hygiene:** No endpoint URLs, API keys, credentials, secret values, or provider account details are recorded or requested here.
 
+### 2.4 Cluster Identity Boundary (Target Selection vs. Runtime Enforcement)
+
+- **Target cluster only (not runtime-enforced):** `Solana Mainnet-Beta` is the **owner-selected target cluster**, not a runtime-enforced guarantee in the current producer or workflow.
+- **Current code and workflow boundary:** Per [`../ops/d5-run-preparation/rpc-provider-allocation.md`](../ops/d5-run-preparation/rpc-provider-allocation.md) §4.1, cluster identity is **not** pinned by an in-code genesis-hash check — the configured RPC endpoint determines the cluster. `.github/workflows/claims-snapshot.yml` verifies `SNAPSHOTTER_RPC_URL` secret presence at the preflight gate, but does not verify the Mainnet-Beta genesis hash.
+- **Pre-dispatch requirement:** The configured endpoint's cluster identity must be independently established before any separately authorized producer run.
+- **Hardening deferred to separate owner decision:** Adding an explicit code-level genesis-hash pin remains a separate owner decision (`GY-D5-TRACK-B-001` §6 item 3) and is deliberately not implemented in this documentation record.
+
 ---
 
 ## 3. Dispatch Governance and Immutability Rules

@@ -263,7 +263,7 @@ The complete terms, limitations, and evidence requirements are in [`decisions/GY
 
 **Decision.** On 2026-12-11, the protocol owner fixed the complete set of governed `OD-4` production parameters for the future, separately authorized genuine D5 producer run (`claims-snapshot.yml` on `main`):
 
-- **Cluster:** Solana Mainnet-Beta
+- **Cluster:** Solana Mainnet-Beta *(owner-selected target cluster only, not runtime-enforced by an in-code genesis-hash pin; endpoint cluster identity must be independently established before any separately authorized run, and an explicit genesis-hash pin remains a separate owner decision per `GY-D5-TRACK-B-001` §4.1 / §6)*
 - **Pool:** `B8XWXwV9gdt1VtCKEHW8TiwcVr6484z85dAajHUN28tP`
 - **AMM program:** `675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8`
 - **Base mint:** `CwoUyDERehjuMVuPQdWFLrYKXahFWDxeoJC2gxNjtW1Z`
