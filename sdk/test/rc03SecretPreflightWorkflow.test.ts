@@ -25,7 +25,7 @@ interface Workflow {
 }
 
 const WORKFLOW_PATH = "../../.github/workflows/rc03-secret-preflight.yml";
-const SAFE_PASS_STDOUT = "SNAPSHOTTER_RPC_URL: PRESENT_AND_FORMAT_VALID\n";
+const SAFE_PASS_HEADER = "SNAPSHOTTER_RPC_URL: PRESENT_AND_FORMAT_VALID\n";
 const SAFE_FAIL_STDERR_RE = /^SNAPSHOTTER_RPC_URL: FAIL \([a-zA-Z0-9 ()-]+\)\n$/;
 
 function loadWorkflow(): { raw: string; wf: Workflow } {
@@ -137,18 +137,46 @@ describe("rc03-secret-preflight workflow (protocol)", () => {
     }
   });
 
-  test("passes on valid http(s) URLs with input-invariant static stdout", () => {
-    const first = runPreflightScript(script, {
-      SNAPSHOTTER_RPC_URL: "https://mainnet.helius-rpc.example/?api-key=TEST_SYNTHETIC_KEY_123",
-    });
-    const second = runPreflightScript(script, {
-      SNAPSHOTTER_RPC_URL: "http://alt-node.invalid:8899/v1/OTHER_SYNTHETIC_KEY_456",
-    });
-    assert.equal(first.status, 0);
-    assert.equal(first.stderr, "");
-    assert.equal(first.stdout, SAFE_PASS_STDOUT);
-    assert.equal(second.status, 0);
-    assert.equal(second.stderr, "");
-    assert.equal(second.stdout, first.stdout);
+  test("prints only lowercase hostname and never leaks credentials, path, query, or fragment", () => {
+    const cases: Array<{ url: string; expectedHost: string; forbidden: string[] }> = [
+      {
+        url: "https://MainNet.Helius-RPC.Example/?api-key=TEST_SYNTHETIC_KEY_123",
+        expectedHost: "mainnet.helius-rpc.example",
+        forbidden: ["api-key", "TEST_SYNTHETIC_KEY_123", "https://", "MainNet"],
+      },
+      {
+        url:
+          "http://synth_user:SYNTH_PASS_999@Alt-Node.Invalid:8899" +
+          "/v1/SECRET_PATH_TOKEN?token=Q_SECRET_456#FRAG_SECRET_789",
+        expectedHost: "alt-node.invalid",
+        forbidden: [
+          "synth_user",
+          "SYNTH_PASS_999",
+          "8899",
+          "/v1/SECRET_PATH_TOKEN",
+          "SECRET_PATH_TOKEN",
+          "token=Q_SECRET_456",
+          "Q_SECRET_456",
+          "FRAG_SECRET_789",
+          "http://",
+        ],
+      },
+    ];
+
+    for (const { url, expectedHost, forbidden } of cases) {
+      const res = runPreflightScript(script, { SNAPSHOTTER_RPC_URL: url });
+      assert.equal(res.status, 0);
+      assert.equal(res.stderr, "");
+      assert.equal(
+        res.stdout,
+        `${SAFE_PASS_HEADER}SNAPSHOTTER_RPC_URL_HOSTNAME: ${expectedHost}\n`,
+      );
+      for (const secretPart of forbidden) {
+        assert.ok(
+          !res.stdout.includes(secretPart) && !res.stderr.includes(secretPart),
+          `output must not contain ${secretPart}`,
+        );
+      }
+    }
   });
 });
