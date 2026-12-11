@@ -36,9 +36,10 @@ canon outside this list is either superseded or unrelated to the project.
 
 | Topic | Document |
 |-------|----------|
-| Binding decisions gating baseline next steps (NS-1/NS-2/NS-3, M1 `DR-003`, C2 oracle `DR-004`, D5 owner decisions `DR-005` & `DR-006`) — append-only register | [`DECISIONS.md`](DECISIONS.md) |
+| Binding decisions gating baseline next steps (NS-1/NS-2/NS-3, M1 `DR-003`, C2 oracle `DR-004`, D5 owner decisions `DR-005`–`DR-007`) — append-only register | [`DECISIONS.md`](DECISIONS.md) |
 | Approved C2 oracle decision (`ORACLE-001` current, zero Pyth dependency today, Pyth planned as Testnet workstream; 2026-12-08) | [`decisions/GY-D5-TRACK-B-002.md`](decisions/GY-D5-TRACK-B-002.md) |
 | Consolidated D5 owner-settled decisions (`DR-005` 2026-12-09 & `DR-006` 2026-12-10 addendum: OD-1 Gemini Agent superseding Neon 4 & certification-lifetime + >=2y retention, OD-2 Helius/Alchemy, OD-3 FISHIN/WSOL candidate, OD-4 `finalized` commitment, OD-8/RC-0 prep direction, C2 `ORACLE-001`/Pyth Testnet, D5-first Testnet sequencing) | [`decisions/GY-D5-OWNER-DECISIONS-001.md`](decisions/GY-D5-OWNER-DECISIONS-001.md) |
+| D5 OD-4 production parameters fixed (`DR-007`, 2026-12-11: Mainnet-Beta FISHIN/WSOL pool, Raydium AMM V4, base/quote/LP mints, Classic SPL Token program, Helius and Alchemy allocation, `main` dispatch branch, `finalized` commitment per `DR-006` §5.5; `OD-5` remains BLOCKED) | [`decisions/GY-D5-OD4-PRODUCTION-PARAMETERS-001.md`](decisions/GY-D5-OD4-PRODUCTION-PARAMETERS-001.md) |
 | Pyth Network Testnet integration design & validation plan (Category A design/test matrix; technical role open; 2026-12-08) | [`testnet/GY-TN-PYTH-001.md`](testnet/GY-TN-PYTH-001.md) |
 | D5-to-Testnet execution path & source-backed readiness matrix (`TN-D-6 = Option 2`; Category A reconciliation; 2026-12-08) | [`testnet/GY-TN-READINESS-001.md`](testnet/GY-TN-READINESS-001.md) |
 
