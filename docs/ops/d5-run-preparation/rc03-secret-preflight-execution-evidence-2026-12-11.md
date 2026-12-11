@@ -2,7 +2,7 @@
 
 - **Precondition / Blocker:** `RC-0.3` / `B-3` (`BL-02`, `BL-03`)
 - **Evidence Date:** 2026-12-11
-- **Execution Classification:** Category A / read-only preflight evidence (zero secret readback, zero public RPC requests, zero producer/revalidation/publication side effects, zero operational authorization)
+- **Execution Classification:** Manual GitHub Actions secret-preflight; zero public-cluster/RPC interactions (in-memory `process.env` validation only, no secret-value disclosure or logging, zero producer/revalidation/publication side effects, zero operational authorization)
 - **Preflight Component Status:** **PASSED** (automated read-only secret-preflight runs succeeded on 2026-12-11 in both repositories)
 - **Overall `RC-0.3` Status:** **`NOT SATISFIED`** (preflight execution alone does not close `RC-0.3`; cross-repository `SNAPSHOTTER_RPC_URL` equality, Mainnet-Beta genesis identity, `GY_CLAIMS_PRODUCER_TOKEN` exact `actions:read` scope, and `OD-2` / `BL-02` infrastructure-independence attestations remain unresolved)
 - **Related Governing Documents:**
@@ -92,7 +92,7 @@ No secret values, endpoint URLs, hostnames, tokens, or credentials were printed,
 
 ## C. Execution Boundary
 
-These two runs were strictly side-effect-free preflight executions (`permissions: {}`, no repository checkout, no build, no third-party actions, and no network egress). Specifically, they **did not**:
+These two runs were strictly side-effect-free preflight executions (`permissions: {}`, no repository checkout, no build, no third-party actions; their workflow code made no network or RPC requests, though `permissions: {}` on `ubuntu-latest` does not disable runner-level outbound networking). The scripts read configured values in memory from `process.env` solely to check presence, syntax, and normalized hostname distinction, without disclosing or logging any values. Specifically, they **did not**:
 
 - Make public Devnet, Testnet, or Mainnet RPC requests.
 - Verify Solana Mainnet-Beta genesis identity (`getGenesisHash` was not called).
