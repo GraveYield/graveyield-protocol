@@ -2,7 +2,7 @@
 
 - **Record:** `GY-D5-TRACK-B-001`
 - **Version:** 1.0.1 (amended 2026-12-04: §4.3.1 snapshot-consistency semantics corrected — `minContextSlot` is a lower-bound guarantee, not a same-bank-state guarantee)
-- **Status:** allocation OWNER-CONFIRMED; provider-infrastructure independence **UNVERIFIED**; configuration DOCUMENTED
+- **Status:** allocation OWNER-CONFIRMED; `OD-2` **`OWNER-RESOLVED`** (2026-12-11 residual risk accepted per [`../../decisions/GY-D5-OD2-RESOLUTION-001.md`](../../decisions/GY-D5-OD2-RESOLUTION-001.md) / `DR-008`); `BL-02` **`OWNER-ACCEPTED RESIDUAL RISK — NOT TECHNICALLY VERIFIED`**; provider-infrastructure independence **`UNVERIFIED`**; written attestations & independent assessment **`WAIVED AS ACCEPTANCE PREREQUISITE BY OWNER DECISION`**; configuration DOCUMENTED
 - **Supersedes:** the previous Triton/Alchemy working proposal (selection record only — no historical audit record is rewritten)
 - **Governs:** Roadmap v1.4 Workstream D, D5 gates 3 and 4
 - **Related:** `D5_Operational_Acceptance_Blocker_Closure_Plan.md` (BL-02, OD-2), `evidence-bundle-template.md` (BL-02 row), `run-day-checklist.md` (RC-0.3, RC-2.4, RC-4.1)
@@ -95,12 +95,15 @@ attestation.** Do not cite it as independence evidence.
 - Actual cluster composition, archival capability, and gPA response-size
   behavior of the specific endpoints behind the two secrets.
 
-**Consequence:** the BL-02 independence attestation remains an OWNER record.
-Before the authorized run, the owner must record (in the evidence bundle, no
-credentials): provider legal identity, account/plan level, endpoint KIND, why
-the two read paths are independent, and any shared-dependency disclosures the
-providers themselves make. Until then, D5 gate 3 is NOT satisfiable by this
-allocation alone.
+**Consequence (amended 2026-12-11 per `GY-D5-OD2-RESOLUTION-001` / `DR-008`):** On
+2026-12-11, the owner explicitly resolved `OD-2` by accepting the residual risk
+that Helius and Alchemy may share underlying infrastructure or upstream
+dependencies, and **waived** written provider-infrastructure attestations and
+an independent infrastructure-independence assessment as acceptance prerequisites
+under the current D5 profile. `BL-02` is **`OWNER-ACCEPTED RESIDUAL RISK —
+NOT TECHNICALLY VERIFIED`**, and underlying infrastructure independence remains
+**`UNVERIFIED`** (mandatory hostname-level independence enforcement and
+mandatory Alchemy revalidation remain required).
 
 ### 3.3 Reproducible endpoint-identity recording method (credential-free)
 
@@ -260,14 +263,17 @@ overstated:
 | Revalidation commitment (artifact `provenance.lock_evidence.commitment`) | `grave-indexer` | n/a (artifact) | Must be `confirmed`/`finalized`; validated before any RPC call | IMPLEMENTED + TESTED |
 | `independent_anchor_slot >= artifact.snapshot_slot` | `grave-indexer` | n/a | Fail-closed, machine-readable `anchor-behind-snapshot`; malformed anchors fail closed | IMPLEMENTED + TESTED |
 | Endpoint KIND recording | both | n/a | `public-rpc`/`private-rpc` only; URLs/credentials never recorded | IMPLEMENTED |
-| Provider independence attestation | owner evidence bundle | Helius + Alchemy | Written owner attestation per §3.3 | **UNVERIFIED — OWNER DECISION REQUIRED** |
+| Provider independence attestation (`OD-2` / `BL-02`) | owner evidence bundle | Helius + Alchemy | Written attestations & independent assessment waived as `OD-2` / Gate 3 acceptance prerequisite per `GY-D5-OD2-RESOLUTION-001.md` (`DR-008`) | **`OWNER-RESOLVED`** (`BL-02`: **`OWNER-ACCEPTED RESIDUAL RISK — NOT TECHNICALLY VERIFIED`**; independence **`UNVERIFIED`**) |
 | Explicit cluster/genesis-hash pin | (proposed) | n/a | See §4.1/§6 | **OWNER DECISION REQUIRED** (not implemented) |
 
 ## 6. Unresolved owner decisions
 
-1. **Provider-independence attestation (BL-02):** written owner record per §3.3.
-   Blocks D5 gate 3. Status: OWNER DECISION REQUIRED (evidence), then VERIFIED
-   by independent review.
+1. **Provider-independence residual-risk disposition (`OD-2` / `BL-02`):**
+   **`OWNER-RESOLVED`** (2026-12-11, `GY-D5-OD2-RESOLUTION-001.md` / `DR-008`).
+   `BL-02` is **`OWNER-ACCEPTED RESIDUAL RISK — NOT TECHNICALLY VERIFIED`**;
+   written provider attestations and independent infrastructure assessment are
+   **`WAIVED AS ACCEPTANCE PREREQUISITE BY OWNER DECISION`**, while underlying
+   infrastructure independence remains **`UNVERIFIED`**.
 2. **Secret provisioning:** `SNAPSHOTTER_RPC_URL` and `GY_REVALIDATION_RPC_URL`
    must be provisioned and their presence demonstrated via the workflows'
    fail-closed gates only. Status: UNVERIFIED.

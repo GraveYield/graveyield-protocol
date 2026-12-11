@@ -63,7 +63,7 @@ The governed LP token program for this candidate pool is **Classic SPL Token** (
 
 - **Producer (`grave-snapshotter-cli`):** Helius via Actions secret `SNAPSHOTTER_RPC_URL` (referenced by secret name only; required on `GraveYield/graveyield-protocol` for producer execution and on `GraveYield/grave-indexer` for the fail-closed endpoint-independence guard in `publish-claims-artifact.yml`).
 - **Independent revalidator (`grave-indexer`):** Alchemy via Actions secret `GY_REVALIDATION_RPC_URL` (referenced by secret name only).
-- **Selection is not independence:** Recording this Helius/Alchemy provider allocation does **not** establish or attest underlying infrastructure independence. **`OD-2` / `BL-02` remains separately OPEN / UNVERIFIED** until provider-issued written responses, completed `OWNER-REQUIRED` fields in [`../ops/d5-run-preparation/provider-independence-attestation-DRAFT.md`](../ops/d5-run-preparation/provider-independence-attestation-DRAFT.md), and independent assessment are completed.
+- **Selection is not independence:** Recording this Helius/Alchemy provider allocation does **not** establish or attest underlying infrastructure independence. Under [`GY-D5-OD2-RESOLUTION-001.md`](GY-D5-OD2-RESOLUTION-001.md) (`DR-008`, 2026-12-11), **`OD-2`** is **`OWNER-RESOLVED`** (residual infrastructure-dependency risk accepted), **`BL-02`** is **`OWNER-ACCEPTED RESIDUAL RISK — NOT TECHNICALLY VERIFIED`**, written provider attestations and independent infrastructure assessment are **`WAIVED AS ACCEPTANCE PREREQUISITE BY OWNER DECISION`**, and underlying provider infrastructure independence remains **`UNVERIFIED`**.
 - **Credential hygiene:** No endpoint URLs, API keys, credentials, secret values, or provider account details are recorded or requested here.
 
 ### 2.4 Cluster Identity Boundary (Target Selection vs. Runtime Enforcement)
@@ -104,7 +104,7 @@ Closing parameter fixation under `OD-4` does **not** close Phase 0 of [`../ops/d
 | Item | Precondition / Blocker | Status |
 |---|---|---|
 | `OD-1` / `BL-04` (`RC-0.1`) | Independent agent-reviewer qualification closure, external assessment, and operational verification of `GraveYield / D5 / Evidence Archive` + separate encrypted backup | **PARTIALLY VERIFIED** (not closed) |
-| `OD-2` / `BL-02` (`RC-0.2`) | Helius / Alchemy infrastructure-independence written attestations (`OWNER-REQUIRED` fields) and independent assessment | **OPEN / UNVERIFIED** |
+| `OD-2` / `BL-02` (`RC-0.2`) | Helius / Alchemy provider infrastructure-independence residual risk (`GY-D5-OD2-RESOLUTION-001.md` / `DR-008`) | **`OWNER-RESOLVED`** (`BL-02`: **`OWNER-ACCEPTED RESIDUAL RISK — NOT TECHNICALLY VERIFIED`**; infrastructure independence **`UNVERIFIED`**; attestations & independent assessment **`WAIVED AS ACCEPTANCE PREREQUISITE BY OWNER DECISION`**) |
 | `RC-0.3` (`BL-02`, `BL-03`) | Live workflow secret reconciliation (including `GY_CLAIMS_GITHUB_TOKEN` disposition) and fail-closed secret-presence verification only (no credential readback) | **UNVERIFIED** |
 | `OD-8` / `BL-03` (`RC-0.4`) | Effective `graveyield-protocol` `main` repository ruleset / branch-protection verification (read-only; no unauthorized ruleset changes) | **UNVERIFIED** |
 | `OD-3` / `BL-05` (`RC-0.5`) | Complete FISHIN/WSOL LP-holder inventory, custody reconciliation, and owner-approved + independently reviewed `gy.sink-ledger.v1` exclusion ledger (dedicated single-signature treasury selection preserved and not reopened) | **OPEN / UNVERIFIED** |
