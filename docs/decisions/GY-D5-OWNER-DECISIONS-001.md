@@ -6,7 +6,8 @@
 - **Status:** **OWNER-SETTLED DECISIONS RECORDED (Operational Verification, Evidence, and Execution Gates Remain Open)**
 - **Execution Classification:** Category A only (documentation & governance record — zero public-cluster interaction)
 - **Governing baseline inspected:** `GraveYield/graveyield-protocol` `main @ 90a9d8bae30f48e92773c883a7ee76ac9c80bcdb`
-- **Append-only addendum (`DR-006`, 2026-12-10):** See [§5](#5-addendum--owner-approved-d5-decisions-2026-12-10-dr-006) (inspected at `GraveYield/graveyield-protocol` `main @ ec5efd7e12dfaadec661633804bbe5ee81de76b4`, after PR #144 `61b22ae715f18cd66c7986288f1eb97c9ca28050`). Sections §§1–4 below preserve the original 2026-12-09 (`DR-005`, PR #144) record untouched for historical auditability.
+- **Append-only addendum (`DR-006`, 2026-12-10):** See [§5](#5-addendum--owner-approved-d5-decisions-2026-12-10-dr-006)
+- **Append-only addendum (`DR-008`, 2026-12-11):** See [§7](#7-addendum--od-2-owner-acceptance-of-provider-infrastructure-residual-risk-2026-12-11-dr-008) (full record: [`GY-D5-OD2-RESOLUTION-001.md`](GY-D5-OD2-RESOLUTION-001.md)) (inspected at `GraveYield/graveyield-protocol` `main @ ec5efd7e12dfaadec661633804bbe5ee81de76b4`, after PR #144 `61b22ae715f18cd66c7986288f1eb97c9ca28050`). Sections §§1–4 below preserve the original 2026-12-09 (`DR-005`, PR #144) record untouched for historical auditability.
 - **Companion records (preserved untouched):**
   - [`GY-D5-AGENT-REVIEW-001.md`](GY-D5-AGENT-REVIEW-001.md) (Independent agent-review amendment, D5 Gate 9, rev 2)
   - [`../ops/d5-run-preparation/rpc-provider-allocation.md`](../ops/d5-run-preparation/rpc-provider-allocation.md) (`GY-D5-TRACK-B-001`, RPC provider allocation)
@@ -331,3 +332,13 @@ Recording these 2026-12-10 owner decisions is strictly **Category A** documentat
 ### 6.3 D5 Operational Acceptance Impact
 - **D5 Gate Status:** Unchanged at **`0 of 9` gates fully passed** (`0` Verified / `6` Partially verified / `2` Not verified / `1` Not verified/Blocked).
 - **Non-Authorization:** This update grants zero operational authorization (`OD-5`, `OD-6`, `OD-7`, public RPC calls, deployments, and transactions remain `BLOCKED`).
+
+---
+
+## 7. Addendum — OD-2 Owner Acceptance of Provider Infrastructure Residual Risk (2026-12-11, `DR-008`)
+
+- **Authoritative Decision Record:** [`GY-D5-OD2-RESOLUTION-001.md`](GY-D5-OD2-RESOLUTION-001.md) (`DR-008` in [`../DECISIONS.md`](../DECISIONS.md))
+- **Approval Date:** 2026-12-11 (UTC+8)
+- **Historical Preservation:** Sections §§1–6 above are preserved untouched as historical records.
+- **Decision Summary:** The protocol owner explicitly resolves **`OD-2`** by accepting the residual risk that **Helius** (`SNAPSHOTTER_RPC_URL` in `GraveYield/graveyield-protocol` and `GraveYield/grave-indexer`) and **Alchemy** (`GY_REVALIDATION_RPC_URL` in `GraveYield/grave-indexer`) may share underlying infrastructure or upstream dependencies. No provider replacement, plan upgrade, endpoint change, or credential rotation is authorized.
+- **Waiver & Status Distinctions:** Written provider-infrastructure attestations and an independent assessment of underlying provider infrastructure independence are **waived as prerequisites for `OD-2` acceptance** under the current D5 profile (superseding only those `OD-2` / `BL-02` attestation prerequisites for Gate 3). **`OD-2`** is **`OWNER-RESOLVED`** (residual infrastructure-dependency risk accepted); **`BL-02`** is **`OWNER-ACCEPTED RESIDUAL RISK — NOT TECHNICALLY VERIFIED`**; provider infrastructure independence remains **`UNVERIFIED`**; provider attestations and independent infrastructure assessment are **`WAIVED AS ACCEPTANCE PREREQUISITE BY OWNER DECISION`**; and **`D5`** operational acceptance remains **`OPEN`** at **`0/9`** gates with zero operational authorization granted.
