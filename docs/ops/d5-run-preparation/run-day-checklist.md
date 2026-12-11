@@ -57,7 +57,7 @@
 
 ---
 
-## Phase 0 — Standing preconditions (all owner-gated; none exist today)
+## Phase 0 — Standing preconditions (owner-gated; see individual status below)
 
 Every item below is a hard precondition from the blocker-closure plan
 scheduling checkpoint (§6). Verify each against its decision record, never
