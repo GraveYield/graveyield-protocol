@@ -102,7 +102,7 @@ jobs:
           fi
 
       - name: Open reviewable PR (never auto-merge)
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           branch: security/daily-guard
