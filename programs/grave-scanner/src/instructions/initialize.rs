@@ -65,6 +65,10 @@ pub fn handler(ctx: Context<Initialize>, params: InitializeParams) -> Result<()>
     cfg.price_collapse_bps = if params.price_collapse_bps == 0 {
         DEFAULT_PRICE_COLLAPSE_BPS
     } else {
+        require!(
+            params.price_collapse_bps <= 10_000,
+            GraveScannerError::InvariantViolation
+        );
         params.price_collapse_bps
     };
     cfg.min_tvl_lamports = if params.min_tvl_lamports == 0 {
