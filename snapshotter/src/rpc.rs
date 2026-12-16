@@ -23,7 +23,7 @@
 //     with `minContextSlot` set to the anchor slot, so a node that cannot
 //     serve at least the anchored state fails the request instead of
 //     silently enumerating older data.
-//   * `final_supply` re-reads the mint through a raw `getAccountInfo`
+//   * `final_supply` re-reads the mint through `get_account_with_config`
 //     carrying the same commitment AND `minContextSlot` (the stock
 //     `get_account_with_commitment` helper cannot express a minimum
 //     context slot), and refuses a served slot older than the anchor.
@@ -38,13 +38,10 @@
 // provably equal to it. Holder-level revalidation is the separate P2
 // control and is NOT claimed here.
 
-use serde_json::json;
 use solana_account_decoder_client_types::UiAccountEncoding;
 use solana_client::rpc_client::RpcClient;
 use solana_client::rpc_config::{RpcAccountInfoConfig, RpcProgramAccountsConfig};
 use solana_client::rpc_filter::{Memcmp, RpcFilterType};
-use solana_client::rpc_request::RpcRequest;
-use solana_client::rpc_response::Response;
 use solana_commitment_config::{CommitmentConfig, CommitmentLevel};
 use solana_sdk::account::Account;
 use solana_sdk::pubkey::Pubkey;
@@ -138,19 +135,13 @@ fn gpa_config(
 /// stock `get_account_with_commitment` helper cannot express a minimum
 /// context slot, so the request is issued through the client's raw `send`
 /// with exactly these parameters (shape pinned by test).
-fn account_info_params(
-    lp_mint: &Pubkey,
-    commitment: CommitmentConfig,
-    min_context_slot: u64,
-) -> serde_json::Value {
-    json!([
-        lp_mint.to_string(),
-        {
-            "encoding": "base64",
-            "commitment": commitment.commitment.to_string(),
-            "minContextSlot": min_context_slot,
-        }
-    ])
+fn account_info_config(commitment: CommitmentConfig, min_context_slot: u64) -> RpcAccountInfoConfig {
+    RpcAccountInfoConfig {
+        encoding: Some(UiAccountEncoding::Base64),
+        data_slice: None,
+        commitment: Some(commitment),
+        min_context_slot: Some(min_context_slot),
+    }
 }
 
 /// Filters selecting every classic SPL token account of `lp_mint`:
@@ -332,14 +323,9 @@ impl LpAccountSource for RpcLpAccountSource {
         lp_mint: &Pubkey,
         min_context_slot: u64,
     ) -> Result<MintSupply, SnapshotError> {
-        let response: Response<Option<Account>> = self
+        let response = self
             .client
-            .send(
-                RpcRequest::Custom {
-                    method: "getAccountInfo",
-                },
-                account_info_params(lp_mint, self.commitment, min_context_slot),
-            )
+            .get_account_with_config(lp_mint, account_info_config(self.commitment, min_context_slot))
             .map_err(|e| SnapshotError::Source(e.to_string()))?;
         if response.context.slot < min_context_slot {
             return Err(SnapshotError::StaleState {
@@ -415,6 +401,7 @@ impl LockedLpEvidence for RpcLockedLpEvidence {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     use solana_sdk::pubkey::Pubkey;
 
     fn mint() -> Pubkey {
@@ -495,18 +482,16 @@ mod tests {
     }
 
     #[test]
-    fn account_info_params_pin_commitment_and_min_context_slot() {
-        // The post-enumeration re-read rides a raw getAccountInfo with the
-        // same commitment and minContextSlot the enumeration used.
-        let params = account_info_params(&mint(), parse_commitment("confirmed").unwrap(), 123_456);
-        assert_eq!(params[0], json!(mint().to_string()));
-        assert_eq!(params[1]["commitment"], json!("confirmed"));
-        assert_eq!(params[1]["minContextSlot"], json!(123_456));
-        assert_eq!(params[1]["encoding"], json!("base64"));
-
-        let params = account_info_params(&mint(), parse_commitment("finalized").unwrap(), 9);
-        assert_eq!(params[1]["commitment"], json!("finalized"));
-        assert_eq!(params[1]["minContextSlot"], json!(9));
+    fn account_info_config_pins_commitment_and_min_context_slot() {
+        let c1 = account_info_config(parse_commitment("confirmed").unwrap(), 123_456);
+        let j1 = serde_json::to_value(&c1).unwrap();
+        assert_eq!(j1["commitment"], json!("confirmed"));
+        assert_eq!(j1["minContextSlot"], json!(123_456));
+        assert_eq!(j1["encoding"], json!("base64"));
+        let c2 = account_info_config(parse_commitment("finalized").unwrap(), 9);
+        let j2 = serde_json::to_value(&c2).unwrap();
+        assert_eq!(j2["commitment"], json!("finalized"));
+        assert_eq!(j2["minContextSlot"], json!(9));
     }
 
     #[test]
