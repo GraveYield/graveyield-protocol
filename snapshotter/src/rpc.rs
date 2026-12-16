@@ -135,7 +135,10 @@ fn gpa_config(
 /// stock `get_account_with_commitment` helper cannot express a minimum
 /// context slot, so the request is issued through the client's raw `send`
 /// with exactly these parameters (shape pinned by test).
-fn account_info_config(commitment: CommitmentConfig, min_context_slot: u64) -> RpcAccountInfoConfig {
+fn account_info_config(
+    commitment: CommitmentConfig,
+    min_context_slot: u64,
+) -> RpcAccountInfoConfig {
     RpcAccountInfoConfig {
         encoding: Some(UiAccountEncoding::Base64),
         data_slice: None,
@@ -323,9 +326,13 @@ impl LpAccountSource for RpcLpAccountSource {
         lp_mint: &Pubkey,
         min_context_slot: u64,
     ) -> Result<MintSupply, SnapshotError> {
+        #[allow(deprecated)]
         let response = self
             .client
-            .get_account_with_config(lp_mint, account_info_config(self.commitment, min_context_slot))
+            .get_account_with_config(
+                lp_mint,
+                account_info_config(self.commitment, min_context_slot),
+            )
             .map_err(|e| SnapshotError::Source(e.to_string()))?;
         if response.context.slot < min_context_slot {
             return Err(SnapshotError::StaleState {
