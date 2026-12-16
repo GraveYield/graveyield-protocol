@@ -1,0 +1,164 @@
+{
+  "schema": "gy.locker-screening.v2",
+  "run_id": "gy-rb05-fishin-wsol-2026-12-16-01",
+  "pool": {
+    "address": "B8XWXwV9gdt1VtCKEHW8TiwcVr6484z85dAajHUN28tP",
+    "amm_program": "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+    "lp_mint": "CcvFqe6zmj7FbESrLkcgFkqbhRyXLPpfzGVdyGp7SaVB",
+    "token_program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "cluster": "solana-mainnet-beta (5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d; D5 production parameter per DR-007)"
+  },
+  "rpc": {
+    "endpoint_identity": "mainnet.helius-rpc.com (Helius SNAPSHOTTER_RPC_URL; credentials omitted)",
+    "commitment": "finalized",
+    "request_timestamps": [
+      "2026-12-16T07:52:42.936Z",
+      "2026-12-16T07:52:43.742Z",
+      "2026-12-16T07:52:43.859Z",
+      "2026-12-16T07:52:43.957Z",
+      "2026-12-16T07:52:44.117Z",
+      "2026-12-16T07:52:44.264Z"
+    ],
+    "response_slots": [482128977, 482128977, 482128978, 482128978, 482128979, 482128980]
+  },
+  "inventory": {
+    "version": "1.0.0",
+    "sha256": "3cf6e6a386cd5c9f91270f475b3b617033d7b9f028973626a4c295727d0a832a"
+  },
+  "token_program_coverage": {
+    "mint_program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "mint_program_determination_evidence": "getAccountInfo(CcvFqe6zmj7FbESrLkcgFkqbhRyXLPpfzGVdyGp7SaVB, finalized) at slot 482128978 returned owner=TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA (Classic SPL Token); raw_response_sha256=8dda9ef821445801779bb28640237aa10cbed8672142432055bac1ce8d3d9405.",
+    "cross_program_query_result": "getProgramAccounts(TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb, memcmp offset=0 bytes=CcvFqe6zmj7FbESrLkcgFkqbhRyXLPpfzGVdyGp7SaVB, finalized) at slot 482128979 returned 0 accounts; raw_response_sha256=980b56d678d120715bf44a2ad8c42b1c37ce11aa6d4ef09335d2a0ee5bf9558b.",
+    "token2022_extensions": null,
+    "account_validation": "All 7 returned accounts from getProgramAccounts(TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA, dataSize=165, memcmp offset=0 bytes=CcvFqe6zmj7FbESrLkcgFkqbhRyXLPpfzGVdyGp7SaVB) at slot 482128978 passed R4 step 5 checks: owner_program=TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA, mint=CcvFqe6zmj7FbESrLkcgFkqbhRyXLPpfzGVdyGp7SaVB, data_len=165, state=Initialized, total raw balance=5812953404769 (matches sealed EXT-01 supply); raw_response_sha256=ec2a140b7c48654663d137503fd8b65e449f274cd30f89c8177e991ec2c3e3ef."
+  },
+  "uncx_check": {
+    "marker_pda": "EegFmospkEF9ETBrcYa99oXCLpcybuVfxKxZJ6EzNgRQ",
+    "marker_present": false,
+    "raw_response_sha256": "d712fca8a3aa9980f9351d86b221796a4d46d46051647cecaf467c335185e8cf",
+    "token_lock_evidence_sha256": null
+  },
+  "per_locker_queries": [
+    {
+      "program_id": "GsSCS3vPWrtJ5Y9aEVVT65fmrex5P5RGHXdZvsdbWgfo",
+      "filters": [
+        {
+          "dataSize": 146
+        },
+        {
+          "memcmp": {
+            "offset": 41,
+            "bytes": "CcvFqe6zmj7FbESrLkcgFkqbhRyXLPpfzGVdyGp7SaVB"
+          }
+        }
+      ],
+      "result": "0 UNCX TokenLock accounts returned at finalized slot 482128977 (complete unpaginated getProgramAccounts response; no pagination truncation). Streamflow, Team Finance, and PinkSale are candidate_unverified (program_id: null) in locker-inventory.json v1.0.0 and were not queried per R1/R3.",
+      "raw_response_sha256": "334a4c8a55b988fc175c8574c3153f02593a2e0855f89017105ac6e4f96936c8"
+    }
+  ],
+  "generic_custody": {
+    "enumeration": "Full unpaginated getProgramAccounts enumeration against Classic SPL Token (TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA, dataSize=165, memcmp offset=0 = LP mint) at finalized slot 482128978 (7 valid Initialized accounts, sum 5812953404769, sha256=ec2a140b7c48654663d137503fd8b65e449f274cd30f89c8177e991ec2c3e3ef), followed by finalized getMultipleAccounts on all 7 unique owner pubkeys at slot 482128980 (sha256=6686a48e133993964d8cceca6553989685f9a535aa705660e2ecdc1216d65a73).",
+    "owners": [
+      {
+        "owner": "2mtUzpN8w43earrFVt3pZR6PxK1dHEu2LyHXmsUr6jSL",
+        "classification": "known_holder_wallet",
+        "basis": "Finalized getMultipleAccounts at slot 482128980 confirmed exists=true, owner_program=11111111111111111111111111111111 (System Program), executable=false, data_len=0 (on-curve EOA; canonical ATA reconciled under DR-010 / EXT-01 with zero GraveYield affiliation).",
+        "derivation_evidence": null
+      },
+      {
+        "owner": "35NqjwgJrnMJtwV7oUCJjK1BcoboBJaMGKxQSQTjktf2",
+        "classification": "known_holder_wallet",
+        "basis": "Finalized getMultipleAccounts at slot 482128980 confirmed exists=true, owner_program=11111111111111111111111111111111 (System Program), executable=false, data_len=0 (on-curve EOA; canonical ATA reconciled under DR-010 / EXT-01 with zero GraveYield affiliation).",
+        "derivation_evidence": null
+      },
+      {
+        "owner": "3htynSL6TLh6UYxHSuqRWWEUJZjXKsrAbcaBRQjTRWa5",
+        "classification": "known_holder_wallet",
+        "basis": "Finalized getMultipleAccounts at slot 482128980 confirmed exists=true, owner_program=11111111111111111111111111111111 (System Program), executable=false, data_len=0 (on-curve EOA; canonical ATA reconciled under DR-010 / EXT-01 with zero GraveYield affiliation).",
+        "derivation_evidence": null
+      },
+      {
+        "owner": "43fqBEUN2MGSfUHNU1Jupemy1QpLxnivCE2CnsEF4HvK",
+        "classification": "known_holder_wallet",
+        "basis": "Finalized getMultipleAccounts at slot 482128980 confirmed exists=true, owner_program=11111111111111111111111111111111 (System Program), executable=false, data_len=0 (on-curve EOA; canonical ATA reconciled under DR-010 / EXT-01 with zero GraveYield affiliation).",
+        "derivation_evidence": null
+      },
+      {
+        "owner": "63533ciVqXV5mXxG95ZXUxHj979e2Cn4PEW8XjpkNF6L",
+        "classification": "known_holder_wallet",
+        "basis": "Finalized getMultipleAccounts at slot 482128980 confirmed exists=true, owner_program=11111111111111111111111111111111 (System Program), executable=false, data_len=0 (on-curve EOA; canonical ATA reconciled under DR-010 / EXT-01 with zero GraveYield affiliation).",
+        "derivation_evidence": null
+      },
+      {
+        "owner": "BPbyR1K8b3JYhVqYbJYnSxCPqzB4crbESjWxVDy1QtHg",
+        "classification": "known_holder_wallet",
+        "basis": "Finalized getMultipleAccounts at slot 482128980 confirmed exists=true, owner_program=11111111111111111111111111111111 (System Program), executable=false, data_len=0 (on-curve EOA; canonical ATA reconciled under DR-010 / EXT-01 with zero GraveYield affiliation).",
+        "derivation_evidence": null
+      },
+      {
+        "owner": "BhtYi9LnjTYo2kSV9UppNdwRCK7H8wdHLEeW6CcUj8Wt",
+        "classification": "known_holder_wallet",
+        "basis": "Finalized getMultipleAccounts at slot 482128980 confirmed exists=true, owner_program=11111111111111111111111111111111 (System Program), executable=false, data_len=0 (on-curve EOA; canonical ATA reconciled under DR-010 / EXT-01 with zero GraveYield affiliation).",
+        "derivation_evidence": null
+      }
+    ]
+  },
+  "snapshotter_cross_check": null,
+  "determination": "QUALIFIED_PASS_WITHIN_QUERIED_INVENTORY",
+  "disqualifying_evidence": null,
+  "limitations_acknowledgement": "Best-effort screening against a ratified inventory — not universal detection.",
+  "operator": {
+    "identity": "sethoshi18 (GraveYield protocol owner & sole designated D5 operator)",
+    "signature": "Operator-executed finalized RPC capture on 2026-12-16 (slots 482128977-482128980; local evidence bundle ~/rb05-evidence/2026-12-16-fishin-wsol/) and PR commit authorship by sethoshi18."
+  },
+  "retention_date": "Certification lifetime plus at least 2 years (per GY-OPS-RB-05 R7 and DR-005 / DR-009; earliest floor 2028-12-16).",
+  "reviewer_attestation": {
+    "reviewer_kind": "independent-agent",
+    "reviewed_at": "2026-12-16T07:58:00Z",
+    "agent_identity": "Gemini Agent (fresh memory-isolated invocation per DR-009)",
+    "agent_model_version": "Gemini Neon 4",
+    "reviewer_invocation_identity": "fresh-context-rb05-fishin-wsol-2026-12-16-01",
+    "review_scope": "Reviewed GY-OPS-RB-05 v1.1.0 R2-R4 operator captures (slots 482128977-482128980), UNCX GlobalLpMintMarker PDA derivation (EegFmospkEF9ETBrcYa99oXCLpcybuVfxKxZJ6EzNgRQ, bump 254), Classic SPL + Token-2022 cross-program coverage, 7/7 System Program EOA custody classifications, mandatory limitations wording, and frozen pre-review digests.",
+    "review_procedure": {
+      "name": "GY-OPS-RB-05 R8 Independent-Agent Review Procedure",
+      "version": "1.1.0",
+      "digest_sha256": "da6da326e4c923ca5a4565b4df60b814a6bfa6f0ee5438bde6161b9d90b5783f"
+    },
+    "evidence_bundle_digest_sha256": "3f4df2bd72d94ffa55f73726e295677da19cdac6fb59843af2162885a6163041",
+    "evidence_artifact_digests": [
+      {
+        "name": "03-reconciliation/gy-locker-screening-gy-rb05-fishin-wsol-2026-12-16-01.json",
+        "sha256": "2d93678ee5c26a040d3c1a3e0f306c01793317397d137f5e16aebcceb6ce8029"
+      },
+      {
+        "name": "01_uncx_marker.json",
+        "sha256": "d712fca8a3aa9980f9351d86b221796a4d46d46051647cecaf467c335185e8cf"
+      },
+      {
+        "name": "02_uncx_token_locks.json",
+        "sha256": "334a4c8a55b988fc175c8574c3153f02593a2e0855f89017105ac6e4f96936c8"
+      },
+      {
+        "name": "03_lp_mint.json",
+        "sha256": "8dda9ef821445801779bb28640237aa10cbed8672142432055bac1ce8d3d9405"
+      },
+      {
+        "name": "04_spl_token_accounts.json",
+        "sha256": "ec2a140b7c48654663d137503fd8b65e449f274cd30f89c8177e991ec2c3e3ef"
+      },
+      {
+        "name": "05_t22_cross_program.json",
+        "sha256": "980b56d678d120715bf44a2ad8c42b1c37ce11aa6d4ef09335d2a0ee5bf9558b"
+      },
+      {
+        "name": "06_owner_accounts.json",
+        "sha256": "6686a48e133993964d8cceca6553989685f9a535aa705660e2ecdc1216d65a73"
+      }
+    ],
+    "findings": "No disqualifying findings: UNCX marker absent, 0 UNCX TokenLock accounts, 0 Token-2022 cross-program accounts, 7/7 Classic SPL holders verified as System Program EOAs (0 PDAs, 0 unknown custodians). What was NOT witnessed: zero live RPC calls by reviewer; operator-recorded authenticity rests on sethoshi18 and mainnet.helius-rpc.com; Streamflow, Team Finance, and PinkSale are candidate_unverified (program_id: null) in locker-inventory.json v1.0.0 and were not queried; 3-slot spread (482128977-482128980) is not guaranteed atomic; verbatim R8 report cited pre-canonicalization draft bundle path 03-locker-screening/locker-screening.json over the identical 6 finalized RPC captures (owner accepted without re-invocation).",
+    "verdict": "CONCUR with QUALIFIED_PASS_WITHIN_QUERIED_INVENTORY",
+    "attestation_record_digest_sha256": "5c6a8033ae834c1244f007f653a84eb2a40fe6885851f42244df12e04e6317ee",
+    "integrity_limits_note": "Digests in this attestation are integrity references only: they detect record tampering but do not authenticate the reviewer's identity or independence and are not cryptographic signatures. This attestation is not a human signature. Owner approval is a separate, owner-only act and is not granted by this verdict."
+  },
+  "manifest_sha256": "7714049b4fec9fca9e3cc26621924c4dfa0096e104e9eea697480463667aa253"
+}
