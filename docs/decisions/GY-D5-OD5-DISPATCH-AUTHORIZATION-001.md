@@ -56,3 +56,10 @@ Protocol owner `sethoshi18` explicitly authorizes **exactly ONE (1)** genuine re
   - Does **not** authorize `OD-6` (`RC-0.9` / `BL-08` `publish-claims-artifact.yml` publication), `OD-7` final D5 operational acceptance, any on-chain transaction, any Devnet/Testnet/Mainnet deployment, or activating `GY_CLAIMS_ACTIONABILITY_GATE` (remains **`OFF`**).
   - Does **not** mark any D5 gate `PASS`; D5 operational acceptance remains **`0 of 9` gates passed (`NOT READY`)** until Phase 3–6 evidence and independent review complete.
   - `OD-2` infrastructure independence remains **`UNVERIFIED`** (`DR-008`); `OD-1` Drive archive + separate encrypted backup remain **`UNVERIFIED — MANDATORY PRE-GATE-9 VERIFICATION ITEM`** (`DR-009`).
+
+## 4. Amendment 1 (2026-12-16) — Replacement Producer Dispatch Authorization (Run #2)
+
+- **Prior Attempt Disposition:** Producer Run #1 (`run_id: 49766052737`, `head_sha: 866c02706a165e0ae9d65f3583576305e035ea60`) failed in Step 9 (`final_supply` `UiAccount` base64 deserialization); no claims artifact was sealed.
+- **Remediation Merged:** Fixed in PR #171 (`2d722543e7190ce0918c914b1e4e87905503f497`, 19/19 active CI checks passed).
+- **Replacement Authorization:** Protocol owner `sethoshi18` explicitly authorizes **exactly ONE (1) replacement genuine read-only dispatch (Run #2)** of `.github/workflows/claims-snapshot.yml` (`grave-snapshotter-cli`) on `refs/heads/main` (post-Amendment-1 merge commit) using the identical immutable `DR-007` / `DR-010` parameters in Section 2 and the exact-byte `sink_ledger` transport rule.
+- **Unchanged Boundaries:** All Section 3 authorized scope (`RC-3.1`–`RC-3.4`, `RC-4.1`–`RC-4.3`) and non-authorization boundaries (`OD-6`, `OD-7`, `GY_CLAIMS_ACTIONABILITY_GATE=OFF`, `OD-2` `UNVERIFIED`, `OD-1` Drive archive `UNVERIFIED`, D5 `0 of 9`) remain strictly in force.
