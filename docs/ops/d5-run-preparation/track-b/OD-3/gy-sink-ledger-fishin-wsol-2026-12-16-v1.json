@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "ledger_id": "gy-sink-ledger-fishin-wsol-2026-12-16-v1",
+  "pool_address": "B8XWXwV9gdt1VtCKEHW8TiwcVr6484z85dAajHUN28tP",
+  "amm_program_id": "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+  "lp_mint": "CcvFqe6zmj7FbESrLkcgFkqbhRyXLPpfzGVdyGp7SaVB",
+  "entries": []
+}
