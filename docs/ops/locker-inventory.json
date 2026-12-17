@@ -1,12 +1,12 @@
 {
   "schema": "gy.locker-inventory.v1",
-  "version": "1.0.0",
-  "status": "M1 owner-ratified scope; only UNCX adapter verified in repository",
+  "version": "1.1.0",
+  "status": "Post-D5 owner-ratified scope (DR-003 / Q-04): UNCX verified in-repository; Streamflow Timelock verified against official upstream SDKs for off-chain R3 screening; Team Finance and PinkSale remain candidate_unverified",
   "ratification": {
     "decision": "DR-003",
-    "date": "2026-11-19",
+    "date": "2026-12-17",
     "scope": "protocol-wide",
-    "limitation": "Best-effort screening against a ratified inventory \u2014 not universal detection."
+    "limitation": "Best-effort screening against a ratified inventory — not universal detection."
   },
   "entries": [
     {
@@ -24,7 +24,7 @@
             "pda": {
               "seeds": [
                 "global_lp_tracker",
-                "<amm_id> \u2014 the 32-byte Raydium AMM V4 pool (AmmInfo) address"
+                "<amm_id> — the 32-byte Raydium AMM V4 pool (AmmInfo) address"
               ],
               "derivation": "Pubkey::find_program_address([b\"global_lp_tracker\", amm_id], program_id)"
             },
@@ -39,7 +39,7 @@
             "pda": {
               "seeds": [
                 "uncx_locker",
-                "<lock_global_id> \u2014 u64 little-endian; sequential global ids, not derivable from the LP mint alone"
+                "<lock_global_id> — u64 little-endian; sequential global ids, not derivable from the LP mint alone"
               ],
               "derivation": "Pubkey::find_program_address([b\"uncx_locker\", lock_global_id.to_le_bytes()], program_id)"
             },
@@ -63,36 +63,89 @@
           }
         ],
         "source_evidence": [
-          "programs/grave-scanner/src/adapters/locker.rs \u2014 in-repository UNCX adapter: PROGRAM_ID, discriminators, PDA seeds, sizes, offsets, and strict account validation",
-          "programs/grave-scanner/src/adapters/locker.rs #[cfg(test)] mainnet vectors \u2014 real mainnet PDA derivation pins; layouts verified against live mainnet accounts (125 locks, 74 pools)",
-          "github.com/uncx-network/raydium-amm-lp-locker \u2014 official upstream source (accounts_ix/lock_lp.rs seed prefixes)"
+          "programs/grave-scanner/src/adapters/locker.rs — in-repository UNCX adapter: PROGRAM_ID, discriminators, PDA seeds, sizes, offsets, and strict account validation",
+          "programs/grave-scanner/src/adapters/locker.rs #[cfg(test)] mainnet vectors — real mainnet PDA derivation pins; layouts verified against live mainnet accounts (125 locks, 74 pools)",
+          "github.com/uncx-network/raydium-amm-lp-locker — official upstream source (accounts_ix/lock_lp.rs seed prefixes)"
         ],
         "validation_date": "2026-10",
-        "ratifier": "project owner (DR-003 / GY-M1-ODR-001 \u2014 D-05, Q-04)",
+        "ratifier": "project owner (DR-003 / GY-M1-ODR-001 — D-05, Q-04)",
         "approval_timestamp": "2026-11-19"
       },
       "notes": "Use the exact adapter/PDA derivation and account validation implemented in programs/grave-scanner/src/adapters/locker.rs. Revalidate against the target fork state for each run."
     },
     {
-      "name": "Streamflow",
-      "program_id": null,
-      "status": "candidate_unverified",
-      "query_authoritative": false,
-      "notes": "Do not query using guessed identifiers or layouts. Confirm program ID, account model, discriminator, offsets, and filters before adding a ratified inventory version."
+      "name": "Streamflow Timelock",
+      "program_id": "strmRqUCoQUgGUan5YhzUZa6KqdzwX5L6FpUxfmKg5m",
+      "status": "verified_upstream_offchain",
+      "query_authoritative": true,
+      "ratification_details": {
+        "accounts": [
+          {
+            "account_type": "Contract (Streamflow Timelock stream metadata account; enumerated via getProgramAccounts in R3)",
+            "discriminator_hex": null,
+            "discriminator_derivation": "none (non-Anchor account per streamflow-finance/rust-sdk state.rs:99; offset 0..8 is u64 magic field)",
+            "account_size": 1104,
+            "pda": {
+              "seeds": [
+                "strm",
+                "<metadata_pubkey or old_metadata_pubkey> — escrow token account authority/vault PDA"
+              ],
+              "derivation": "Pubkey::find_program_address([b\"strm\", metadata_key.as_ref()], program_id) (escrow); v2 metadata PDA: Pubkey::find_program_address([b\"strm-met\", mint.as_ref(), payer.as_ref(), &nonce.to_be_bytes()], program_id)"
+            },
+            "offsets": {
+              "magic": 0,
+              "version": 8,
+              "created_at": 9,
+              "amount_withdrawn": 17,
+              "canceled_at": 25,
+              "end_time": 33,
+              "last_withdrawn_at": 41,
+              "sender": 49,
+              "sender_tokens": 81,
+              "recipient": 113,
+              "recipient_tokens": 145,
+              "mint": 177,
+              "escrow_tokens": 209,
+              "closed": 671,
+              "old_metadata": 714
+            },
+            "get_program_accounts_filters": [
+              {
+                "dataSize": 1104
+              },
+              {
+                "memcmp": {
+                  "offset": 177,
+                  "bytes": "<base58 LP mint>"
+                }
+              }
+            ]
+          }
+        ],
+        "source_evidence": [
+          "github.com/streamflow-finance/rust-sdk — programs/streamflow-sdk/src/lib.rs (mainnet declare_id! strmRqUCoQUgGUan5YhzUZa6KqdzwX5L6FpUxfmKg5m)",
+          "github.com/streamflow-finance/rust-sdk — programs/streamflow-sdk/src/state.rs (METADATA_LEN=1104, ESCROW_SEED_PREFIX=b\"strm\", METADATA_SEED_PREFIX=b\"strm-met\", #[repr(C)] Contract struct with no Anchor discriminator)",
+          "github.com/streamflow-finance/js-sdk — packages/stream/solana/constants.ts & StreamClient.ts (METADATA_ACC_SIZE=1104, STREAM_STRUCT_OFFSET_MINT=177, STREAM_STRUCT_OFFSET_CLOSED=671, getProgramAccounts filters)"
+        ],
+        "validation_date": "2026-12-17",
+        "ratifier": "project owner (DR-003 / Q-04 — v1.1.0 ratification)",
+        "approval_timestamp": "2026-12-17"
+      },
+      "notes": "Off-chain GY-OPS-RB-05 R3 screening only; no in-repository on-chain GraveScanner adapter exists for Streamflow. Any matched Contract with closed == 0 and non-zero escrow_tokens balance disqualifies under DR-003/D-05. Revalidate against target Mainnet/fork state before relying on a screening run."
     },
     {
       "name": "Team Finance",
       "program_id": null,
       "status": "candidate_unverified",
       "query_authoritative": false,
-      "notes": "Do not query using guessed identifiers or layouts. Confirm program ID, account model, discriminator, offsets, and filters before adding a ratified inventory version."
+      "notes": "No verifiable open-source Solana program ID or account layout/IDL is published. Do not query using guessed identifiers or layouts; non-inventory custodians remain covered by GY-OPS-RB-05 R4 generic LP-holder custody enumeration (unknown_custodian: disqualify)."
     },
     {
       "name": "PinkSale",
       "program_id": null,
       "status": "candidate_unverified",
       "query_authoritative": false,
-      "notes": "Do not query using guessed identifiers or layouts. Confirm program ID, account model, discriminator, offsets, and filters before adding a ratified inventory version."
+      "notes": "No verifiable open-source Solana PinkLock program ID or account layout/IDL is published. Do not query using guessed identifiers or layouts; non-inventory custodians remain covered by GY-OPS-RB-05 R4 generic LP-holder custody enumeration (unknown_custodian: disqualify)."
     }
   ],
   "policy": {

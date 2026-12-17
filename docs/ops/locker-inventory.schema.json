@@ -4,7 +4,14 @@
   "title": "GY locker inventory (gy.locker-inventory.v1)",
   "description": "Validation schema for the versioned locker inventory consumed by the manual locker-screening runbook (docs/ops/GY-OPS-RB-05.md, R1/R3). The ratified M1 inventory data is committed separately as docs/ops/locker-inventory.json and must validate against this schema before any screening run relies on it.",
   "type": "object",
-  "required": ["schema", "version", "status", "ratification", "entries", "policy"],
+  "required": [
+    "schema",
+    "version",
+    "status",
+    "ratification",
+    "entries",
+    "policy"
+  ],
   "additionalProperties": false,
   "properties": {
     "schema": {
@@ -21,7 +28,12 @@
     },
     "ratification": {
       "type": "object",
-      "required": ["decision", "date", "scope", "limitation"],
+      "required": [
+        "decision",
+        "date",
+        "scope",
+        "limitation"
+      ],
       "additionalProperties": false,
       "properties": {
         "decision": {
@@ -82,23 +94,35 @@
       "type": "integer",
       "minimum": -9007199254740991,
       "maximum": 9007199254740991,
-      "description": "Integer restricted to the interoperable safe-integer range -(2^53 - 1) <= n <= 2^53 - 1 (ECMAScript Number.MIN_SAFE_INTEGER / Number.MAX_SAFE_INTEGER) — the same supported integer subset defined for the manifest recipe in docs/ops/GY-OPS-RB-05.md R7. Values in this range are exactly representable as IEEE 754 doubles; anything outside is rejected (fail closed)."
+      "description": "Integer restricted to the interoperable safe-integer range -(2^53 - 1) <= n <= 2^53 - 1 (ECMAScript Number.MIN_SAFE_INTEGER / Number.MAX_SAFE_INTEGER) \u2014 the same supported integer subset defined for the manifest recipe in docs/ops/GY-OPS-RB-05.md R7. Values in this range are exactly representable as IEEE 754 doubles; anything outside is rejected (fail closed)."
     },
     "entry": {
       "type": "object",
-      "required": ["name", "program_id", "status", "query_authoritative"],
+      "required": [
+        "name",
+        "program_id",
+        "status",
+        "query_authoritative"
+      ],
       "additionalProperties": false,
       "properties": {
         "name": {
           "type": "string"
         },
         "program_id": {
-          "type": ["string", "null"],
+          "type": [
+            "string",
+            "null"
+          ],
           "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$",
           "description": "Base58 program ID. Must be null for unverified candidates; guessing is forbidden (R1)."
         },
         "status": {
-          "enum": ["verified_in_repository", "candidate_unverified"]
+          "enum": [
+            "verified_in_repository",
+            "verified_upstream_offchain",
+            "candidate_unverified"
+          ]
         },
         "query_authoritative": {
           "type": "boolean",
@@ -114,15 +138,24 @@
       "allOf": [
         {
           "if": {
-            "required": ["status"],
+            "required": [
+              "status"
+            ],
             "properties": {
               "status": {
-                "const": "verified_in_repository"
+                "enum": [
+                  "verified_in_repository",
+                  "verified_upstream_offchain"
+                ]
               }
             }
           },
           "then": {
-            "required": ["program_id", "query_authoritative", "ratification_details"],
+            "required": [
+              "program_id",
+              "query_authoritative",
+              "ratification_details"
+            ],
             "properties": {
               "program_id": {
                 "type": "string",
@@ -136,7 +169,9 @@
         },
         {
           "if": {
-            "required": ["status"],
+            "required": [
+              "status"
+            ],
             "properties": {
               "status": {
                 "const": "candidate_unverified"
@@ -159,7 +194,9 @@
         },
         {
           "if": {
-            "required": ["query_authoritative"],
+            "required": [
+              "query_authoritative"
+            ],
             "properties": {
               "query_authoritative": {
                 "const": true
@@ -167,7 +204,9 @@
             }
           },
           "then": {
-            "required": ["ratification_details"]
+            "required": [
+              "ratification_details"
+            ]
           },
           "else": {
             "properties": {
@@ -221,16 +260,24 @@
     },
     "account_spec": {
       "type": "object",
-      "required": ["account_type", "discriminator_hex", "discriminator_derivation", "account_size"],
+      "required": [
+        "account_type",
+        "discriminator_hex",
+        "discriminator_derivation",
+        "account_size"
+      ],
       "additionalProperties": false,
       "properties": {
         "account_type": {
           "type": "string"
         },
         "discriminator_hex": {
-          "type": "string",
+          "type": [
+            "string",
+            "null"
+          ],
           "pattern": "^[0-9a-f]{16}$",
-          "description": "8-byte account discriminator, lowercase hex."
+          "description": "8-byte account discriminator, lowercase hex, or null for verified non-Anchor accounts whose discriminator_derivation explicitly documents the absence of an Anchor discriminator."
         },
         "discriminator_derivation": {
           "type": "string",
@@ -242,7 +289,10 @@
         },
         "pda": {
           "type": "object",
-          "required": ["seeds", "derivation"],
+          "required": [
+            "seeds",
+            "derivation"
+          ],
           "additionalProperties": false,
           "properties": {
             "seeds": {
