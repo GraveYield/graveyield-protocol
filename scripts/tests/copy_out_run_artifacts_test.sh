@@ -194,6 +194,58 @@ for sc in two_artifacts expired_artifact foreign_run_artifact traversal_zip dup_
   start_case "$sc" "$sc" "01-producer-run-run-1000"; run_script -- 1000; assert_fail "$sc"
 done
 
+# ── 302 redirect Authorization-stripping (Track 1B) ──
+# Artifacts + logs return HTTP 302 to pre-signed loopback URLs; the target
+# rejects any request carrying an Authorization header with HTTP 400.
+start_case zip_redirect_ok zip_redirect_ok "01-producer-run-run-1000"
+run_script -- 1000
+assert_ok zip_redirect_ok
+# Verify production-mode redirect host allowlist directly (tight Azure Blob
+# regex + GitHub download suffixes; rejects arbitrary *.blob.core.windows.net,
+# http downgrade, quotes/backslashes, IP literals, and non-443 ports).
+python3 - "$SCRIPT" <<'PYEOF' && { echo "PASS zip_redirect_prod_allowlist"; PASS=$((PASS+1)); } || { echo "FAIL zip_redirect_prod_allowlist"; FAIL=$((FAIL+1)); }
+import os, re, subprocess, sys, tempfile
+
+src = open(sys.argv[1]).read()
+m = re.search(r"extract_and_validate_redirect_url\(\) \{.*?^PYEOF\n\}", src, re.S | re.M)
+assert m, "extract_and_validate_redirect_url not found"
+fn_body = m.group(0)
+
+def check(hdr_text, expect_ok):
+    with tempfile.NamedTemporaryFile("wb", delete=False) as tf:
+        tf.write(hdr_text.encode("latin-1"))
+        path = tf.name
+    try:
+        env = {"PATH": os.environ.get("PATH", ""), "GY_TEST_MODE": ""}
+        r = subprocess.run(
+            ["bash", "-c", fn_body + '\nextract_and_validate_redirect_url "$1"', "_", path],
+            env=env, capture_output=True, text=True,
+        )
+        ok = (r.returncode == 0)
+        if ok != expect_ok:
+            print(f"MISMATCH for {hdr_text!r}: got ok={ok}, want {expect_ok}, stderr={r.stderr!r}", file=sys.stderr)
+            sys.exit(1)
+    finally:
+        os.unlink(path)
+
+# Allowed production targets (including RFC 9110 no-space after colon)
+check("HTTP/2 302\r\nlocation:https://pipelinesghubeus1.actions.githubusercontent.com/art.zip?sig=abc\r\n\r\n", True)
+check("HTTP/2 302\r\nLocation: https://productionresultssa12.blob.core.windows.net/actions-results/a.zip?sv=1\r\n\r\n", True)
+check("HTTP/2 302\r\nLocation: https://release.objects.githubusercontent.com/f.zip\r\n\r\n", True)
+
+# Rejected production targets
+check("HTTP/2 302\r\nLocation: https://attacker.blob.core.windows.net/evil.zip\r\n\r\n", False)
+check("HTTP/2 302\r\nLocation: http://pipelinesghubeus1.actions.githubusercontent.com/art.zip\r\n\r\n", False)
+check("HTTP/2 302\r\nLocation: https://pipelinesghubeus1.actions.githubusercontent.com:8443/art.zip\r\n\r\n", False)
+check("HTTP/2 302\r\nLocation: https://127.0.0.1/art.zip\r\n\r\n", False)
+check('HTTP/2 302\r\nLocation: https://pipelinesghubeus1.actions.githubusercontent.com/a"b.zip\r\n\r\n', False)
+check("HTTP/2 302\r\nLocation: https://pipelinesghubeus1.actions.githubusercontent.com/a.zip\r\nLocation: https://pipelinesghubeus1.actions.githubusercontent.com/b.zip\r\n\r\n", False)
+PYEOF
+
+for sc in zip_redirect_double_hop zip_redirect_bad_host zip_redirect_missing_location zip_redirect_control_char; do
+  start_case "$sc" "$sc" "01-producer-run-run-1000"; run_script -- 1000; assert_fail "$sc"
+done
+
 # ── HTTP failure handling (Finding 4) ──
 for sc in http_401 http_403 http_404 http_429 http_500 redirect empty_body bad_json wrong_content_type; do
   start_case "$sc" "$sc" "01-producer-run-run-1000"; run_script -- 1000; assert_fail "$sc"

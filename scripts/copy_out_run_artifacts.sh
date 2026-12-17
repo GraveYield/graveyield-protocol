@@ -245,6 +245,169 @@ http() {
   esac
 }
 
+
+# extract_and_validate_redirect_url <header_file>
+# Parses HTTP response headers from Hop 1, requires exactly one Location
+# header (handling RFC 9110 optional whitespace after ':'), and validates the
+# redirect target fail-closed:
+#   * Strict printable-ASCII URL charset, forbidding '"' and '\' so the URL
+#     is safe inside a mode-0600 curl --config file (never passed in argv).
+#   * No URL userinfo or fragment.
+#   * In GY_TEST_MODE=1: http://<loopback-IP-literal>[:port]/... only
+#     (matches the API_BASE loopback IP-literal gate; DNS never consulted).
+#   * In production mode: https:// only, default/443 port, and host must match
+#     GitHub Actions' official download domains (*.actions.githubusercontent.com,
+#     *.objects.githubusercontent.com, or productionresultssa<N>.blob.core.windows.net).
+extract_and_validate_redirect_url() {
+  local hdr_file="$1"
+  GY_TEST_MODE="$GY_TEST_MODE" python3 - "$hdr_file" <<'PYEOF'
+import ipaddress, os, re, sys
+from urllib.parse import urlsplit
+
+hdr_file = sys.argv[1]
+test_mode = os.environ.get("GY_TEST_MODE", "") == "1"
+
+ALLOWED_PROD_SUFFIXES = (
+    ".actions.githubusercontent.com",
+    ".objects.githubusercontent.com",
+)
+ALLOWED_AZURE_BLOB_RE = re.compile(r"^productionresultssa[0-9]+\.blob\.core\.windows\.net$")
+
+try:
+    locs = []
+    with open(hdr_file, "rb") as fh:
+        for raw_line in fh:
+            line = raw_line.rstrip(b"\r\n")
+            if not line:
+                continue
+            colon = line.find(b":")
+            if colon <= 0:
+                continue
+            name = line[:colon].decode("latin-1").strip().lower()
+            if name == "location":
+                val = line[colon + 1:].decode("latin-1").strip()
+                locs.append(val)
+    if len(locs) != 1:
+        raise ValueError(f"expected exactly 1 Location header, found {len(locs)}")
+    raw = locs[0]
+    if not raw:
+        raise ValueError("empty Location header")
+    if any((ord(c) < 0x21) or (ord(c) == 0x7f) or (ord(c) > 0x7e) or (c in '"\\') for c in raw):
+        raise ValueError("redirect URL contains disallowed, control, whitespace, quote, backslash, or non-ASCII characters")
+    u = urlsplit(raw)
+    if u.username is not None or u.password is not None:
+        raise ValueError("redirect URL userinfo is not allowed")
+    if u.fragment:
+        raise ValueError("redirect URL fragment is not allowed")
+    host = u.hostname
+    if host is None:
+        raise ValueError("redirect URL missing host")
+    if "%" in host:
+        raise ValueError("redirect URL IPv6 zone IDs are not accepted (fail-closed)")
+    port = u.port
+    if port == 0:
+        raise ValueError("redirect URL port 0 is not allowed")
+
+    if test_mode:
+        if u.scheme != "http":
+            raise ValueError(f"test-mode redirect requires http scheme (got {u.scheme!r})")
+        try:
+            addr = ipaddress.ip_address(host)
+        except ValueError:
+            raise ValueError(f"test-mode redirect host {host!r} is not an IP literal")
+        if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+            raise ValueError("IPv4-mapped IPv6 redirect addresses are not accepted")
+        if not addr.is_loopback:
+            raise ValueError(f"test-mode redirect host {host!r} is not a loopback address")
+        if port == 443:
+            raise ValueError("port 443 is not a local test-server port")
+    else:
+        if u.scheme != "https":
+            raise ValueError(f"production redirect requires https scheme (got {u.scheme!r})")
+        if port not in (None, 443):
+            raise ValueError(f"unexpected production redirect port {port}")
+        h = host.lower()
+        if h.endswith("."):
+            raise ValueError("trailing dot in redirect hostname is not allowed")
+        try:
+            ipaddress.ip_address(h)
+            raise ValueError("IP literal redirect host is not allowed in production")
+        except ValueError as e:
+            if "IP literal" in str(e):
+                raise
+        ok_host = (
+            any(h.endswith(sfx) and len(h) > len(sfx) for sfx in ALLOWED_PROD_SUFFIXES)
+            or bool(ALLOWED_AZURE_BLOB_RE.match(h))
+        )
+        if not ok_host:
+            raise ValueError(f"redirect host {h!r} is not an allowlisted GitHub download host")
+    print(raw)
+except ValueError as e:
+    print(f"rejected: {e}", file=sys.stderr)
+    sys.exit(1)
+PYEOF
+}
+
+# http_download_zip <url> <outfile>
+# Two-hop credential-stripping downloader for GitHub Actions artifact-zip
+# and workflow-log endpoints, which return HTTP 302 to a pre-signed blob URL.
+#   * Hop 1 sends GH_TOKEN via --config "$CURLCFG" (no -L). Accepts 200
+#     (direct ZIP, e.g. local test server) or 302 with a single Location:.
+#   * Hop 2 validates Location: fail-closed and passes it via a mode-0600
+#     curl config file in $CRED_DIR (never in argv, no Authorization header,
+#     no -L, single-hop only). Stderr goes to $CRED_DIR so pre-signed SAS
+#     query parameters can never leak into $STAGING/curl.err or the output.
+http_download_zip() {
+  local url="$1" out="$2" hdr="$CRED_DIR/redirect.hdr" rcfg="$CRED_DIR/redirect.cfg" rerr="$CRED_DIR/redirect.err"
+  local res code mime curl_rc=0 loc=""
+  rm -f -- "$hdr" "$rcfg" "$rerr" "$out"
+  res=$(curl --config "$CURLCFG" -sS --connect-timeout 15 --max-time 300 \
+             -D "$hdr" -o "$out" -w '%{http_code} %{content_type}' "$url" 2>"$STAGING/curl.err") || curl_rc=$?
+  [ "$curl_rc" = "0" ] || { rm -f -- "$hdr"; die "request to $url failed (curl exit $curl_rc): $(tr '\n' ' ' < "$STAGING/curl.err" | head -c 300)"; }
+  code=${res%% *}; mime=${res#* }
+  case "$code" in
+    200)
+      rm -f -- "$hdr"
+      ;;
+    302)
+      loc=$(extract_and_validate_redirect_url "$hdr") || { rm -f -- "$hdr" "$out"; die "redirect target for $url failed validation — refusing to follow"; }
+      rm -f -- "$hdr" "$out"
+      printf 'url = "%s"\n' "$loc" > "$rcfg"
+      chmod 600 "$rcfg"
+      curl_rc=0
+      res=$(curl --config "$rcfg" -sS --connect-timeout 15 --max-time 300 \
+                 -o "$out" -w '%{http_code} %{content_type}' 2>"$rerr") || curl_rc=$?
+      rm -f -- "$rcfg"
+      if [ "$curl_rc" != "0" ]; then
+        rm -f -- "$rerr"
+        die "redirected download for $url failed (curl exit $curl_rc)"
+      fi
+      rm -f -- "$rerr"
+      code=${res%% *}; mime=${res#* }
+      case "$code" in
+        200) ;;
+        301|302|303|307|308) die "chained redirect (HTTP $code) on download for $url — refusing (single-hop only)" ;;
+        401|403) die "redirected download authorization failure (HTTP $code) for $url" ;;
+        404) die "redirected download not found (HTTP 404) for $url" ;;
+        429) die "redirected download rate limited (HTTP 429) — retry later" ;;
+        500|502|503|504) die "redirected download server error (HTTP $code) — retry later" ;;
+        *) die "unexpected HTTP status '$code' on redirected download for $url" ;;
+      esac
+      ;;
+    301|303|307|308) rm -f -- "$hdr"; die "unexpected redirect (HTTP $code) for $url — refusing to follow" ;;
+    401|403) rm -f -- "$hdr"; die "authentication/authorization failure (HTTP $code) — check GH_TOKEN scopes" ;;
+    404) rm -f -- "$hdr"; die "not found (HTTP 404): $url" ;;
+    429) rm -f -- "$hdr"; die "rate limited (HTTP 429) — retry later" ;;
+    500|502|503|504) rm -f -- "$hdr"; die "server error (HTTP $code) — retry later" ;;
+    *) rm -f -- "$hdr"; die "unexpected HTTP status '$code' for $url" ;;
+  esac
+  [ -s "$out" ] || die "empty response body from $url"
+  case "$mime" in
+    application/zip*|application/octet-stream*) ;;
+    *) die "unexpected content type '$mime' (wanted application/zip* or application/octet-stream*) from $url" ;;
+  esac
+}
+
 json_ok() { jq -e . "$1" >/dev/null 2>&1 || die "malformed JSON response (saved for inspection: $1)"; }
 zip_ok() {
   [ "$(head -c 2 "$1" 2>/dev/null)" = "PK" ] || die "not a ZIP archive (bad magic): $1"
@@ -397,7 +560,7 @@ mkdir "$STAGING/artifacts"
 for name in claims-artifact.json claims-artifact-provenance sink-ledger.json; do
   id=$(jq -r --arg n "$name" '.artifacts[] | select(.name==$n) | .id' "$arts" | head -1)
   zipf="$STAGING/$name.zip"
-  http "$API_BASE/repos/$REPO/actions/artifacts/$id/zip" "$zipf" "application/zip"
+  http_download_zip "$API_BASE/repos/$REPO/actions/artifacts/$id/zip" "$zipf"
   zip_ok "$zipf"
   archive_safe "$zipf" "$(expected_inner "$name")" \
     || die "artifact '$name' archive rejected before extraction (unsafe entry, special file, symlink, control character, duplicate, size cap, or non-canonical contents — see reasons above)"
@@ -438,7 +601,7 @@ fi
 
 # ── 5. Workflow log export with redaction (RC-3.3) ──
 logs_zip="$STAGING/logs.zip"
-http "$API_BASE/repos/$REPO/actions/runs/$RUN_ID/logs" "$logs_zip" "application/zip"
+http_download_zip "$API_BASE/repos/$REPO/actions/runs/$RUN_ID/logs" "$logs_zip"
 zip_ok "$logs_zip"
 archive_safe "$logs_zip" || die "workflow log archive rejected before extraction (unsafe entry, special file, symlink, control character, duplicate, or size cap — see reasons above)"
 mkdir "$STAGING/logs-raw"
