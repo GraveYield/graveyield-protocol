@@ -98,7 +98,7 @@
           "description": "Base58 program ID. Must be null for unverified candidates; guessing is forbidden (R1)."
         },
         "status": {
-          "enum": ["verified_in_repository", "candidate_unverified"]
+          "enum": ["verified_in_repository", "verified_upstream_offchain", "candidate_unverified"]
         },
         "query_authoritative": {
           "type": "boolean",
@@ -117,7 +117,7 @@
             "required": ["status"],
             "properties": {
               "status": {
-                "const": "verified_in_repository"
+                "enum": ["verified_in_repository", "verified_upstream_offchain"]
               }
             }
           },
@@ -228,13 +228,14 @@
           "type": "string"
         },
         "discriminator_hex": {
-          "type": "string",
+          "type": ["string", "null"],
           "pattern": "^[0-9a-f]{16}$",
-          "description": "8-byte account discriminator, lowercase hex."
+          "description": "8-byte account discriminator, lowercase hex, or null for verified non-Anchor accounts whose discriminator_derivation documents the absence of an Anchor discriminator."
         },
         "discriminator_derivation": {
           "type": "string",
-          "description": "Exact derivation expression for the discriminator (e.g. sha256(\"account:TokenLock\")[..8])."
+          "minLength": 1,
+          "description": "Exact derivation expression for the discriminator (e.g. sha256(\"account:TokenLock\")[..8]), or explicit non-Anchor justification when discriminator_hex is null."
         },
         "account_size": {
           "$ref": "#/$defs/safe_integer",

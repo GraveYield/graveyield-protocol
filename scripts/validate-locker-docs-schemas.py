@@ -1923,6 +1923,46 @@ def main():
         inventory_validator,
         verified_not_authoritative,
     )
+    upstream_idx = next(
+        i for i, e in enumerate(entries) if e["status"] == "verified_upstream_offchain"
+    )
+    upstream_null_program = copy.deepcopy(inventory_data)
+    upstream_null_program["entries"][upstream_idx]["program_id"] = None
+    assert_rejected(
+        "T5f verified_upstream_offchain with null program_id is rejected",
+        inventory_validator,
+        upstream_null_program,
+    )
+    upstream_no_ratification = copy.deepcopy(inventory_data)
+    del upstream_no_ratification["entries"][upstream_idx]["ratification_details"]
+    assert_rejected(
+        "T5g verified_upstream_offchain without ratification_details is rejected",
+        inventory_validator,
+        upstream_no_ratification,
+    )
+    upstream_not_authoritative = copy.deepcopy(inventory_data)
+    upstream_not_authoritative["entries"][upstream_idx]["query_authoritative"] = False
+    assert_rejected(
+        "T5h verified_upstream_offchain with query_authoritative=false is rejected",
+        inventory_validator,
+        upstream_not_authoritative,
+    )
+    bad_disc = copy.deepcopy(inventory_data)
+    bad_disc["entries"][upstream_idx]["ratification_details"]["accounts"][0]["discriminator_hex"] = "NOTHEX"
+    assert_rejected(
+        "T5i malformed non-null discriminator_hex is rejected",
+        inventory_validator,
+        bad_disc,
+    )
+    empty_deriv = copy.deepcopy(inventory_data)
+    empty_deriv["entries"][upstream_idx]["ratification_details"]["accounts"][0][
+        "discriminator_derivation"
+    ] = ""
+    assert_rejected(
+        "T5j empty discriminator_derivation is rejected",
+        inventory_validator,
+        empty_deriv,
+    )
 
     # ---- F3: safe-integer subset boundary -----------------------------------
     big_int = 9007199254740992  # 2^53 — first integer beyond the safe range
