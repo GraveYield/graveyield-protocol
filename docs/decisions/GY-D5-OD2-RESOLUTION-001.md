@@ -106,3 +106,14 @@ For the current D5 profile, the amended Gate 3 interpretation is explicitly:
 
 - **Historical artifacts preserved untouched:** [`../ops/d5-run-preparation/track-b/OD-2/MANIFEST.json`](../ops/d5-run-preparation/track-b/OD-2/MANIFEST.json), [`../ops/d5-run-preparation/track-b/OD-2/request-a-helius-attestation.md`](../ops/d5-run-preparation/track-b/OD-2/request-a-helius-attestation.md), [`../ops/d5-run-preparation/track-b/OD-2/request-b-alchemy-attestation.md`](../ops/d5-run-preparation/track-b/OD-2/request-b-alchemy-attestation.md), [`../ops/d5-run-preparation/provider-independence-attestation-DRAFT.md`](../ops/d5-run-preparation/provider-independence-attestation-DRAFT.md), [`../ops/d5-run-preparation/provider-independence-review-2026-12-05.md`](../ops/d5-run-preparation/provider-independence-review-2026-12-05.md), [`../ops/d5-run-preparation/track-b/Track-B-Consolidated-Assessment-Report-2026-12-10.md`](../ops/d5-run-preparation/track-b/Track-B-Consolidated-Assessment-Report-2026-12-10.md), and [`../assessments/D5_Operational_Acceptance_Readiness_Audit.md`](../assessments/D5_Operational_Acceptance_Readiness_Audit.md) are preserved untouched as historical records.
 - **Explicit non-authorization:** This record is strictly Category A governance documentation. It grants zero operational authorization and does not authorize public RPC calls, secret modifications, workflow dispatches (`OD-5`), publication (`OD-6`), final acceptance (`OD-7`), deployment, or on-chain transactions.
+
+---
+
+## Post-D5 Operational Addendum (2026-12-17, Append-Only — Historical 2026-12-11 Record Preserved)
+
+- **Governing Closure Record:** [`GY-D5-OD7-ACCEPTANCE-001.md`](GY-D5-OD7-ACCEPTANCE-001.md) (`OD-7` / PR #173 `3cbdf0a`, `GY_D6_D5_ACCEPTANCE_REF=GY-D5-ACCEPTANCE-2026-12-16-49812064947`, accepted `2026-12-16T17:55:15Z`).
+- **Actual D5 Revalidation Provider:** During D5 operational execution (`2026-12-16`), `GY_REVALIDATION_RPC_URL` was switched from Alchemy Free tier (after hitting HTTP 429 CU/s rate limits) to **Infura** (`solana-mainnet.infura.io`), completing independent revalidation (`EXIT=0`, `12/12` checks, `anchor_slot: 482247683 >= artifact_snapshot_slot: 482228689`).
+- **Preserved Governance Posture:**
+  - **`OD-2` Provider Infrastructure Independence (Helius vs. Infura):** Remains explicitly **`UNVERIFIED`**.
+  - **`BL-02` Status:** Remains **`OWNER-ACCEPTED RESIDUAL RISK — NOT TECHNICALLY VERIFIED`** (disposition reaffirmed in `OD-7` Gate 9 Qualification #1).
+  - **D5 Operational Acceptance:** **`OWNER ACCEPTED — 9/9 CLOSED (PASS_WITH_QUALIFICATIONS)`**, with `GY_CLAIMS_ACTIONABILITY_GATE=OFF` preserved.
