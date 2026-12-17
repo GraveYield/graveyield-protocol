@@ -194,6 +194,16 @@ for sc in two_artifacts expired_artifact foreign_run_artifact traversal_zip dup_
   start_case "$sc" "$sc" "01-producer-run-run-1000"; run_script -- 1000; assert_fail "$sc"
 done
 
+# ── 302 redirect Authorization-stripping (Track 1B) ──
+# Artifacts + logs return HTTP 302 to pre-signed loopback URLs; the target
+# rejects any request carrying an Authorization header with HTTP 400.
+start_case zip_redirect_ok zip_redirect_ok "01-producer-run-run-1000"
+run_script -- 1000
+assert_ok zip_redirect_ok
+for sc in zip_redirect_double_hop zip_redirect_bad_host zip_redirect_missing_location zip_redirect_control_char; do
+  start_case "$sc" "$sc" "01-producer-run-run-1000"; run_script -- 1000; assert_fail "$sc"
+done
+
 # ── HTTP failure handling (Finding 4) ──
 for sc in http_401 http_403 http_404 http_429 http_500 redirect empty_body bad_json wrong_content_type; do
   start_case "$sc" "$sc" "01-producer-run-run-1000"; run_script -- 1000; assert_fail "$sc"

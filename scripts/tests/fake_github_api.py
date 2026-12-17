@@ -239,6 +239,19 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, json.dumps(artifacts).encode())
         elif p.startswith("/repos/") and p.endswith("/zip") and "/actions/artifacts/" in p:
             art_id = int(p.rsplit("/", 2)[-2])
+            if s in ("zip_redirect_ok", "zip_redirect_double_hop", "zip_redirect_bad_host",
+                     "zip_redirect_missing_location", "zip_redirect_control_char"):
+                self.server._last_token = token
+                host_hdr = self.headers.get("Host", f"127.0.0.1:{self.server.server_address[1]}")
+                if s == "zip_redirect_bad_host":
+                    self._send(302, b"", headers={"Location": "https://evil.example.com/art.zip"})
+                elif s == "zip_redirect_missing_location":
+                    self._send(302, b"")
+                elif s == "zip_redirect_control_char":
+                    self._send(302, b"", headers={"Location": f"http://{host_hdr}/signed-blob/art/{art_id} bad"})
+                else:
+                    self._send(302, b"", headers={"Location": f"http://{host_hdr}/signed-blob/art/{art_id}?sig=fake"})
+                return
             if s == "traversal_zip" and art_id == 11:
                 data = make_zip_raw([("claims-artifact.json", b"{}", S_IFREG, 3),
                                      ("../escaped.txt", b"evil", S_IFREG, 3)])
@@ -255,6 +268,11 @@ class Handler(BaseHTTPRequestHandler):
                 data = artifact_payload(art_id, token)
             self._send(200, data, ctype="application/zip")
         elif p == f"/repos/{REPO}/actions/runs/{RUN_ID}/logs":
+            if s == "zip_redirect_ok":
+                self.server._last_token = token
+                host_hdr = self.headers.get("Host", f"127.0.0.1:{self.server.server_address[1]}")
+                self._send(302, b"", headers={"Location": f"http://{host_hdr}/signed-blob/logs?sig=fake"})
+                return
             if s in LOG_UNSAFE_ZIPS:
                 data = make_zip_raw(LOG_UNSAFE_ZIPS[s])
             elif s == "log_dirs_ok":
@@ -262,6 +280,27 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 data = make_zip_raw([("0_run.txt", log_payload(token).encode(), S_IFREG, 3)])
             self._send(200, data, ctype="application/zip")
+        elif p.startswith("/signed-blob/"):
+            # Pre-signed blob target: MUST NOT receive Authorization header!
+            if self.headers.get("Authorization") is not None:
+                self._send(400, b"Authorization header leaked across redirect", ctype="text/plain")
+                return
+            if s == "zip_redirect_double_hop":
+                host_hdr = self.headers.get("Host", f"127.0.0.1:{self.server.server_address[1]}")
+                self._send(302, b"", headers={"Location": f"http://{host_hdr}/signed-blob/hop2"})
+                return
+            base_path = p.split("?", 1)[0]
+            saved_tok = getattr(self.server, "_last_token", "")
+            if base_path.startswith("/signed-blob/art/"):
+                art_id = int(base_path.rsplit("/", 1)[-1])
+                data = artifact_payload(art_id, saved_tok)
+                self._send(200, data, ctype="application/zip")
+            elif base_path == "/signed-blob/logs":
+                data = make_zip_raw([("0_run.txt", log_payload(saved_tok).encode(), S_IFREG, 3)])
+                # Exercise Azure Blob's application/octet-stream content type too
+                self._send(200, data, ctype="application/octet-stream")
+            else:
+                self._send(404, b"unknown signed-blob path", ctype="text/plain")
         else:
             self._send(404, b'{"message":"Not Found"}')
 
