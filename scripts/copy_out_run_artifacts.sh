@@ -246,36 +246,54 @@ http() {
 }
 
 
-# validate_redirect_url <location_url>
-# Fail-closed validation for single-hop 302 redirect targets from GitHub
-# Actions artifact-zip and workflow-log download endpoints.
-#   * Strict printable-ASCII URL charset (no C0 controls, whitespace, DEL,
-#     or non-ASCII characters).
+# extract_and_validate_redirect_url <header_file>
+# Parses HTTP response headers from Hop 1, requires exactly one Location
+# header (handling RFC 9110 optional whitespace after ':'), and validates the
+# redirect target fail-closed:
+#   * Strict printable-ASCII URL charset, forbidding '"' and '\' so the URL
+#     is safe inside a mode-0600 curl --config file (never passed in argv).
 #   * No URL userinfo or fragment.
 #   * In GY_TEST_MODE=1: http://<loopback-IP-literal>[:port]/... only
 #     (matches the API_BASE loopback IP-literal gate; DNS never consulted).
-#   * In production mode: https:// only, default/443 port, and host must be
-#     a subdomain of GitHub's official Actions/blob download domains.
-validate_redirect_url() {
-  local loc="$1"
-  GY_TEST_MODE="$GY_TEST_MODE" python3 - "$loc" <<'PYEOF'
-import ipaddress, os, sys
+#   * In production mode: https:// only, default/443 port, and host must match
+#     GitHub Actions' official download domains (*.actions.githubusercontent.com,
+#     *.objects.githubusercontent.com, or productionresultssa<N>.blob.core.windows.net).
+extract_and_validate_redirect_url() {
+  local hdr_file="$1"
+  GY_TEST_MODE="$GY_TEST_MODE" python3 - "$hdr_file" <<'PYEOF'
+import ipaddress, os, re, sys
 from urllib.parse import urlsplit
 
-raw = sys.argv[1]
+hdr_file = sys.argv[1]
 test_mode = os.environ.get("GY_TEST_MODE", "") == "1"
 
 ALLOWED_PROD_SUFFIXES = (
     ".actions.githubusercontent.com",
-    ".blob.core.windows.net",
     ".objects.githubusercontent.com",
 )
+ALLOWED_AZURE_BLOB_RE = re.compile(r"^productionresultssa[0-9]+\.blob\.core\.windows\.net$")
 
 try:
+    locs = []
+    with open(hdr_file, "rb") as fh:
+        for raw_line in fh:
+            line = raw_line.rstrip(b"\r\n")
+            if not line:
+                continue
+            colon = line.find(b":")
+            if colon <= 0:
+                continue
+            name = line[:colon].decode("latin-1").strip().lower()
+            if name == "location":
+                val = line[colon + 1:].decode("latin-1").strip()
+                locs.append(val)
+    if len(locs) != 1:
+        raise ValueError(f"expected exactly 1 Location header, found {len(locs)}")
+    raw = locs[0]
     if not raw:
         raise ValueError("empty Location header")
-    if any((ord(c) < 0x21) or (ord(c) == 0x7f) or (ord(c) > 0x7e) for c in raw):
-        raise ValueError("redirect URL contains control, whitespace or non-ASCII characters")
+    if any((ord(c) < 0x21) or (ord(c) == 0x7f) or (ord(c) > 0x7e) or (c in '"\\') for c in raw):
+        raise ValueError("redirect URL contains disallowed, control, whitespace, quote, backslash, or non-ASCII characters")
     u = urlsplit(raw)
     if u.username is not None or u.password is not None:
         raise ValueError("redirect URL userinfo is not allowed")
@@ -317,8 +335,13 @@ try:
         except ValueError as e:
             if "IP literal" in str(e):
                 raise
-        if not any(h.endswith(sfx) and len(h) > len(sfx) for sfx in ALLOWED_PROD_SUFFIXES):
+        ok_host = (
+            any(h.endswith(sfx) and len(h) > len(sfx) for sfx in ALLOWED_PROD_SUFFIXES)
+            or bool(ALLOWED_AZURE_BLOB_RE.match(h))
+        )
+        if not ok_host:
             raise ValueError(f"redirect host {h!r} is not an allowlisted GitHub download host")
+    print(raw)
 except ValueError as e:
     print(f"rejected: {e}", file=sys.stderr)
     sys.exit(1)
@@ -330,13 +353,14 @@ PYEOF
 # and workflow-log endpoints, which return HTTP 302 to a pre-signed blob URL.
 #   * Hop 1 sends GH_TOKEN via --config "$CURLCFG" (no -L). Accepts 200
 #     (direct ZIP, e.g. local test server) or 302 with a single Location:.
-#   * Hop 2 validates Location: fail-closed and fetches the target WITHOUT
-#     --config "$CURLCFG" (zero Authorization header, no -L, single-hop only).
-#   * Response header file is removed immediately so pre-signed query tokens
-#     never persist in staging or the final evidence directory.
+#   * Hop 2 validates Location: fail-closed and passes it via a mode-0600
+#     curl config file in $CRED_DIR (never in argv, no Authorization header,
+#     no -L, single-hop only). Stderr goes to $CRED_DIR so pre-signed SAS
+#     query parameters can never leak into $STAGING/curl.err or the output.
 http_download_zip() {
-  local url="$1" out="$2" hdr="$STAGING/redirect.hdr" res code mime curl_rc=0 loc=""
-  rm -f -- "$hdr" "$out"
+  local url="$1" out="$2" hdr="$CRED_DIR/redirect.hdr" rcfg="$CRED_DIR/redirect.cfg" rerr="$CRED_DIR/redirect.err"
+  local res code mime curl_rc=0 loc=""
+  rm -f -- "$hdr" "$rcfg" "$rerr" "$out"
   res=$(curl --config "$CURLCFG" -sS --connect-timeout 15 --max-time 300 \
              -D "$hdr" -o "$out" -w '%{http_code} %{content_type}' "$url" 2>"$STAGING/curl.err") || curl_rc=$?
   [ "$curl_rc" = "0" ] || { rm -f -- "$hdr"; die "request to $url failed (curl exit $curl_rc): $(tr '\n' ' ' < "$STAGING/curl.err" | head -c 300)"; }
@@ -346,16 +370,19 @@ http_download_zip() {
       rm -f -- "$hdr"
       ;;
     302)
-      local loc_count
-      loc_count=$(awk 'BEGIN{c=0} tolower($1)=="location:"{c++} END{print c}' "$hdr")
-      [ "$loc_count" = "1" ] || { rm -f -- "$hdr"; die "redirect (HTTP 302) for $url had $loc_count Location headers (expected 1) — refusing"; }
-      loc=$(awk 'tolower($1)=="location:"{sub(/^[^:]*:[ \t]*/,""); sub(/\r$/,""); print; exit}' "$hdr")
+      loc=$(extract_and_validate_redirect_url "$hdr") || { rm -f -- "$hdr" "$out"; die "redirect target for $url failed validation — refusing to follow"; }
       rm -f -- "$hdr" "$out"
-      validate_redirect_url "$loc" || die "redirect target for $url failed validation — refusing to follow"
+      printf 'url = "%s"\n' "$loc" > "$rcfg"
+      chmod 600 "$rcfg"
       curl_rc=0
-      res=$(curl -sS --connect-timeout 15 --max-time 300 \
-                 -o "$out" -w '%{http_code} %{content_type}' "$loc" 2>"$STAGING/curl.err") || curl_rc=$?
-      [ "$curl_rc" = "0" ] || die "redirected download for $url failed (curl exit $curl_rc): $(tr '\n' ' ' < "$STAGING/curl.err" | head -c 300)"
+      res=$(curl --config "$rcfg" -sS --connect-timeout 15 --max-time 300 \
+                 -o "$out" -w '%{http_code} %{content_type}' 2>"$rerr") || curl_rc=$?
+      rm -f -- "$rcfg"
+      if [ "$curl_rc" != "0" ]; then
+        rm -f -- "$rerr"
+        die "redirected download for $url failed (curl exit $curl_rc)"
+      fi
+      rm -f -- "$rerr"
       code=${res%% *}; mime=${res#* }
       case "$code" in
         200) ;;
