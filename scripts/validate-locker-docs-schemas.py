@@ -1954,6 +1954,15 @@ def main():
         inventory_validator,
         bad_disc,
     )
+    empty_deriv = copy.deepcopy(inventory_data)
+    empty_deriv["entries"][upstream_idx]["ratification_details"]["accounts"][0][
+        "discriminator_derivation"
+    ] = ""
+    assert_rejected(
+        "T5j empty discriminator_derivation is rejected",
+        inventory_validator,
+        empty_deriv,
+    )
 
     # ---- F3: safe-integer subset boundary -----------------------------------
     big_int = 9007199254740992  # 2^53 — first integer beyond the safe range
