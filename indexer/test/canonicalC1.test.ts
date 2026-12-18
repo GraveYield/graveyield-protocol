@@ -453,4 +453,47 @@ describe("Q-05 canonical grave-indexer C1 evidence consumer", () => {
       process.env = saved;
     }
   });
+
+  test("rejects future lastSwapUnixTs (6028 analogue) and all-zero oraclePublicKey", async () => {
+    const rpc = new CanonicalFakeRpc();
+    const future = await makeSignedCanonicalBundle({ lastSwapUnixTs: 2_000_000_000 });
+    await assert.rejects(
+      () =>
+        verifyCanonicalC1Bundle(future.bundle, {
+          connection: rpc.asConnection(),
+          expectedCluster: "devnet",
+          expectedScannerProgramId: DEVNET_SCANNER_PROGRAM_ID,
+          expectedAmmProgramId: RAYDIUM_V4_PROGRAM_ID,
+          expectedPoolAddress: CANDIDATE_POOL,
+          nowUnixSeconds: 1_766_000_000,
+        }),
+      (err: unknown) => err instanceof CanonicalC1EvidenceError && err.code === "invalid-timestamp",
+    );
+
+    const { bundle } = await makeSignedCanonicalBundle();
+    bundle.attestation.oraclePublicKey = PublicKey.default.toBase58();
+    assert.throws(
+      () => parseCanonicalC1Bundle(bundle),
+      (err: unknown) => err instanceof CanonicalC1EvidenceError && err.code === "malformed-bundle",
+    );
+  });
+
+  test("rejects canonical bundle whose baseMint/quoteMint disagrees with live on-chain pool account", async () => {
+    const rpc = new CanonicalFakeRpc();
+    const { bundle, oracle } = await makeSignedCanonicalBundle();
+    bundle.poolIdentity.baseMint = (await Keypair.generate()).publicKey.toBase58();
+
+    const result = await submitCandidate(
+      rpc.asConnection(),
+      makeConfig({ activityOraclePublicKey: oracle.publicKey }),
+      makeCandidate(),
+      {
+        writer: await Keypair.generate(),
+        canonicalC1Bundle: bundle,
+        sendOverride: async () => "should-not-send",
+      },
+    );
+    assert.equal(result.status, "failed");
+    assert.ok(result.error?.includes("canonical-c1-pool-mismatch"), result.error);
+  });
 });

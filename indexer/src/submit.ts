@@ -111,7 +111,7 @@ export async function submitCandidate(
 
   // ---- Q-05 Canonical grave-indexer C1 evidence path (preferred & default) ----
   let rawCanonicalBundle: unknown | null = null;
-  if (opts?.canonicalC1Bundle !== undefined) {
+  if (opts?.canonicalC1Bundle !== undefined && opts.canonicalC1Bundle !== null) {
     rawCanonicalBundle = opts.canonicalC1Bundle;
   } else if (opts?.canonicalC1Provider) {
     try {
