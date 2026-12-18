@@ -135,7 +135,7 @@ async function fetchAccount(rpc, pubkey) {
     lamports: v.lamports,
     owner: v.owner,
     executable: Boolean(v.executable),
-    rentEpoch: v.rentEpoch ?? 0,
+    rentEpoch: normalizeRentEpoch(v.rentEpoch),
     dataBase64: v.data[0],
     data: Buffer.from(v.data[0], "base64"),
   };
@@ -179,20 +179,40 @@ async function fetchProgramElf(rpc, programId, label) {
   return programData.data.subarray(elfOffset);
 }
 
-function writeAccountFixture(outDir, label, acct) {
-  const relFile = join("accounts", `${label}.json`);
-  const fullPath = join(outDir, relFile);
+/**
+ * Normalize Solana `rentEpoch` to a JS safe non-negative integer (`u64` in Rust
+ * serde_json). Mainnet rent-exempt accounts return `u64::MAX`
+ * (`18446744073709551615`), which JS `JSON.parse` rounds to the float
+ * `1.8446744073709552e+19` and `solana-test-validator --account` rejects.
+ */
+export function normalizeRentEpoch(rawRentEpoch) {
+  if (Number.isSafeInteger(rawRentEpoch) && rawRentEpoch >= 0) {
+    return rawRentEpoch;
+  }
+  return 0;
+}
+
+export function serializeAccountFixture(acct) {
+  if (!Number.isSafeInteger(acct.lamports) || acct.lamports < 0) {
+    throw new Error(`Invalid lamports for ${String(acct.pubkey)}: ${String(acct.lamports)}`);
+  }
   const payload = {
     pubkey: acct.pubkey,
     account: {
       lamports: acct.lamports,
       data: [acct.dataBase64, "base64"],
       owner: acct.owner,
-      executable: acct.executable,
-      rentEpoch: acct.rentEpoch,
+      executable: Boolean(acct.executable),
+      rentEpoch: normalizeRentEpoch(acct.rentEpoch),
     },
   };
-  const serialized = `${JSON.stringify(payload, null, 2)}\n`;
+  return `${JSON.stringify(payload, null, 2)}\n`;
+}
+
+function writeAccountFixture(outDir, label, acct) {
+  const relFile = join("accounts", `${label}.json`);
+  const fullPath = join(outDir, relFile);
+  const serialized = serializeAccountFixture(acct);
   writeFileSync(fullPath, serialized, "utf8");
   return {
     label,
@@ -373,7 +393,10 @@ async function main() {
   );
 }
 
-main().catch((err) => {
-  console.error(err instanceof Error ? err.message : String(err));
-  process.exit(1);
-});
+const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  main().catch((err) => {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  });
+}
