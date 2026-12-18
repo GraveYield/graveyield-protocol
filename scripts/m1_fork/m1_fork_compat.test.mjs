@@ -278,7 +278,9 @@ test("fixture_manifest: validates D-01 compliant manifest and builds clock-safe 
     });
     assert.ok(args.includes("--bind-address"));
     assert.ok(args.includes("127.0.0.1"));
-    assert.ok(args.includes("--bpf-program"));
+    assert.ok(args.includes("--upgradeable-program"));
+    assert.ok(!args.includes("--bpf-program"));
+    assert.ok(args.includes("none"));
     assert.ok(args.includes(MAINNET_RAYDIUM_V4_PROGRAM_ID));
     assert.ok(args.includes(MAINNET_JUPITER_V6_PROGRAM_ID));
     // M1 §1.2: zero clock-warp or epoch-skipping flags

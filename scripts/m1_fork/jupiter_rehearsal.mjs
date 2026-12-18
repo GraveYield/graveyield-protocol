@@ -1268,6 +1268,7 @@ function parseCliArgs(argv) {
     userPublicKey: null,
     inputTokenAccount: null,
     destinationTokenAccount: null,
+    allowedMissingPubkeys: [],
     execute: false,
     payerKeypairPath: null,
     outFile: null,
@@ -1316,6 +1317,9 @@ function parseCliArgs(argv) {
       case "--dest-ata":
         opts.destinationTokenAccount = requireArg(a, i++);
         break;
+      case "--allow-missing":
+        opts.allowedMissingPubkeys.push(requireArg(a, i++));
+        break;
       case "--execute":
         opts.execute = true;
         break;
@@ -1353,6 +1357,7 @@ async function main() {
         "  --user <pubkey>         User / authority pubkey",
         "  --dest-ata <pubkey>     Destination WSOL token account",
         "  --input-ata <pubkey>    Input token account (required with --execute)",
+        "  --allow-missing <pk>    Allow zero-lamport PDA pubkey to be absent (repeatable)",
         "  --execute               Submit swap tx on the local fork after simulation passes",
         "  --payer-keypair <path>  Local-fork-only 64-byte JSON keypair (required with --execute)",
         "  --out <path>            Write JSON evidence report to path",
@@ -1374,6 +1379,7 @@ async function main() {
     userPublicKey: opts.userPublicKey ?? payerKeypair?.publicKey,
     inputTokenAccount: opts.inputTokenAccount,
     destinationTokenAccount: opts.destinationTokenAccount,
+    allowedMissingPubkeys: opts.allowedMissingPubkeys,
     execute: opts.execute,
     payerKeypair,
   });

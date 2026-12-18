@@ -454,7 +454,7 @@ export function buildValidatorArgs(
     args.push("--reset");
   }
   for (const prog of validatedManifest.programs) {
-    args.push("--bpf-program", prog.programId, prog.fullPath);
+    args.push("--upgradeable-program", prog.programId, prog.fullPath, "none");
   }
   for (const acct of validatedManifest.accounts) {
     args.push("--account", acct.pubkey, acct.fullPath);
