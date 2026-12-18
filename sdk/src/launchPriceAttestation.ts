@@ -278,11 +278,10 @@ export async function deriveLaunchPriceV4(
       );
     }
 
-    const keyList: PublicKey[] = [
-      ...tx.transaction.message.getAccountKeys().keySegments().flat(),
-      ...(tx.meta?.loadedAddresses?.writable ?? []),
-      ...(tx.meta?.loadedAddresses?.readonly ?? []),
-    ];
+    const keyList: PublicKey[] = tx.transaction.message
+      .getAccountKeys({ accountKeysFromLookups: tx.meta?.loadedAddresses ?? null })
+      .keySegments()
+      .flat();
     const indexOf = (k: PublicKey): number => keyList.findIndex((x) => x.equals(k));
 
     const touchesPool = (programIdIndex: number, accounts: Array<PublicKey | number>): boolean => {
