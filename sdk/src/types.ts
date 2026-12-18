@@ -75,4 +75,4 @@ export interface PriorityFeePolicy {
  * Cluster identifier for the SDK. Devnet/mainnet program IDs are wired in via
  * the cluster string at construct time.
  */
-export type Cluster = "localnet" | "devnet" | "mainnet-beta";
+export type Cluster = "localnet" | "devnet" | "mainnet-beta" | "local-mainnet-fork";

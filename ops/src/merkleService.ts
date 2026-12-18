@@ -108,6 +108,12 @@ export interface MerkleServiceOptions {
   store?: ArtifactStore;
   /** Rebuild + compare cycle budget guard (ms) — informational only. */
   pollIntervalMs?: number;
+  /**
+   * M1 §7.4 / Stage 10 fail-closed guard: when true, `buildForPool` refuses
+   * to substitute an SDK-built Merkle root for a Rust `grave-snapshotter`
+   * sealed artifact. Consumers must use `verifyAndRegisterRustArtifact`.
+   */
+  m1RustSnapshotOnly?: boolean;
 }
 
 /**
@@ -133,6 +139,14 @@ export class MerkleService {
     pool: PublicKey,
     sinkExclusions?: ReadonlyArray<PublicKey>,
   ): Promise<MerkleArtifact> {
+    if (this.opts.m1RustSnapshotOnly) {
+      this.opts.health.counter("merkle.sdk-substitution-blocked");
+      throw new RustSnapshotArtifactError(
+        "sdk-substitution-refused",
+        `M1 §7.4 refuses SDK snapshot substitution for pool ${pool.toBase58()} — ` +
+          "produce a sealed SnapshotArtifact v2 with Rust `grave-snapshotter` and verify via verifyAndRegisterRustArtifact()",
+      );
+    }
     const snapshotOpts: Parameters<typeof snapshotLpHolders>[2] = {};
     if (sinkExclusions !== undefined) snapshotOpts.sinkExclusions = sinkExclusions;
     const result = await snapshotLpHolders(connection, pool, snapshotOpts);
@@ -166,6 +180,40 @@ export class MerkleService {
     if (!artifact) return null;
     verifyArtifactInternally(artifact);
     return artifact;
+  }
+
+  /**
+   * M1 Stage 10 / §7.4 consumer path: load and cryptographically verify an
+   * immutable Rust `grave-snapshotter` sealed `SnapshotArtifact` v2 JSON file
+   * (SHA-256 digest, reconciliation conservation, canonical ordering, Merkle
+   * root + per-entry leaf/proof re-derivation, and governed provenance).
+   */
+  verifyAndRegisterRustArtifact(
+    filePath: string,
+    opts?: VerifyRustSnapshotArtifactOptions,
+  ): VerifiedRustSnapshotArtifact {
+    const verified = loadRustSnapshotArtifactFile(filePath, opts);
+    this.opts.health.counter("merkle.rust-artifacts-verified");
+    if (verified.artifact.locked.total_locked > 0) {
+      this.opts.alerts.raise(
+        "rust-snapshot-locked-lp-attributed",
+        "warn",
+        "Rust SnapshotArtifact includes locked-LP custody attributions — verify LOCKER-002 evidence",
+        {
+          pool: verified.artifact.pool_address,
+          totalLocked: verified.artifact.locked.total_locked,
+          lockRecordsSeen: verified.artifact.locked.lock_records_seen,
+        },
+      );
+    }
+    this.opts.health.heartbeat(
+      "merkle",
+      "ok",
+      `rust-artifact pool=${verified.artifact.pool_address} slot=${verified.artifact.snapshot_slot} ` +
+        `leaves=${verified.artifact.leaf_count} root=${verified.artifact.merkle_root.slice(0, 16)}… ` +
+        `sha256=${verified.sha256Hex.slice(0, 16)}…`,
+    );
+    return verified;
   }
 
   /** Run every `intervalMs` for `pools` (pass pool list from the scenario/CLI). */
@@ -286,4 +334,510 @@ export function verifyArtifactInternally(artifact: MerkleArtifact): void {
   if (leaf && proof && !verifyMerkleProof(rebuilt.root(), leaf, proof)) {
     throw new Error(`merkle artifact proof verification failed for pool ${artifact.pool}`);
   }
+}
+
+// ============================================================================
+// M1 Stage 10 / §7.4 — Rust `grave-snapshotter` SnapshotArtifact v2 Verifier
+// ============================================================================
+
+/** Sealed artifact format version emitted by Rust `grave-snapshotter` (`artifact.rs`). */
+export const RUST_SNAPSHOT_ARTIFACT_FORMAT_VERSION = 2;
+
+export interface RustArtifactEntry {
+  owner: string;
+  lp_balance: number;
+  leaf: string;
+  proof: string[];
+}
+
+export interface RustArtifactExclusion {
+  owner: string;
+  lp_balance: number;
+  reason: "zero_balance" | "explicit_sink";
+}
+
+export interface RustArtifactCustody {
+  token_account: string;
+  owner: string;
+  balance: number;
+  method: "exact_balance_match" | "explicit_override";
+}
+
+export interface RustArtifactAttribution {
+  owner: string;
+  lp_balance: number;
+}
+
+export interface RustArtifactLockedReport {
+  lock_records_seen: number;
+  total_locked: number;
+  attributions: RustArtifactAttribution[];
+  custody: RustArtifactCustody | null;
+}
+
+export interface RustArtifactReconciliation {
+  enumerated_total: number;
+  entries_total: number;
+  sink_exclusions_total: number;
+}
+
+export interface RustSinkLedgerProvenance {
+  schema_version: number;
+  ledger_id: string;
+  input_sha256: string;
+  entry_count: number;
+  sink_exclusions_total: number;
+}
+
+export interface RustLockEvidenceProvenance {
+  source: string;
+  program_id: string;
+  commitment: string;
+  anchor_slot: number;
+  records_seen: number;
+  total_locked: number;
+}
+
+export interface RustArtifactProvenance {
+  sink_ledger: RustSinkLedgerProvenance | null;
+  lock_evidence: RustLockEvidenceProvenance;
+}
+
+export interface RustSnapshotArtifact {
+  format_version: number;
+  pool_address: string;
+  amm_program_id: string;
+  lp_mint: string;
+  snapshot_slot: number;
+  lp_total_supply_at_snapshot: number;
+  merkle_root: string;
+  leaf_count: number;
+  tree_depth: number;
+  entries: RustArtifactEntry[];
+  reconciliation: RustArtifactReconciliation;
+  exclusions: RustArtifactExclusion[];
+  locked: RustArtifactLockedReport;
+  provenance: RustArtifactProvenance | null;
+}
+
+export type RustSnapshotRejectionCode =
+  | "sha256-mismatch"
+  | "malformed-artifact"
+  | "unsupported-version"
+  | "pool-mismatch"
+  | "ordering-violation"
+  | "reconciliation-mismatch"
+  | "merkle-mismatch"
+  | "provenance-invalid"
+  | "sdk-substitution-refused";
+
+export class RustSnapshotArtifactError extends Error {
+  readonly code: RustSnapshotRejectionCode;
+
+  constructor(code: RustSnapshotRejectionCode, message: string) {
+    super(`rust-snapshot-artifact(${code}): ${message}`);
+    this.name = "RustSnapshotArtifactError";
+    this.code = code;
+  }
+}
+
+export interface VerifyRustSnapshotArtifactOptions {
+  /** Expected lowercase 64-hex SHA-256 digest of the exact artifact file bytes. */
+  expectedSha256?: string;
+  /** Expected pool address (fail closed on mismatch). */
+  expectedPool?: PublicKey;
+  /** Expected LP mint address (fail closed on mismatch). */
+  expectedLpMint?: PublicKey;
+  /**
+   * Claims-grade / M1 enforcement (default `true`): requires governed
+   * `provenance` with `lock_evidence.source === "rpc"` and matching anchor slot.
+   */
+  requireGovernedProvenance?: boolean;
+}
+
+export interface VerifiedRustSnapshotArtifact {
+  artifact: RustSnapshotArtifact;
+  sha256Hex: string;
+  merkleRootBytes: Uint8Array;
+}
+
+function mustBeLowercaseHexBytes(name: string, value: unknown, byteLen: number): Uint8Array {
+  if (typeof value !== "string" || !/^[0-9a-f]+$/.test(value) || value.length !== byteLen * 2) {
+    throw new RustSnapshotArtifactError(
+      "malformed-artifact",
+      `${name} must be ${byteLen * 2} lowercase hex chars`,
+    );
+  }
+  return Uint8Array.from(Buffer.from(value, "hex"));
+}
+
+function mustBePubkey(name: string, value: unknown): PublicKey {
+  if (typeof value !== "string" || value.length === 0) {
+    throw new RustSnapshotArtifactError("malformed-artifact", `${name} must be a base58 pubkey`);
+  }
+  try {
+    return new PublicKey(value);
+  } catch {
+    throw new RustSnapshotArtifactError(
+      "malformed-artifact",
+      `${name} is not a valid base58 pubkey`,
+    );
+  }
+}
+
+function mustBeNonNegSafeInt(name: string, value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    throw new RustSnapshotArtifactError(
+      "malformed-artifact",
+      `${name} must be a non-negative safe integer`,
+    );
+  }
+  return value;
+}
+
+function mustBePosSafeInt(name: string, value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
+    throw new RustSnapshotArtifactError(
+      "malformed-artifact",
+      `${name} must be a positive safe integer`,
+    );
+  }
+  return value;
+}
+
+function compareBytesLex(a: Uint8Array, b: Uint8Array): number {
+  const len = Math.min(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    const diff = a[i]! - b[i]!;
+    if (diff !== 0) return diff;
+  }
+  return a.length - b.length;
+}
+
+/**
+ * Cryptographically verify a raw Rust `grave-snapshotter` sealed
+ * `SnapshotArtifact` v2 JSON payload (fail-closed).
+ */
+export function verifyRustSnapshotArtifact(
+  rawJson: string | Buffer,
+  opts: VerifyRustSnapshotArtifactOptions = {},
+): VerifiedRustSnapshotArtifact {
+  const rawBuf = typeof rawJson === "string" ? Buffer.from(rawJson, "utf8") : rawJson;
+  const sha256Hex = createHash("sha256").update(rawBuf).digest("hex");
+
+  if (opts.expectedSha256 !== undefined) {
+    const expected = opts.expectedSha256.trim().toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(expected) || expected !== sha256Hex) {
+      throw new RustSnapshotArtifactError(
+        "sha256-mismatch",
+        `artifact SHA-256 mismatch: expected ${opts.expectedSha256}, computed ${sha256Hex}`,
+      );
+    }
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawBuf.toString("utf8"));
+  } catch {
+    throw new RustSnapshotArtifactError("malformed-artifact", "artifact is not valid JSON");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new RustSnapshotArtifactError("malformed-artifact", "artifact must be a JSON object");
+  }
+
+  const a = parsed as Partial<RustSnapshotArtifact>;
+  if (a.format_version !== RUST_SNAPSHOT_ARTIFACT_FORMAT_VERSION) {
+    throw new RustSnapshotArtifactError(
+      "unsupported-version",
+      `unsupported format_version ${String(a.format_version)} (expected ${RUST_SNAPSHOT_ARTIFACT_FORMAT_VERSION})`,
+    );
+  }
+
+  const poolPubkey = mustBePubkey("pool_address", a.pool_address);
+  mustBePubkey("amm_program_id", a.amm_program_id);
+  const lpMintPubkey = mustBePubkey("lp_mint", a.lp_mint);
+  const snapshotSlot = mustBePosSafeInt("snapshot_slot", a.snapshot_slot);
+  const totalSupply = mustBePosSafeInt(
+    "lp_total_supply_at_snapshot",
+    a.lp_total_supply_at_snapshot,
+  );
+  const rootBytes = mustBeLowercaseHexBytes("merkle_root", a.merkle_root, 32);
+  const leafCount = mustBePosSafeInt("leaf_count", a.leaf_count);
+  mustBeNonNegSafeInt("tree_depth", a.tree_depth);
+
+  if (opts.expectedPool && !poolPubkey.equals(opts.expectedPool)) {
+    throw new RustSnapshotArtifactError(
+      "pool-mismatch",
+      `artifact pool_address ${poolPubkey.toBase58()} != expected ${opts.expectedPool.toBase58()}`,
+    );
+  }
+  if (opts.expectedLpMint && !lpMintPubkey.equals(opts.expectedLpMint)) {
+    throw new RustSnapshotArtifactError(
+      "pool-mismatch",
+      `artifact lp_mint ${lpMintPubkey.toBase58()} != expected ${opts.expectedLpMint.toBase58()}`,
+    );
+  }
+
+  if (!Array.isArray(a.entries) || a.entries.length === 0) {
+    throw new RustSnapshotArtifactError("malformed-artifact", "entries must be a non-empty array");
+  }
+  if (a.entries.length !== leafCount) {
+    throw new RustSnapshotArtifactError(
+      "malformed-artifact",
+      `leaf_count (${leafCount}) != entries.length (${a.entries.length})`,
+    );
+  }
+
+  // Validate entries: canonical strictly-ascending owner bytes, positive balance
+  const treeInputs: Array<{ owner: PublicKey; lpBalance: bigint }> = [];
+  let sumEntries = 0n;
+  let prevOwnerBytes: Uint8Array | null = null;
+
+  for (let i = 0; i < a.entries.length; i++) {
+    const entry = a.entries[i];
+    if (!entry || typeof entry !== "object") {
+      throw new RustSnapshotArtifactError("malformed-artifact", `entries[${i}] must be an object`);
+    }
+    const owner = mustBePubkey(`entries[${i}].owner`, entry.owner);
+    const ownerBytes = owner.toBytes();
+    if (prevOwnerBytes !== null && compareBytesLex(prevOwnerBytes, ownerBytes) >= 0) {
+      throw new RustSnapshotArtifactError(
+        "ordering-violation",
+        `entries[${i}].owner (${owner.toBase58()}) violates strict ascending canonical owner order`,
+      );
+    }
+    prevOwnerBytes = ownerBytes;
+
+    const bal = mustBePosSafeInt(`entries[${i}].lp_balance`, entry.lp_balance);
+    mustBeLowercaseHexBytes(`entries[${i}].leaf`, entry.leaf, 32);
+    if (!Array.isArray(entry.proof)) {
+      throw new RustSnapshotArtifactError(
+        "malformed-artifact",
+        `entries[${i}].proof must be an array`,
+      );
+    }
+    for (let j = 0; j < entry.proof.length; j++) {
+      mustBeLowercaseHexBytes(`entries[${i}].proof[${j}]`, entry.proof[j], 32);
+    }
+
+    sumEntries += BigInt(bal);
+    treeInputs.push({ owner, lpBalance: BigInt(bal) });
+  }
+
+  // Validate exclusions & reconciliation conservation identity
+  if (!a.reconciliation || typeof a.reconciliation !== "object") {
+    throw new RustSnapshotArtifactError("malformed-artifact", "reconciliation is required");
+  }
+  const enumeratedTotal = BigInt(
+    mustBePosSafeInt("reconciliation.enumerated_total", a.reconciliation.enumerated_total),
+  );
+  const entriesTotal = BigInt(
+    mustBePosSafeInt("reconciliation.entries_total", a.reconciliation.entries_total),
+  );
+  const sinkExclusionsTotal = BigInt(
+    mustBeNonNegSafeInt(
+      "reconciliation.sink_exclusions_total",
+      a.reconciliation.sink_exclusions_total,
+    ),
+  );
+
+  if (!Array.isArray(a.exclusions)) {
+    throw new RustSnapshotArtifactError("malformed-artifact", "exclusions must be an array");
+  }
+  let sumExplicitSinks = 0n;
+  let explicitSinkCount = 0;
+  for (let i = 0; i < a.exclusions.length; i++) {
+    const ex = a.exclusions[i];
+    if (!ex || typeof ex !== "object") {
+      throw new RustSnapshotArtifactError(
+        "malformed-artifact",
+        `exclusions[${i}] must be an object`,
+      );
+    }
+    mustBePubkey(`exclusions[${i}].owner`, ex.owner);
+    const bal = mustBeNonNegSafeInt(`exclusions[${i}].lp_balance`, ex.lp_balance);
+    if (ex.reason === "zero_balance") {
+      if (bal !== 0) {
+        throw new RustSnapshotArtifactError(
+          "reconciliation-mismatch",
+          `exclusions[${i}] has reason=zero_balance but lp_balance=${bal}`,
+        );
+      }
+    } else if (ex.reason === "explicit_sink") {
+      sumExplicitSinks += BigInt(bal);
+      explicitSinkCount++;
+    } else {
+      throw new RustSnapshotArtifactError(
+        "malformed-artifact",
+        `exclusions[${i}].reason must be "zero_balance" or "explicit_sink"`,
+      );
+    }
+  }
+
+  if (
+    sumEntries !== entriesTotal ||
+    sumExplicitSinks !== sinkExclusionsTotal ||
+    entriesTotal + sinkExclusionsTotal !== enumeratedTotal ||
+    enumeratedTotal !== BigInt(totalSupply)
+  ) {
+    throw new RustSnapshotArtifactError(
+      "reconciliation-mismatch",
+      `conservation identity failed: entries=${sumEntries} (declared ${entriesTotal}), ` +
+        `sinks=${sumExplicitSinks} (declared ${sinkExclusionsTotal}), ` +
+        `enumerated=${enumeratedTotal}, supply=${totalSupply}`,
+    );
+  }
+
+  // Validate locked report structure
+  if (!a.locked || typeof a.locked !== "object") {
+    throw new RustSnapshotArtifactError("malformed-artifact", "locked report is required");
+  }
+  const lockRecordsSeen = mustBeNonNegSafeInt(
+    "locked.lock_records_seen",
+    a.locked.lock_records_seen,
+  );
+  const totalLocked = mustBeNonNegSafeInt("locked.total_locked", a.locked.total_locked);
+  if (!Array.isArray(a.locked.attributions)) {
+    throw new RustSnapshotArtifactError(
+      "malformed-artifact",
+      "locked.attributions must be an array",
+    );
+  }
+
+  // Rebuild Merkle tree and verify root, every leaf, and every proof byte-for-byte
+  const rebuilt = SnapshotMerkleTree.fromEntries(treeInputs);
+  const rebuiltRootHex = Buffer.from(rebuilt.root()).toString("hex");
+  if (rebuiltRootHex !== a.merkle_root) {
+    throw new RustSnapshotArtifactError(
+      "merkle-mismatch",
+      `rebuilt root ${rebuiltRootHex} != artifact merkle_root ${a.merkle_root}`,
+    );
+  }
+
+  for (let i = 0; i < a.entries.length; i++) {
+    const entry = a.entries[i]!;
+    const expectedLeaf = rebuilt.leaf(i);
+    const expectedProof = rebuilt.proof(i);
+    if (!expectedLeaf || !expectedProof) {
+      throw new RustSnapshotArtifactError(
+        "merkle-mismatch",
+        `missing rebuilt leaf/proof at index ${i}`,
+      );
+    }
+    const expectedLeafHex = Buffer.from(expectedLeaf).toString("hex");
+    if (entry.leaf !== expectedLeafHex) {
+      throw new RustSnapshotArtifactError(
+        "merkle-mismatch",
+        `entries[${i}].leaf ${entry.leaf} != rebuilt ${expectedLeafHex}`,
+      );
+    }
+    if (entry.proof.length !== expectedProof.length) {
+      throw new RustSnapshotArtifactError(
+        "merkle-mismatch",
+        `entries[${i}].proof length ${entry.proof.length} != rebuilt ${expectedProof.length}`,
+      );
+    }
+    for (let j = 0; j < expectedProof.length; j++) {
+      const siblingHex = Buffer.from(expectedProof[j]!).toString("hex");
+      if (entry.proof[j] !== siblingHex) {
+        throw new RustSnapshotArtifactError(
+          "merkle-mismatch",
+          `entries[${i}].proof[${j}] disagrees with rebuilt tree`,
+        );
+      }
+    }
+    if (!verifyMerkleProof(rebuilt.root(), expectedLeaf, expectedProof)) {
+      throw new RustSnapshotArtifactError(
+        "merkle-mismatch",
+        `entries[${i}] proof failed verification against root`,
+      );
+    }
+  }
+
+  // Governed-input provenance check (default true for M1 / claims-grade)
+  const requireProvenance = opts.requireGovernedProvenance ?? true;
+  if (requireProvenance) {
+    if (!a.provenance || typeof a.provenance !== "object") {
+      throw new RustSnapshotArtifactError(
+        "provenance-invalid",
+        "governed provenance is required for claims-grade / M1 verification",
+      );
+    }
+    const lockProv = a.provenance.lock_evidence;
+    if (!lockProv || typeof lockProv !== "object") {
+      throw new RustSnapshotArtifactError(
+        "provenance-invalid",
+        "provenance.lock_evidence is required",
+      );
+    }
+    if (lockProv.source !== "rpc") {
+      throw new RustSnapshotArtifactError(
+        "provenance-invalid",
+        `unsupported provenance.lock_evidence.source "${String(lockProv.source)}" (expected "rpc")`,
+      );
+    }
+    if (lockProv.commitment !== "confirmed" && lockProv.commitment !== "finalized") {
+      throw new RustSnapshotArtifactError(
+        "provenance-invalid",
+        `unsupported provenance.lock_evidence.commitment "${String(lockProv.commitment)}"`,
+      );
+    }
+    mustBePubkey("provenance.lock_evidence.program_id", lockProv.program_id);
+    if (lockProv.anchor_slot !== snapshotSlot) {
+      throw new RustSnapshotArtifactError(
+        "provenance-invalid",
+        `provenance.lock_evidence.anchor_slot (${lockProv.anchor_slot}) != snapshot_slot (${snapshotSlot})`,
+      );
+    }
+    if (lockProv.records_seen !== lockRecordsSeen || lockProv.total_locked !== totalLocked) {
+      throw new RustSnapshotArtifactError(
+        "provenance-invalid",
+        "provenance.lock_evidence totals disagree with locked report",
+      );
+    }
+    if (explicitSinkCount > 0) {
+      const sinkProv = a.provenance.sink_ledger;
+      if (!sinkProv || typeof sinkProv !== "object") {
+        throw new RustSnapshotArtifactError(
+          "provenance-invalid",
+          "explicit_sink exclusions present without governed provenance.sink_ledger",
+        );
+      }
+      if (
+        sinkProv.schema_version !== 1 ||
+        typeof sinkProv.ledger_id !== "string" ||
+        sinkProv.ledger_id.trim() === ""
+      ) {
+        throw new RustSnapshotArtifactError(
+          "provenance-invalid",
+          "provenance.sink_ledger schema_version or ledger_id invalid",
+        );
+      }
+      mustBeLowercaseHexBytes("provenance.sink_ledger.input_sha256", sinkProv.input_sha256, 32);
+      if (BigInt(sinkProv.sink_exclusions_total) !== sinkExclusionsTotal) {
+        throw new RustSnapshotArtifactError(
+          "provenance-invalid",
+          "provenance.sink_ledger.sink_exclusions_total disagrees with reconciliation",
+        );
+      }
+    }
+  }
+
+  return {
+    artifact: a as RustSnapshotArtifact,
+    sha256Hex,
+    merkleRootBytes: rootBytes,
+  };
+}
+
+/**
+ * Load a Rust `grave-snapshotter` sealed `SnapshotArtifact` v2 JSON file from
+ * disk and verify it fail-closed.
+ */
+export function loadRustSnapshotArtifactFile(
+  filePath: string,
+  opts: VerifyRustSnapshotArtifactOptions = {},
+): VerifiedRustSnapshotArtifact {
+  const rawBuf = readFileSync(filePath);
+  return verifyRustSnapshotArtifact(rawBuf, opts);
 }

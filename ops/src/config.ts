@@ -20,8 +20,8 @@ export const DEVNET_VAULT_PROGRAM_ID = new PublicKey(
 export interface OpsConfig {
   /** Solana RPC endpoint. */
   rpcUrl: string;
-  /** Cluster label (informational; goes into reports). */
-  cluster: "devnet" | "mainnet-beta" | "localnet";
+  /** Cluster label (supports local-mainnet-fork for M1 §7.8). */
+  cluster: "devnet" | "mainnet-beta" | "localnet" | "local-mainnet-fork";
   /** GraveScanner program ID. */
   scannerProgramId: PublicKey;
   /** GraveVault program ID. */
@@ -45,15 +45,38 @@ export interface OpsConfig {
 }
 
 /** Read the ops configuration from the environment. */
+const OPS_LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
 export function loadOpsConfig(env: NodeJS.ProcessEnv = process.env): OpsConfig {
-  const cluster =
+  const cluster: OpsConfig["cluster"] =
     env.CLUSTER === "mainnet-beta"
       ? "mainnet-beta"
-      : env.CLUSTER === "localnet"
-        ? "localnet"
-        : "devnet";
+      : env.CLUSTER === "local-mainnet-fork"
+        ? "local-mainnet-fork"
+        : env.CLUSTER === "localnet"
+          ? "localnet"
+          : "devnet";
+  const rpcUrl =
+    env.RPC_URL ??
+    (cluster === "local-mainnet-fork" ? "http://127.0.0.1:8899" : "https://api.devnet.solana.com");
+  if (cluster === "local-mainnet-fork") {
+    let parsed: URL;
+    try {
+      parsed = new URL(rpcUrl);
+    } catch {
+      throw new Error(`local-mainnet-fork requires a valid loopback RPC_URL, got: ${rpcUrl}`);
+    }
+    if (
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+      !OPS_LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())
+    ) {
+      throw new Error(
+        `local-mainnet-fork refuses non-loopback RPC_URL host "${parsed.hostname}" — use http://127.0.0.1:<port>`,
+      );
+    }
+  }
   return {
-    rpcUrl: env.RPC_URL ?? "https://api.devnet.solana.com",
+    rpcUrl,
     cluster,
     scannerProgramId: env.SCANNER_PROGRAM_ID
       ? new PublicKey(env.SCANNER_PROGRAM_ID)

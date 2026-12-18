@@ -62,3 +62,7 @@ ops-state/
 fleet-state/
 __pycache__/
 *.pyc
+
+# M1 local Mainnet-fork fixtures and validator runtime state (GY-M1-SPEC-001)
+scripts/m1_fork/fixtures/
+scripts/m1_fork/state/
