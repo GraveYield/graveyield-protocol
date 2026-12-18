@@ -25,7 +25,8 @@
     "fmt:rust:check": "cargo fmt --all -- --check",
     "lint:rust": "cargo clippy --all-targets -- -D warnings",
     "fmt:ts": "prettier --write .",
-    "fmt:ts:check": "prettier --check ."
+    "fmt:ts:check": "prettier --check .",
+    "test:m1-fork": "node --test 'scripts/m1_fork/*.test.mjs'"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
