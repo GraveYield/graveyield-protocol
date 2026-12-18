@@ -129,6 +129,7 @@ function makeConfig(): IndexerConfig {
     cluster: "devnet",
     scannerProgramId: DEVNET_SCANNER_PROGRAM_ID,
     vaultProgramId: DEVNET_VAULT_PROGRAM_ID,
+    allowLegacyLocalC1Signing: true, // explicitly opt into legacy local C1 signing for F1 regression
     activityOracleSecretKey: null, // oracle keypair is passed via opts
     activityOraclePublicKey: PublicKey.default,
     minTvlLamports: 500_000_000n,

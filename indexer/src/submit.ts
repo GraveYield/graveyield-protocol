@@ -4,11 +4,16 @@
 // Takes the top scored candidates from the queue and submits them to
 // the on-chain GraveScanner Phase 1 (`evaluate_pool_phase_1`).
 //
-// The submission requires a C1 last-swap attestation — a 112-byte
-// message signed by the activity oracle key (Ed25519), verified
-// on-chain via the `ed25519_program` precompile. The indexer holds the
-// activity oracle key because it IS the activity-indexing oracle
-// (ORACLE-002 / ORACLE-003).
+// Q-05 / D-09 canonical C1 evidence path (GY-M1-SPEC-001 §3, §7.3):
+//   * Canonical mode (default): consumes a signed `grave-indexer` C1
+//     `EvidenceBundle` via `opts.canonicalC1Bundle` or
+//     `opts.canonicalC1Provider`, verifies schema, message binding, Ed25519
+//     signature, destination/pool/oracle binding, and live SlotHashes sysvar
+//     resolution, and submits `(precompileIx, phase1Ix)` with ZERO local
+//     oracle secret key custody.
+//   * Legacy local signing mode (`config.allowLegacyLocalC1Signing === true`):
+//     explicitly opted-in test/dev path that reads a real `(slot, hash)` pair
+//     from SlotHashes and signs locally with the activity oracle keypair.
 //
 // Transaction shape (instructions in order):
 //   0: ed25519_program verify  (C1 last-swap attestation)
@@ -16,11 +21,6 @@
 //
 // The precompile's `scannerInstructionIndex` is 1 (the phase 1 ix is
 // immediately after the precompile).
-//
-// If the indexer does NOT hold the activity oracle key (discovery-only
-// mode), it logs the candidate and skips submission. The on-chain
-// submission is left to the salvor bot operator who holds the oracle
-// key as a separate responsibility.
 
 import {
   Connection,
@@ -41,24 +41,21 @@ import {
   type V4PoolAccount,
 } from "@graveyield/sdk";
 import { RAYDIUM_V4_PROGRAM_ID } from "@graveyield/sdk";
+import {
+  CanonicalC1EvidenceError,
+  verifyCanonicalC1Bundle,
+  type CanonicalC1EvidenceProvider,
+} from "./canonicalC1.js";
 import type { IndexerConfig } from "./config.js";
 import type { Candidate, SubmissionResult } from "./types.js";
 
 /**
  * Submit a candidate to the on-chain GraveScanner Phase 1.
  *
- * If the indexer holds the activity oracle key, it:
- *   1. Reads ONE validated SlotHashes sysvar snapshot and takes a REAL
- *      recent `(slot, hash)` entry as a pair (`fetchRecentSlotHash`).
- *   2. Builds the 112-byte C1 attestation message from the activity record,
- *      binding the returned slot and hash EXACTLY as the pair the on-chain
- *      GraveScanner verifier resolves from the same sysvar.
- *   3. Signs the message with the oracle key (Ed25519).
- *   4. Builds the (precompile, phase1) instruction pair via the SDK.
- *   5. Submits the transaction.
- *
- * If the oracle key is absent, the submission is skipped (the indexer
- * logs the candidate for the operator to submit manually).
+ * Under Q-05 (default), canonical C1 evidence from `grave-indexer` is
+ * required (`opts.canonicalC1Bundle` or `opts.canonicalC1Provider`) and
+ * local C1 signing is disabled unless `config.allowLegacyLocalC1Signing`
+ * is explicitly `true`.
  */
 export async function submitCandidate(
   connection: Connection,
@@ -66,6 +63,13 @@ export async function submitCandidate(
   candidate: Candidate,
   opts?: {
     writer?: Keypair;
+    /** Pre-loaded canonical `grave-indexer` C1 EvidenceBundle (JSON object or string). */
+    canonicalC1Bundle?: unknown;
+    /** Provider for canonical `grave-indexer` C1 EvidenceBundles. */
+    canonicalC1Provider?: CanonicalC1EvidenceProvider;
+    /** Expected canonical C1 oracle public key override (defaults to `config.activityOraclePublicKey`). */
+    expectedOraclePublicKey?: PublicKey;
+    /** Legacy local signing oracle keypair (only honored when `config.allowLegacyLocalC1Signing === true`). */
     oracleKeypair?: Keypair;
     /**
      * Test seam: replaces `sendAndConfirmTransaction` so unit tests can
@@ -77,27 +81,11 @@ export async function submitCandidate(
 ): Promise<SubmissionResult> {
   const anchorPda = deriveAnchorPda(config.scannerProgramId, candidate);
 
-  // D-01 M1 sourcing defense-in-depth (GY-M1-ODR-001 §3): a candidate
-  // that reached this path through a stale queue snapshot, manual
-  // injection, or an unguarded discovery source must STILL not be
-  // submitted unless it satisfies the exact WSOL quote-side predicate
-  // (pc_mint WSOL, coin_mint non-WSOL, exactly one WSOL side). Fail
-  // closed BEFORE any attestation material is produced or any
-  // transaction is built — the candidate cannot proceed, and the refusal
-  // is machine-checkable on the SubmissionResult.
-  //
-  // The ACTUAL on-chain pool account is authoritative: this gate
-  // re-fetches the pool with the SDK's established account-fetching and
-  // decoding path (`fetchV4Pool` — Raydium V4 owner check + canonical
-  // 752-byte AmmInfo layout, coin_mint @400 / pc_mint @432) and applies
-  // the shared predicate to the DECODED values. Candidate-supplied mint
-  // metadata (`candidate.discovery.pool`) is never trusted here, so a
-  // discovery record claiming a valid orientation cannot smuggle through
-  // a pool whose on-chain account is oriented differently. Fail-closed:
-  // a missing, non-Raydium, or malformed pool account is a rejection
-  // ("unverifiable-orientation"), never an acceptance.
+  // D-01 M1 sourcing defense-in-depth (GY-M1-ODR-001 §3): fail closed
+  // BEFORE any attestation material is verified/produced or any
+  // transaction is built. The actual on-chain pool account is authoritative.
+  let actualPool: V4PoolAccount | null = null;
   if (config.m1SourcingEnforced ?? true) {
-    let actualPool: V4PoolAccount;
     try {
       actualPool = await fetchV4Pool(connection, candidate.poolAddress);
     } catch (err) {
@@ -121,9 +109,138 @@ export async function submitCandidate(
     }
   }
 
-  // If no oracle keypair is available, skip submission.
+  // ---- Q-05 Canonical grave-indexer C1 evidence path (preferred & default) ----
+  let rawCanonicalBundle: unknown | null = null;
+  if (opts?.canonicalC1Bundle !== undefined && opts.canonicalC1Bundle !== null) {
+    rawCanonicalBundle = opts.canonicalC1Bundle;
+  } else if (opts?.canonicalC1Provider) {
+    try {
+      rawCanonicalBundle = await opts.canonicalC1Provider.getBundleForPool(candidate.poolAddress);
+    } catch (err) {
+      return {
+        poolAddress: candidate.poolAddress,
+        status: "failed",
+        error: `canonical-c1-provider-error: ${String((err as { message?: string }).message ?? err)}`,
+        anchorPda,
+      };
+    }
+  }
+
+  if (rawCanonicalBundle !== null) {
+    const writer = opts?.writer;
+    if (!writer) {
+      return {
+        poolAddress: candidate.poolAddress,
+        status: "skipped",
+        error: "no writer keypair — cannot pay EligibilityAnchor rent",
+        anchorPda,
+      };
+    }
+
+    try {
+      const expectedOracle = opts?.expectedOraclePublicKey ?? config.activityOraclePublicKey;
+      const verified = await verifyCanonicalC1Bundle(rawCanonicalBundle, {
+        connection,
+        expectedCluster: config.cluster,
+        expectedScannerProgramId: config.scannerProgramId,
+        expectedAmmProgramId: candidate.ammProgramId,
+        expectedPoolAddress: candidate.poolAddress,
+        expectedOraclePublicKey: expectedOracle,
+        verifySlotHashes: true,
+      });
+
+      if (actualPool) {
+        if (
+          verified.bundle.poolIdentity.baseMint !== actualPool.baseMint.toBase58() ||
+          verified.bundle.poolIdentity.quoteMint !== actualPool.quoteMint.toBase58()
+        ) {
+          throw new CanonicalC1EvidenceError(
+            "pool-mismatch",
+            "canonical C1 bundle baseMint/quoteMint disagrees with live on-chain Raydium V4 pool account",
+          );
+        }
+      }
+
+      const client = new GraveYieldClient({
+        connection,
+        cluster: config.cluster,
+        graveScannerProgramId: config.scannerProgramId,
+        graveVaultProgramId: config.vaultProgramId,
+      });
+
+      const phase1Input: Phase1Input = {
+        ammProgramId: verified.ammProgramId,
+        poolAddress: verified.poolAddress,
+        derivation: {
+          lastSwapUnixTs: verified.bundle.activity.lastSwapUnixTs,
+          slot: verified.bundle.issuance.issuedSlot,
+          signature: verified.bundle.activity.lastSwapSignature,
+        },
+        slotHash: verified.slotHash,
+        signature: verified.signature,
+        oraclePublicKey: verified.oraclePublicKey,
+        writer: writer.publicKey,
+      };
+
+      const { precompileIx, phase1Ix } = client.buildPhase1Ix(phase1Input);
+      const tx = new Transaction().add(precompileIx, phase1Ix);
+      const send = opts?.sendOverride ?? sendAndConfirmTransaction;
+      const sig = await send(connection, tx, [writer]);
+
+      return {
+        poolAddress: candidate.poolAddress,
+        signature: sig,
+        status: "confirmed",
+        anchorPda,
+      };
+    } catch (err) {
+      return {
+        poolAddress: candidate.poolAddress,
+        status: "failed",
+        error:
+          err instanceof CanonicalC1EvidenceError
+            ? err.message
+            : String((err as { message?: string }).message ?? err),
+        anchorPda,
+      };
+    }
+  }
+
+  // ---- No canonical bundle supplied: enforce Q-05 fail-closed boundary ----
+  const allowLegacyLocal = config.allowLegacyLocalC1Signing === true;
   const oracleKeypair = opts?.oracleKeypair;
-  if (!config.activityOracleSecretKey && !oracleKeypair) {
+  const hasLocalSecret = Boolean(config.activityOracleSecretKey || oracleKeypair);
+
+  if (!allowLegacyLocal) {
+    if (opts?.canonicalC1Provider && !hasLocalSecret) {
+      return {
+        poolAddress: candidate.poolAddress,
+        status: "skipped",
+        error: `q05-canonical-c1-missing: no canonical grave-indexer EvidenceBundle found for pool ${candidate.poolAddress.toBase58()}`,
+        anchorPda,
+      };
+    }
+    if (hasLocalSecret) {
+      return {
+        poolAddress: candidate.poolAddress,
+        status: "skipped",
+        error:
+          "q05-canonical-c1-required: local C1 oracle signing is disabled (Q-05 / D-09) — " +
+          "supply a canonical grave-indexer EvidenceBundle or explicitly set allowLegacyLocalC1Signing=true",
+        anchorPda,
+      };
+    }
+    return {
+      poolAddress: candidate.poolAddress,
+      status: "skipped",
+      error:
+        "q05-canonical-c1-required: no canonical grave-indexer C1 evidence and no activity oracle key — discovery-only mode",
+      anchorPda,
+    };
+  }
+
+  // ---- Explicit legacy local signing path (ALLOW_LEGACY_LOCAL_C1_SIGNING=true) ----
+  if (!hasLocalSecret) {
     return {
       poolAddress: candidate.poolAddress,
       status: "skipped",
@@ -132,8 +249,6 @@ export async function submitCandidate(
     };
   }
 
-  // If no writer keypair is available, skip submission (need a payer for
-  // the EligibilityAnchor PDA rent).
   const writer = opts?.writer;
   if (!writer) {
     return {
@@ -145,14 +260,7 @@ export async function submitCandidate(
   }
 
   try {
-    // 1. Canonical (slot, hash) pairing: the issuance slot and its hash
-    //    come from ONE validated SlotHashes sysvar snapshot as a REAL
-    //    entry — never `getBlock(slot).blockhash` (not the sysvar entry;
-    //    rehearsal finding F1 → 6030 on every SDK-sourced hash) and never
-    //    a slot manufactured by subtracting an offset from `getSlot()`
-    //    (slots can be skipped; only a sysvar entry is guaranteed to
-    //    resolve on-chain). The exact returned slot is placed into the
-    //    attestation message and signed by the oracle below.
+    // Canonical (slot, hash) pairing from ONE validated SlotHashes sysvar snapshot.
     const recent = await fetchRecentSlotHash(connection);
     if (!recent) {
       return {
@@ -174,12 +282,10 @@ export async function submitCandidate(
     };
     const msg = buildAttestationMessage(att);
 
-    // 2. Sign the message with the oracle key (Ed25519 via tweetnacl).
     const oracleKp =
       oracleKeypair ?? (await Keypair.fromSecretKey(config.activityOracleSecretKey!));
     const signature = nacl.sign.detached(Buffer.from(msg), oracleKp.secretKey);
 
-    // 3. Build the SDK client + phase1 instruction pair.
     const client = new GraveYieldClient({
       connection,
       cluster: config.cluster,
@@ -190,10 +296,6 @@ export async function submitCandidate(
     const phase1Input: Phase1Input = {
       ammProgramId: RAYDIUM_V4_PROGRAM_ID,
       poolAddress: candidate.poolAddress,
-      // NOTE: `buildPhase1Ix` reads `derivation.slot` as the attestation's
-      // `issuedSlot`, so it MUST be the same slot whose hash is passed in
-      // `slotHash` — here, exactly the pair returned by
-      // `fetchRecentSlotHash` from one sysvar snapshot.
       derivation: {
         lastSwapUnixTs: candidate.activity.lastSwapUnixTs,
         slot: issuedSlot,
@@ -207,7 +309,6 @@ export async function submitCandidate(
 
     const { precompileIx, phase1Ix } = client.buildPhase1Ix(phase1Input);
 
-    // 4. Assemble + submit the transaction.
     const tx = new Transaction().add(precompileIx, phase1Ix);
     const send = opts?.sendOverride ?? sendAndConfirmTransaction;
     const sig = await send(connection, tx, [writer]);

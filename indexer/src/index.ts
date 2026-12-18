@@ -1,32 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// GraveScanner v2 — off-chain indexer (Phase 9).
+// GraveScanner v2 — off-chain indexer (Phase 9 + Q-05 canonical C1 wiring).
 //
 // The on-chain GraveScanner program is the authority on eligibility for any
 // specific pool. The off-chain indexer's job is the wide funnel: enumerate
 // every Raydium V4 pool, compute a cheap pre-filter for the six derelict
 // criteria, score the survivors, queue them by priority, and submit the
-// top N to the on-chain GraveScanner Phase 1. The on-chain scanner remains
-// the narrow authority — it is the only way to mint an EligibilityCert that
-// GraveVault accepts.
-//
-// Pipeline (per scan cycle):
-//
-//   1. Raydium pool discovery     — `sources/raydiumV4.ts` (getProgramAccounts)
-//   2. Last activity indexing     — `activity.ts` (deriveLastSwapV4, cached)
-//   3. Reserve/TVL filtering      — `reserves.ts` (readVaultReserve + WSOL guard)
-//   4. Token metadata             — `metadata.ts` (unpackMint for 3 mints)
-//   5. Pre-filter (6 criteria)    — `eligibility.ts` (preFilterPool)
-//   6. Candidate scoring          — `scoring.ts` (scoreCandidate)
-//   7. Queue                      — `queue.ts` (CandidateQueue, priority by score)
-//   8. Scanner submission         — `submit.ts` (phase1 tx with C1 attestation)
-//   9. Scanner result tracking    — `tracking.ts` (monitor Anchor/Cert PDAs)
-//
-// The loop re-scans on a configurable interval (default 5 minutes). Each
-// cycle drains the top `maxCandidatesPerCycle` from the queue, submits
-// them, and tracks the results. Pools that fail submission are re-queued
-// (up to a retry limit); pools that succeed are tracked until the cert
-// expires.
+// top N to the on-chain GraveScanner Phase 1. Under Q-05 / D-09
+// (GY-M1-SPEC-001 §3, §7.3), canonical C1 attestations come from
+// `grave-indexer` via `CanonicalC1EvidenceProvider`.
 
 export * from "./scanner.js";
 export {
@@ -42,6 +24,7 @@ export {
 export type { PreFilterThresholds } from "./eligibility.js";
 export * from "./types.js";
 export * from "./config.js";
+export * from "./canonicalC1.js";
 export * from "./sources/raydiumV4.js";
 export * from "./activity.js";
 export * from "./reserves.js";
@@ -53,6 +36,7 @@ export * from "./tracking.js";
 
 import { Connection, PublicKey } from "@solana/web3.js";
 import { evaluateM1Sourcing } from "@graveyield/sdk";
+import { FileSystemCanonicalC1Provider } from "./canonicalC1.js";
 import { loadConfig, type IndexerConfig } from "./config.js";
 import { RaydiumV4Source } from "./sources/raydiumV4.js";
 import { ActivityIndexer } from "./activity.js";
@@ -105,10 +89,7 @@ export class GraveScannerV2 {
 
     const results: SubmissionResult[] = [];
     // D-01 M1 sourcing enforcement (GY-M1-ODR-001 §3): default ON for the
-    // M1 milestone. The gate below rejects non-WSOL-quote-side pools
-    // BEFORE any enrichment work; the queue gate (constructor) re-checks
-    // every candidate at admission so no alternate ingestion path can
-    // bypass the predicate; submit.ts re-checks before any submission.
+    // M1 milestone.
     const m1Enforced = this.opts.m1SourcingEnforced ?? true;
 
     for (const source of this.opts.sources) {
@@ -119,12 +100,6 @@ export class GraveScannerV2 {
       for await (const pool of source.enumeratePools(this.opts.connection)) {
         discoveredCount++;
 
-        // D-01 M1 sourcing gate — fail closed BEFORE enrichment. The
-        // parsed AmmInfo fields are authoritative: baseMint IS coin_mint,
-        // quoteMint IS pc_mint (SDK parseV4AmmInfo offsets 400/432).
-        // Uncertain orientation can never be eligible; the SDK's
-        // evaluateM1Sourcing resolves every ambiguous input to a
-        // rejection.
         if (m1Enforced) {
           const verdict = evaluateM1Sourcing(pool.pool);
           if (!verdict.accepted) {
@@ -182,22 +157,33 @@ export class GraveScannerV2 {
     // 8. Drain the top N candidates and submit.
     const maxSubmit = this.opts.maxCandidatesPerCycle ?? 5;
     const top = this.queue.drain(maxSubmit);
+    const allowLegacyLocal = this.opts.allowLegacyLocalC1Signing === true;
     for (const scored of top) {
-      const submitOpts: {
-        writer?: import("@solana/web3.js").Keypair;
-        oracleKeypair?: import("@solana/web3.js").Keypair;
-      } = {};
+      const submitOpts: Parameters<typeof submitCandidate>[3] = {};
       if (this.opts.writerKeypair) submitOpts.writer = this.opts.writerKeypair;
+      if (this.opts.canonicalC1Provider) {
+        submitOpts.canonicalC1Provider = this.opts.canonicalC1Provider;
+      }
+      if (this.opts.expectedActivityOraclePublicKey) {
+        submitOpts.expectedOraclePublicKey = this.opts.expectedActivityOraclePublicKey;
+      }
       if (this.opts.oracleKeypair) submitOpts.oracleKeypair = this.opts.oracleKeypair;
+
       const result = await submitCandidate(
         this.opts.connection,
         {
           rpcUrl: this.opts.connection.rpcEndpoint,
-          cluster: "devnet",
+          cluster: this.opts.cluster ?? "devnet",
           scannerProgramId: this.opts.scannerProgramId,
           vaultProgramId: this.opts.vaultProgramId,
-          activityOracleSecretKey: this.opts.oracleKeypair?.secretKey ?? null,
-          activityOraclePublicKey: this.opts.oracleKeypair?.publicKey ?? PublicKey_default(),
+          allowLegacyLocalC1Signing: allowLegacyLocal,
+          activityOracleSecretKey: allowLegacyLocal
+            ? (this.opts.oracleKeypair?.secretKey ?? null)
+            : null,
+          activityOraclePublicKey:
+            this.opts.expectedActivityOraclePublicKey ??
+            this.opts.oracleKeypair?.publicKey ??
+            PublicKey_default(),
           minTvlLamports: thresholds.minTvlLamports,
           inactivitySeconds: thresholds.inactivitySeconds,
           priceCollapseBps: thresholds.priceCollapseBps,
@@ -206,15 +192,6 @@ export class GraveScannerV2 {
           pollIntervalMs: this.opts.intervalMs ?? 300_000,
           maxPoolsPerScan: this.opts.maxPoolsPerScan ?? 1000,
           signatureScanLimit: this.opts.signatureScanLimit ?? 1000,
-          // D-01 M1 sourcing: the SAME resolved enforcement mode used by
-          // the discovery gate and the queue gate above is propagated
-          // explicitly into the submission configuration. Without this
-          // field, submitCandidate would default to enforced (`?? true`)
-          // even when the scanner was explicitly configured for non-M1
-          // operation (M1_SOURCING_ENFORCED=false), so an explicit non-M1
-          // run would still have the M1-only restriction applied at
-          // submission. The resolved value here is fail-closed: absent or
-          // invalid configuration resolves to `true` (enforced) upstream.
           m1SourcingEnforced: m1Enforced,
         },
         scored.candidate,
@@ -292,15 +269,18 @@ function PublicKey_default(): import("@solana/web3.js").PublicKey {
 export function buildScanner(config: IndexerConfig): GraveScannerV2 {
   const connection = new Connection(config.rpcUrl, "confirmed");
   const source = new RaydiumV4Source({ maxPools: config.maxPoolsPerScan });
-  return new GraveScannerV2({
+  const scannerOpts: ScannerOptions = {
     connection,
     sources: [source],
+    cluster: config.cluster,
     intervalMs: config.pollIntervalMs,
     maxCandidatesPerCycle: config.maxCandidatesPerCycle,
     maxPoolsPerScan: config.maxPoolsPerScan,
     signatureScanLimit: config.signatureScanLimit,
     scannerProgramId: config.scannerProgramId,
     vaultProgramId: config.vaultProgramId,
+    allowLegacyLocalC1Signing: config.allowLegacyLocalC1Signing ?? false,
+    expectedActivityOraclePublicKey: config.activityOraclePublicKey,
     // D-01 M1 sourcing: default enforced (config may disable explicitly
     // for non-M1 operation via M1_SOURCING_ENFORCED=false).
     m1SourcingEnforced: config.m1SourcingEnforced ?? true,
@@ -310,7 +290,13 @@ export function buildScanner(config: IndexerConfig): GraveScannerV2 {
       minTvlLamports: config.minTvlLamports,
       lpBurnDustThreshold: config.lpBurnDustThreshold,
     },
-  });
+  };
+  if (config.canonicalC1EvidenceDir) {
+    scannerOpts.canonicalC1Provider = new FileSystemCanonicalC1Provider(
+      config.canonicalC1EvidenceDir,
+    );
+  }
+  return new GraveScannerV2(scannerOpts);
 }
 
 async function main(): Promise<void> {
@@ -319,8 +305,12 @@ async function main(): Promise<void> {
   console.log(
     `graveyield-indexer: cluster=${config.cluster} rpc=${config.rpcUrl} scanner=${config.scannerProgramId.toBase58()}`,
   );
-  if (!config.activityOracleSecretKey) {
-    console.log("  running in discovery-only mode (no ACTIVITY_ORACLE_KEY set)");
+  if (config.canonicalC1EvidenceDir) {
+    console.log(`  Q-05 canonical C1 evidence dir=${config.canonicalC1EvidenceDir}`);
+  } else if (!config.activityOracleSecretKey) {
+    console.log(
+      "  running in discovery-only mode (no CANONICAL_C1_EVIDENCE_DIR set; local C1 signing disabled by Q-05)",
+    );
   }
 
   const scanner = buildScanner(config);

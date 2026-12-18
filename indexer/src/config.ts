@@ -3,18 +3,20 @@
 // Phase 9 indexer configuration.
 //
 // The indexer reads its configuration from environment variables with
-// safe defaults. The critical parameters are:
+// safe defaults. Under Q-05 / D-09 (GY-M1-SPEC-001 §3, §7.3), `grave-indexer`
+// is the sole canonical discovery and C1 evidence pipeline:
 //
 //   * RPC_URL — the Solana RPC endpoint (devnet or mainnet-beta)
 //   * SCANNER_PROGRAM_ID — the on-chain GraveScanner program ID
-//   * ACTIVITY_ORACLE_KEY — the Ed25519 secret key for signing C1 attestations
+//   * CANONICAL_C1_EVIDENCE_DIR — directory containing canonical `grave-indexer`
+//     signed C1 EvidenceBundle JSON files (`evidence-<pool>.json`)
+//   * ACTIVITY_ORACLE_PUBLIC_KEY — expected canonical C1 oracle public key
+//     (public data only; no secret key needed here)
+//   * ALLOW_LEGACY_LOCAL_C1_SIGNING — explicit opt-in ("true") to allow legacy
+//     local signing via ACTIVITY_ORACLE_KEY (default false; fail-closed for M1)
 //   * MIN_TVL_LAMPORTS — the local TVL floor (defaults to the spec default)
 //   * MAX_CANDIDATES_PER_CYCLE — how many candidates to submit per scan
 //   * POLL_INTERVAL_MS — how often to re-scan
-//
-// The activity oracle key is the same key registered in the on-chain
-// `ProtocolConfig.activity_oracle`. The indexer holds it because it is
-// the activity-indexing oracle (ORACLE-002 / ORACLE-003).
 
 import { PublicKey } from "@solana/web3.js";
 import bs58 from "bs58";
@@ -52,6 +54,13 @@ export const DEFAULT_MIN_EPOCH_CONFIRMATION = 2n;
  */
 export const DEFAULT_M1_SOURCING_ENFORCED = true;
 
+/**
+ * Q-05 / D-09 canonical C1 enforcement default — legacy local C1 signing is
+ * OFF by default so `graveyield-protocol/indexer` consumes canonical
+ * `grave-indexer` C1 evidence bundles rather than holding oracle secret keys.
+ */
+export const DEFAULT_ALLOW_LEGACY_LOCAL_C1_SIGNING = false;
+
 /** Indexer configuration — read from env with safe defaults. */
 export interface IndexerConfig {
   /** Solana RPC endpoint. */
@@ -62,9 +71,19 @@ export interface IndexerConfig {
   scannerProgramId: PublicKey;
   /** GraveVault program ID (read-only — for ProtocolConfig decoding). */
   vaultProgramId: PublicKey;
-  /** Activity oracle Ed25519 secret key (32 bytes). */
+  /**
+   * Directory containing canonical `grave-indexer` C1 EvidenceBundle JSON
+   * files (`evidence-<poolAddress>.json`). Preferred Q-05 evidence source.
+   */
+  canonicalC1EvidenceDir?: string | null;
+  /**
+   * Explicit opt-in to allow legacy local C1 signing via `activityOracleSecretKey`
+   * / `opts.oracleKeypair`. Default `false` (Q-05 fail-closed).
+   */
+  allowLegacyLocalC1Signing?: boolean;
+  /** Activity oracle Ed25519 secret key (legacy opt-in only; null under Q-05). */
   activityOracleSecretKey: Uint8Array | null;
-  /** Activity oracle public key (derived from the secret, or configured directly). */
+  /** Expected activity oracle public key (public data only). */
   activityOraclePublicKey: PublicKey;
   /** Local TVL floor in lamports (defaults to spec). */
   minTvlLamports: bigint;
@@ -93,12 +112,14 @@ export interface IndexerConfig {
 /**
  * Load configuration from environment variables.
  *
- * Required env:
- *   - RPC_URL (defaults to devnet)
- *   - ACTIVITY_ORACLE_KEY (base58-encoded 32-byte Ed25519 secret key; optional —
- *     if absent, the indexer runs in discovery-only mode without submitting)
- *
  * Optional env:
+ *   - RPC_URL (defaults to devnet)
+ *   - CANONICAL_C1_EVIDENCE_DIR (directory of canonical `grave-indexer` C1 bundles)
+ *   - ACTIVITY_ORACLE_PUBLIC_KEY (base58 expected canonical C1 oracle public key)
+ *   - ALLOW_LEGACY_LOCAL_C1_SIGNING (exact string "true" opts into legacy local
+ *     signing; anything else keeps Q-05 canonical-only enforcement active)
+ *   - ACTIVITY_ORACLE_KEY (legacy opt-in only; ignored unless
+ *     ALLOW_LEGACY_LOCAL_C1_SIGNING="true")
  *   - SCANNER_PROGRAM_ID (defaults to devnet)
  *   - CLUSTER (defaults to "devnet")
  *   - MIN_TVL_LAMPORTS (defaults to spec)
@@ -120,26 +141,47 @@ export function loadConfig(): IndexerConfig {
     : DEVNET_SCANNER_PROGRAM_ID;
   const vaultProgramId = DEVNET_VAULT_PROGRAM_ID;
 
-  // Activity oracle key — base58-encoded 32-byte Ed25519 secret key.
-  // If absent, the indexer runs in discovery-only mode.
+  const canonicalC1EvidenceDir =
+    process.env.CANONICAL_C1_EVIDENCE_DIR && process.env.CANONICAL_C1_EVIDENCE_DIR.trim() !== ""
+      ? process.env.CANONICAL_C1_EVIDENCE_DIR.trim()
+      : null;
+
+  // Q-05 / D-09: anything other than exact "true" disables local C1 signing.
+  const allowLegacyLocalC1Signing =
+    process.env.ALLOW_LEGACY_LOCAL_C1_SIGNING === "true"
+      ? true
+      : DEFAULT_ALLOW_LEGACY_LOCAL_C1_SIGNING;
+
   let activityOracleSecretKey: Uint8Array | null = null;
   let activityOraclePublicKey: PublicKey = PublicKey.default;
+
+  const oraclePubkeyEnv = process.env.ACTIVITY_ORACLE_PUBLIC_KEY?.trim();
+  if (oraclePubkeyEnv) {
+    activityOraclePublicKey = new PublicKey(oraclePubkeyEnv);
+  }
+
   const oracleKeyEnv = process.env.ACTIVITY_ORACLE_KEY;
   if (oracleKeyEnv) {
-    try {
-      const decoded = bs58.decode(oracleKeyEnv);
-      if (decoded.length === 32) {
-        activityOracleSecretKey = new Uint8Array(decoded);
-        // Derive the public key from the secret key using tweetnacl.
-        const kp = nacl.sign.keyPair.fromSecretKey(activityOracleSecretKey);
-        activityOraclePublicKey = new PublicKey(kp.publicKey);
-      } else {
-        console.warn(
-          `ACTIVITY_ORACLE_KEY is ${decoded.length} bytes (expected 32); running in discovery-only mode`,
-        );
+    if (!allowLegacyLocalC1Signing) {
+      console.warn(
+        "ACTIVITY_ORACLE_KEY ignored under Q-05 canonical C1 enforcement — " +
+          "provide CANONICAL_C1_EVIDENCE_DIR (grave-indexer) or set ALLOW_LEGACY_LOCAL_C1_SIGNING=true",
+      );
+    } else {
+      try {
+        const decoded = bs58.decode(oracleKeyEnv);
+        if (decoded.length === 32) {
+          activityOracleSecretKey = new Uint8Array(decoded);
+          const kp = nacl.sign.keyPair.fromSecretKey(activityOracleSecretKey);
+          activityOraclePublicKey = new PublicKey(kp.publicKey);
+        } else {
+          console.warn(
+            `ACTIVITY_ORACLE_KEY is ${decoded.length} bytes (expected 32); running in discovery-only mode`,
+          );
+        }
+      } catch {
+        console.warn("ACTIVITY_ORACLE_KEY is not valid base58; running in discovery-only mode");
       }
-    } catch {
-      console.warn("ACTIVITY_ORACLE_KEY is not valid base58; running in discovery-only mode");
     }
   }
 
@@ -148,6 +190,8 @@ export function loadConfig(): IndexerConfig {
     cluster,
     scannerProgramId,
     vaultProgramId,
+    canonicalC1EvidenceDir,
+    allowLegacyLocalC1Signing,
     activityOracleSecretKey,
     activityOraclePublicKey,
     minTvlLamports: process.env.MIN_TVL_LAMPORTS

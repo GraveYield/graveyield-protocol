@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { Connection, PublicKey } from "@solana/web3.js";
+import type { CanonicalC1Cluster, CanonicalC1EvidenceProvider } from "./canonicalC1.js";
 import type { DiscoveredPool } from "./types.js";
 
 /**
@@ -32,6 +33,8 @@ export interface AmmSource {
 export interface ScannerOptions {
   connection: Connection;
   sources: AmmSource[];
+  /** Destination cluster (default "devnet"). */
+  cluster?: CanonicalC1Cluster;
   /** Polling interval in milliseconds. Default 300_000 (5 minutes). */
   intervalMs?: number;
   /** Max candidates to submit per scan cycle. Default 5. */
@@ -40,8 +43,23 @@ export interface ScannerOptions {
   maxPoolsPerScan?: number;
   /** Signature scan limit for deriveLastSwapV4. Default 1000. */
   signatureScanLimit?: number;
-  /** Activity oracle keypair (for signing C1 attestations). Optional —
-   *  if absent, the indexer runs in discovery-only mode. */
+  /**
+   * Q-05 canonical `grave-indexer` C1 evidence provider. Preferred path —
+   * zero local oracle secret key is required in `graveyield-protocol/indexer`.
+   */
+  canonicalC1Provider?: CanonicalC1EvidenceProvider;
+  /**
+   * Expected canonical C1 activity oracle public key (public data only).
+   * When set and non-default, canonical bundles signed by any other key fail
+   * closed before transaction assembly.
+   */
+  expectedActivityOraclePublicKey?: PublicKey;
+  /**
+   * Explicit opt-in to permit legacy local C1 signing via `oracleKeypair`.
+   * Defaults to `false` (Q-05 fail-closed).
+   */
+  allowLegacyLocalC1Signing?: boolean;
+  /** Legacy activity oracle keypair (ignored unless `allowLegacyLocalC1Signing` is true). */
   oracleKeypair?: import("@solana/web3.js").Keypair;
   /** Writer keypair (for paying EligibilityAnchor PDA rent). Optional —
    *  if absent, submissions are skipped. */
