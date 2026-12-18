@@ -190,6 +190,23 @@ describe("M1 Stage 10 / §7.4 Rust SnapshotArtifact v2 verification", () => {
       (err: unknown) =>
         err instanceof RustSnapshotArtifactError && err.code === "provenance-invalid",
     );
+
+    const badDepth = structuredClone(artifact);
+    badDepth.tree_depth = 99;
+    assert.throws(
+      () => verifyRustSnapshotArtifact(JSON.stringify(badDepth)),
+      (err: unknown) => err instanceof RustSnapshotArtifactError && err.code === "merkle-mismatch",
+    );
+
+    const badLocked = structuredClone(artifact);
+    badLocked.locked.total_locked = 500;
+    badLocked.locked.attributions = [];
+    if (badLocked.provenance) badLocked.provenance.lock_evidence.total_locked = 500;
+    assert.throws(
+      () => verifyRustSnapshotArtifact(JSON.stringify(badLocked)),
+      (err: unknown) =>
+        err instanceof RustSnapshotArtifactError && err.code === "reconciliation-mismatch",
+    );
   });
 
   it("MerkleService with m1RustSnapshotOnly refuses SDK substitution and verifies Rust file", async () => {

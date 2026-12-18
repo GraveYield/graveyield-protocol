@@ -563,7 +563,7 @@ export function verifyRustSnapshotArtifact(
   );
   const rootBytes = mustBeLowercaseHexBytes("merkle_root", a.merkle_root, 32);
   const leafCount = mustBePosSafeInt("leaf_count", a.leaf_count);
-  mustBeNonNegSafeInt("tree_depth", a.tree_depth);
+  const declaredTreeDepth = mustBeNonNegSafeInt("tree_depth", a.tree_depth);
 
   if (opts.expectedPool && !poolPubkey.equals(opts.expectedPool)) {
     throw new RustSnapshotArtifactError(
@@ -703,6 +703,26 @@ export function verifyRustSnapshotArtifact(
       "locked.attributions must be an array",
     );
   }
+  let sumLockedAttributions = 0n;
+  for (let i = 0; i < a.locked.attributions.length; i++) {
+    const attr = a.locked.attributions[i];
+    if (!attr || typeof attr !== "object") {
+      throw new RustSnapshotArtifactError(
+        "malformed-artifact",
+        `locked.attributions[${i}] must be an object`,
+      );
+    }
+    mustBePubkey(`locked.attributions[${i}].owner`, attr.owner);
+    sumLockedAttributions += BigInt(
+      mustBePosSafeInt(`locked.attributions[${i}].lp_balance`, attr.lp_balance),
+    );
+  }
+  if (sumLockedAttributions !== BigInt(totalLocked)) {
+    throw new RustSnapshotArtifactError(
+      "reconciliation-mismatch",
+      `locked.attributions sum (${sumLockedAttributions}) != locked.total_locked (${totalLocked})`,
+    );
+  }
 
   // Rebuild Merkle tree and verify root, every leaf, and every proof byte-for-byte
   const rebuilt = SnapshotMerkleTree.fromEntries(treeInputs);
@@ -711,6 +731,13 @@ export function verifyRustSnapshotArtifact(
     throw new RustSnapshotArtifactError(
       "merkle-mismatch",
       `rebuilt root ${rebuiltRootHex} != artifact merkle_root ${a.merkle_root}`,
+    );
+  }
+  const expectedTreeDepth = rebuilt.proof(0)?.length ?? 0;
+  if (declaredTreeDepth !== expectedTreeDepth) {
+    throw new RustSnapshotArtifactError(
+      "merkle-mismatch",
+      `declared tree_depth (${declaredTreeDepth}) != rebuilt depth (${expectedTreeDepth})`,
     );
   }
 
@@ -814,6 +841,19 @@ export function verifyRustSnapshotArtifact(
         );
       }
       mustBeLowercaseHexBytes("provenance.sink_ledger.input_sha256", sinkProv.input_sha256, 32);
+      if (
+        typeof sinkProv.entry_count !== "number" ||
+        !Number.isSafeInteger(sinkProv.entry_count) ||
+        sinkProv.entry_count < 0 ||
+        typeof sinkProv.sink_exclusions_total !== "number" ||
+        !Number.isSafeInteger(sinkProv.sink_exclusions_total) ||
+        sinkProv.sink_exclusions_total < 0
+      ) {
+        throw new RustSnapshotArtifactError(
+          "provenance-invalid",
+          "provenance.sink_ledger entry_count and sink_exclusions_total must be non-negative safe integers",
+        );
+      }
       if (BigInt(sinkProv.sink_exclusions_total) !== sinkExclusionsTotal) {
         throw new RustSnapshotArtifactError(
           "provenance-invalid",

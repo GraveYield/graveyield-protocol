@@ -63,7 +63,7 @@ export function assertLoopbackRpcUrl(rpcUrl) {
   try {
     parsed = new URL(rpcUrl);
   } catch {
-    throw new LocalForkGuardError("invalid-rpc-url", `RPC URL is not a valid URL: ${rpcUrl}`);
+    throw new LocalForkGuardError("invalid-rpc-url", "RPC URL is not a valid URL");
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new LocalForkGuardError(

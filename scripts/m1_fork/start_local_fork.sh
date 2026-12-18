@@ -20,29 +20,40 @@ MANIFEST_PATH="${SCRIPT_DIR}/fixtures/manifest.json"
 STATE_DIR="${SCRIPT_DIR}/state"
 LEDGER_DIR=""
 RPC_PORT="8899"
-RESET_FLAG=""
+EXTRA_ARGS=()
 DRY_RUN="false"
+
+require_arg() {
+  if [[ "$2" -lt 2 ]]; then
+    echo "error: option $1 requires a value" >&2
+    exit 2
+  fi
+}
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --manifest)
+      require_arg "$1" "$#"
       MANIFEST_PATH="$2"
       shift 2
       ;;
     --ledger)
+      require_arg "$1" "$#"
       LEDGER_DIR="$2"
       shift 2
       ;;
     --state-dir)
+      require_arg "$1" "$#"
       STATE_DIR="$2"
       shift 2
       ;;
     --rpc-port)
+      require_arg "$1" "$#"
       RPC_PORT="$2"
       shift 2
       ;;
     --reset)
-      RESET_FLAG="--reset"
+      EXTRA_ARGS+=("--reset")
       shift
       ;;
     --dry-run)
@@ -71,7 +82,7 @@ CONTINUITY_LOG="${STATE_DIR}/validator-continuity.jsonl"
 VALIDATION_JSON="$(node "${SCRIPT_DIR}/fixture_manifest.mjs" --validate "${MANIFEST_PATH}")"
 
 # 2. Build safe solana-test-validator args (loopback-only, zero clock-warp flags)
-ARGS_JSON="$(node "${SCRIPT_DIR}/fixture_manifest.mjs" --validator-args "${MANIFEST_PATH}" "${LEDGER_DIR}" "${RPC_PORT}" ${RESET_FLAG})"
+ARGS_JSON="$(node "${SCRIPT_DIR}/fixture_manifest.mjs" --validator-args "${MANIFEST_PATH}" "${LEDGER_DIR}" "${RPC_PORT}" "${EXTRA_ARGS[@]}")"
 
 mapfile -t VALIDATOR_ARGS < <(node -e '
   const arr = JSON.parse(process.argv[1]);
@@ -133,6 +144,10 @@ cleanup() {
       stop_genesis="$(node -e 'try { const j = JSON.parse(process.argv[1]); console.log(j.result ?? "null"); } catch { console.log("null"); }' "${gen_json}")"
     fi
   fi
+  if [[ -n "${VALIDATOR_PID:-}" ]] && kill -0 "${VALIDATOR_PID}" 2>/dev/null; then
+    kill -TERM "${VALIDATOR_PID}" 2>/dev/null || true
+    wait "${VALIDATOR_PID}" 2>/dev/null || true
+  fi
   append_continuity_event "stop" "${stop_genesis}" "${stop_slot}" "${stop_epoch}"
   exit "${exit_code}"
 }
@@ -142,6 +157,7 @@ solana-test-validator "${VALIDATOR_ARGS[@]}" &
 VALIDATOR_PID=$!
 
 # Poll loopback RPC until ready, then record genesis/slot/epoch in continuity log
+READY="false"
 for _ in $(seq 1 60); do
   if ! kill -0 "${VALIDATOR_PID}" 2>/dev/null; then
     echo "error: solana-test-validator exited before becoming ready" >&2
@@ -155,10 +171,16 @@ for _ in $(seq 1 60); do
       READY_SLOT="$(node -e 'try { const j = JSON.parse(process.argv[1]); console.log(j.result?.absoluteSlot ?? "null"); } catch { console.log("null"); }' "${EPOCH_JSON}")"
       READY_EPOCH="$(node -e 'try { const j = JSON.parse(process.argv[1]); console.log(j.result?.epoch ?? "null"); } catch { console.log("null"); }' "${EPOCH_JSON}")"
       append_continuity_event "ready" "${GEN_HASH}" "${READY_SLOT}" "${READY_EPOCH}"
+      READY="true"
       break
     fi
   fi
   sleep 1
 done
+
+if [[ "${READY}" != "true" ]]; then
+  echo "error: solana-test-validator did not become ready on 127.0.0.1:${RPC_PORT} within 60s" >&2
+  exit 1
+fi
 
 wait "${VALIDATOR_PID}"

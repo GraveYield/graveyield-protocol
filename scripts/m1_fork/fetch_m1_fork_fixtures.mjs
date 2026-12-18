@@ -99,7 +99,11 @@ function createRpcClient(rpcUrl) {
           body: JSON.stringify({ jsonrpc: "2.0", id: calls, method, params }),
         });
       } catch (err) {
-        if (attempt === 4) throw new Error(`RPC ${method} failed: ${err.message}`);
+        if (attempt === 4) {
+          throw new Error(
+            `RPC ${method} failed against ${redactRpcUrlForLogs(rpcUrl)}: ${err instanceof Error ? err.name : "network error"}`,
+          );
+        }
         await new Promise((r) => setTimeout(r, 1500 * attempt));
         continue;
       }
@@ -107,6 +111,9 @@ function createRpcClient(rpcUrl) {
         if (attempt === 4) throw new Error(`RPC ${method} HTTP ${res.status} after retries`);
         await new Promise((r) => setTimeout(r, 2000 * attempt));
         continue;
+      }
+      if (!res.ok) {
+        throw new Error(`RPC ${method} HTTP ${res.status}`);
       }
       const json = await res.json();
       if (json.error) throw new Error(`RPC ${method} error: ${JSON.stringify(json.error)}`);
@@ -137,7 +144,13 @@ async function fetchAccount(rpc, pubkey) {
 async function fetchProgramElf(rpc, programId, label) {
   const prog = await fetchAccount(rpc, programId);
   if (!prog) throw new Error(`${label} program ${programId} not found`);
-  if (prog.data.length > 1024 && prog.data[0] === 0x7f && prog.data[1] === 0x45) {
+  if (
+    prog.data.length > 1024 &&
+    prog.data[0] === 0x7f &&
+    prog.data[1] === 0x45 &&
+    prog.data[2] === 0x4c &&
+    prog.data[3] === 0x46
+  ) {
     return prog.data;
   }
   if (prog.data.length < 36) {

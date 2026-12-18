@@ -141,7 +141,9 @@ export function assertLoopbackRpcUrl(rpcUrl: string): void {
   try {
     parsed = new URL(rpcUrl);
   } catch {
-    throw new Error(`local-mainnet-fork requires a valid loopback RPC_URL, got: ${rpcUrl}`);
+    throw new Error(
+      "local-mainnet-fork requires a valid loopback RPC_URL (e.g. http://127.0.0.1:8899)",
+    );
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new Error(`local-mainnet-fork RPC_URL must use http(s), got: ${parsed.protocol}`);
@@ -161,9 +163,13 @@ export function loadConfig(): IndexerConfig {
       : clusterEnv === "local-mainnet-fork"
         ? "local-mainnet-fork"
         : "devnet";
+  const rawRpcUrl = process.env.RPC_URL?.trim();
   const rpcUrl =
-    process.env.RPC_URL ??
-    (cluster === "local-mainnet-fork" ? "http://127.0.0.1:8899" : "https://api.devnet.solana.com");
+    rawRpcUrl && rawRpcUrl.length > 0
+      ? rawRpcUrl
+      : cluster === "local-mainnet-fork"
+        ? "http://127.0.0.1:8899"
+        : "https://api.devnet.solana.com";
   if (cluster === "local-mainnet-fork") {
     assertLoopbackRpcUrl(rpcUrl);
   }

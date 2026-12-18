@@ -100,7 +100,8 @@ function resolveContainedFile(fixturesDir, relFile, label) {
   }
   const base = resolve(fixturesDir);
   const full = resolve(base, relFile);
-  if (full !== base && !full.startsWith(`${base}${sep}`)) {
+  const prefix = base.endsWith(sep) ? base : `${base}${sep}`;
+  if (full === base || !full.startsWith(prefix)) {
     throw new FixtureManifestError(
       "path-traversal",
       `${label} file "${relFile}" escapes fixtures directory`,

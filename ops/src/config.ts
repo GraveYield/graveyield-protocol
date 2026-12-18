@@ -56,15 +56,21 @@ export function loadOpsConfig(env: NodeJS.ProcessEnv = process.env): OpsConfig {
         : env.CLUSTER === "localnet"
           ? "localnet"
           : "devnet";
+  const rawRpcUrl = env.RPC_URL?.trim();
   const rpcUrl =
-    env.RPC_URL ??
-    (cluster === "local-mainnet-fork" ? "http://127.0.0.1:8899" : "https://api.devnet.solana.com");
+    rawRpcUrl && rawRpcUrl.length > 0
+      ? rawRpcUrl
+      : cluster === "local-mainnet-fork"
+        ? "http://127.0.0.1:8899"
+        : "https://api.devnet.solana.com";
   if (cluster === "local-mainnet-fork") {
     let parsed: URL;
     try {
       parsed = new URL(rpcUrl);
     } catch {
-      throw new Error(`local-mainnet-fork requires a valid loopback RPC_URL, got: ${rpcUrl}`);
+      throw new Error(
+        "local-mainnet-fork requires a valid loopback RPC_URL (e.g. http://127.0.0.1:8899)",
+      );
     }
     if (
       (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
