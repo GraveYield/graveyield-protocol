@@ -188,6 +188,14 @@ test("cluster_guard: accepts loopback RPC URLs and refuses remote Mainnet/Devnet
   ]) {
     assert.throws(() => assertLoopbackRpcUrl(bad), LocalForkGuardError);
   }
+
+  assert.throws(
+    () => assertLoopbackRpcUrl("not a url ?api-key=super-secret-token"),
+    (err) =>
+      err instanceof LocalForkGuardError &&
+      err.code === "invalid-rpc-url" &&
+      !err.message.includes("super-secret-token"),
+  );
 });
 
 test("cluster_guard: refuses live Mainnet-Beta and Devnet genesis hashes and retired program IDs", () => {
