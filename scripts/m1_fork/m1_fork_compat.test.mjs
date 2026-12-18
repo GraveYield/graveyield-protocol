@@ -40,6 +40,7 @@ import {
   sha256Hex,
   validateFixtureManifest,
 } from "./fixture_manifest.mjs";
+import { normalizeRentEpoch, serializeAccountFixture } from "./fetch_m1_fork_fixtures.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -362,4 +363,30 @@ test("start_local_fork.sh --dry-run validates manifest and appends continuity JS
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("fetch_m1_fork_fixtures normalizes u64::MAX rentEpoch float to safe u64 integer", () => {
+  // JS JSON.parse rounds Mainnet rent-exempt u64::MAX (18446744073709551615)
+  // to float 1.8446744073709552e+19, which solana-test-validator rejects.
+  assert.equal(normalizeRentEpoch(JSON.parse("18446744073709551615")), 0);
+  assert.equal(normalizeRentEpoch(0), 0);
+  assert.equal(normalizeRentEpoch(612), 612);
+  assert.equal(normalizeRentEpoch(null), 0);
+  assert.equal(normalizeRentEpoch(undefined), 0);
+  assert.equal(normalizeRentEpoch(-1), 0);
+  assert.equal(normalizeRentEpoch(1.5), 0);
+
+  const serialized = serializeAccountFixture({
+    pubkey: "B8XWXwV9gdt1VtCKEHW8TiwcVr6484z85dAajHUN28tP",
+    lamports: 6124800,
+    dataBase64: "AAAA",
+    owner: MAINNET_RAYDIUM_V4_PROGRAM_ID,
+    executable: false,
+    rentEpoch: JSON.parse("18446744073709551615"),
+  });
+  assert.match(serialized, /"rentEpoch": 0\b/);
+  assert.doesNotMatch(serialized, /"rentEpoch":\s*\d+(?:\.\d+)?[eE][+-]?\d+/);
+  const parsed = JSON.parse(serialized);
+  assert.equal(parsed.account.rentEpoch, 0);
+  assert.equal(parsed.account.lamports, 6124800);
 });
