@@ -65,8 +65,8 @@ export const DEFAULT_ALLOW_LEGACY_LOCAL_C1_SIGNING = false;
 export interface IndexerConfig {
   /** Solana RPC endpoint. */
   rpcUrl: string;
-  /** Cluster identifier. */
-  cluster: "devnet" | "mainnet-beta";
+  /** Cluster identifier (supports local-mainnet-fork for M1 §7.8). */
+  cluster: "devnet" | "mainnet-beta" | "local-mainnet-fork";
   /** GraveScanner program ID. */
   scannerProgramId: PublicKey;
   /** GraveVault program ID (read-only — for ProtocolConfig decoding). */
@@ -130,11 +130,49 @@ export interface IndexerConfig {
  *   - M1_SOURCING_ENFORCED (defaults to "true"; set "false" only for
  *     non-M1 operation — disables the D-01 WSOL quote-side sourcing gate)
  */
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+/**
+ * Fail-closed M1 §7.8 guard: when `CLUSTER=local-mainnet-fork`, refuse any
+ * non-loopback RPC URL so local-fork runs can never target live Mainnet/Devnet.
+ */
+export function assertLoopbackRpcUrl(rpcUrl: string): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(rpcUrl);
+  } catch {
+    throw new Error(
+      "local-mainnet-fork requires a valid loopback RPC_URL (e.g. http://127.0.0.1:8899)",
+    );
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`local-mainnet-fork RPC_URL must use http(s), got: ${parsed.protocol}`);
+  }
+  if (!LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) {
+    throw new Error(
+      `local-mainnet-fork refuses non-loopback RPC_URL host "${parsed.hostname}" — use http://127.0.0.1:<port>`,
+    );
+  }
+}
+
 export function loadConfig(): IndexerConfig {
-  const rpcUrl = process.env.RPC_URL ?? "https://api.devnet.solana.com";
   const clusterEnv = process.env.CLUSTER ?? "devnet";
-  const cluster: "devnet" | "mainnet-beta" =
-    clusterEnv === "mainnet-beta" ? "mainnet-beta" : "devnet";
+  const cluster: "devnet" | "mainnet-beta" | "local-mainnet-fork" =
+    clusterEnv === "mainnet-beta"
+      ? "mainnet-beta"
+      : clusterEnv === "local-mainnet-fork"
+        ? "local-mainnet-fork"
+        : "devnet";
+  const rawRpcUrl = process.env.RPC_URL?.trim();
+  const rpcUrl =
+    rawRpcUrl && rawRpcUrl.length > 0
+      ? rawRpcUrl
+      : cluster === "local-mainnet-fork"
+        ? "http://127.0.0.1:8899"
+        : "https://api.devnet.solana.com";
+  if (cluster === "local-mainnet-fork") {
+    assertLoopbackRpcUrl(rpcUrl);
+  }
 
   const scannerProgramId = process.env.SCANNER_PROGRAM_ID
     ? new PublicKey(process.env.SCANNER_PROGRAM_ID)

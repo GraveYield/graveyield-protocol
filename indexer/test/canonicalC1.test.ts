@@ -496,4 +496,48 @@ describe("Q-05 canonical grave-indexer C1 evidence consumer", () => {
     assert.equal(result.status, "failed");
     assert.ok(result.error?.includes("canonical-c1-pool-mismatch"), result.error);
   });
+
+  test("accepts destination.cluster=local-mainnet-fork while keeping derivationCluster mainnet-beta|devnet", async () => {
+    const rpc = new CanonicalFakeRpc();
+    const { bundle } = await makeSignedCanonicalBundle();
+    bundle.destination.cluster = "local-mainnet-fork";
+    const verified = await verifyCanonicalC1Bundle(bundle, {
+      connection: rpc.asConnection(),
+      expectedCluster: "local-mainnet-fork",
+      expectedScannerProgramId: DEVNET_SCANNER_PROGRAM_ID,
+      expectedAmmProgramId: RAYDIUM_V4_PROGRAM_ID,
+      expectedPoolAddress: CANDIDATE_POOL,
+    });
+    assert.equal(verified.bundle.destination.cluster, "local-mainnet-fork");
+
+    // derivationCluster must never be local-mainnet-fork
+    const badDeriv = structuredClone(bundle) as unknown as {
+      activity: { derivationCluster: string };
+    };
+    badDeriv.activity.derivationCluster = "local-mainnet-fork";
+    assert.throws(
+      () => parseCanonicalC1Bundle(badDeriv),
+      (err: unknown) => err instanceof CanonicalC1EvidenceError && err.code === "malformed-bundle",
+    );
+  });
+
+  test("loadConfig enforces loopback RPC when CLUSTER=local-mainnet-fork", () => {
+    const prevCluster = process.env.CLUSTER;
+    const prevRpc = process.env.RPC_URL;
+    try {
+      process.env.CLUSTER = "local-mainnet-fork";
+      delete process.env.RPC_URL;
+      const cfg = loadConfig();
+      assert.equal(cfg.cluster, "local-mainnet-fork");
+      assert.equal(cfg.rpcUrl, "http://127.0.0.1:8899");
+
+      process.env.RPC_URL = "https://api.mainnet-beta.solana.com";
+      assert.throws(() => loadConfig(), /refuses non-loopback RPC_URL/);
+    } finally {
+      if (prevCluster === undefined) delete process.env.CLUSTER;
+      else process.env.CLUSTER = prevCluster;
+      if (prevRpc === undefined) delete process.env.RPC_URL;
+      else process.env.RPC_URL = prevRpc;
+    }
+  });
 });

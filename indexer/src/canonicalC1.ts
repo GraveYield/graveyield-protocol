@@ -32,8 +32,11 @@ import {
 /** Supported schema version for canonical `grave-indexer` C1 evidence bundles. */
 export const CANONICAL_C1_SCHEMA_VERSION = 1;
 
-/** Cluster values emitted by `grave-indexer/src/evidence.ts`. */
-export type CanonicalC1Cluster = "devnet" | "mainnet-beta";
+/** Source cluster values where genuine historical swaps are derived. */
+export type CanonicalC1DerivationCluster = "devnet" | "mainnet-beta";
+
+/** Destination cluster values emitted by `grave-indexer/src/evidence.ts`. */
+export type CanonicalC1Cluster = "devnet" | "mainnet-beta" | "local-mainnet-fork";
 
 /** Pool identity as serialized by `grave-indexer`. */
 export interface CanonicalC1PoolIdentity {
@@ -62,7 +65,7 @@ export interface CanonicalC1EvidenceBundle {
     lastSwapUnixTs: number;
     lastSwapSlot: number;
     lastSwapSignature: string;
-    derivationCluster: CanonicalC1Cluster;
+    derivationCluster: CanonicalC1DerivationCluster;
   };
   issuance: {
     issuedSlot: number;
@@ -147,7 +150,17 @@ function mustBeBase58Pubkey(name: string, value: unknown): PublicKey {
   }
 }
 
-function mustBeCluster(name: string, value: unknown): CanonicalC1Cluster {
+function mustBeDestinationCluster(name: string, value: unknown): CanonicalC1Cluster {
+  if (value !== "devnet" && value !== "mainnet-beta" && value !== "local-mainnet-fork") {
+    throw new CanonicalC1EvidenceError(
+      "malformed-bundle",
+      `${name} must be "devnet", "mainnet-beta", or "local-mainnet-fork"`,
+    );
+  }
+  return value;
+}
+
+function mustBeDerivationCluster(name: string, value: unknown): CanonicalC1DerivationCluster {
   if (value !== "devnet" && value !== "mainnet-beta") {
     throw new CanonicalC1EvidenceError(
       "malformed-bundle",
@@ -194,7 +207,7 @@ export function parseCanonicalC1Bundle(raw: unknown): VerifiedCanonicalC1Bundle 
   if (!b.destination || typeof b.destination !== "object") {
     throw new CanonicalC1EvidenceError("malformed-bundle", "destination missing");
   }
-  mustBeCluster("destination.cluster", b.destination.cluster);
+  mustBeDestinationCluster("destination.cluster", b.destination.cluster);
   const scannerProgramId = mustBeBase58Pubkey(
     "destination.scannerProgramId",
     b.destination.scannerProgramId,
@@ -237,7 +250,7 @@ export function parseCanonicalC1Bundle(raw: unknown): VerifiedCanonicalC1Bundle 
       "activity.lastSwapSignature must be a non-empty string",
     );
   }
-  mustBeCluster("activity.derivationCluster", b.activity.derivationCluster);
+  mustBeDerivationCluster("activity.derivationCluster", b.activity.derivationCluster);
 
   if (!b.issuance || typeof b.issuance !== "object") {
     throw new CanonicalC1EvidenceError("malformed-bundle", "issuance missing");
