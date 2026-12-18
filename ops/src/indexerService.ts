@@ -3,15 +3,18 @@
 // Indexer service — wraps the Phase 9 GraveScannerV2 loop into the ops
 // framework: health heartbeats, cycle counters, failure alerts.
 //
-// Without an activity oracle key the underlying indexer is
-// discovery-only by design (it logs candidates without submitting);
-// the service surfaces that mode in its heartbeat detail so an operator
-// can tell "running dry" from "running and submitting" at a glance.
+// Under Q-05 / D-09, the service surfaces its C1 evidence mode
+// (`canonical-c1`, `legacy-local-signer`, or `discovery-only`) alongside
+// submission mode so an operator can verify canonical `grave-indexer`
+// wiring at a glance.
 
 import type { GraveScannerV2, SubmissionResult } from "@graveyield/indexer";
 
 import type { AlertManager } from "./alerts.js";
 import type { HealthRegistry } from "./health.js";
+
+/** Q-05 C1 evidence sourcing mode reported in heartbeats and alerts. */
+export type IndexerC1EvidenceMode = "canonical-c1" | "legacy-local-signer" | "discovery-only";
 
 /** Service options. */
 export interface IndexerServiceOptions {
@@ -20,6 +23,8 @@ export interface IndexerServiceOptions {
   alerts: AlertManager;
   /** Whether the wrapped scanner is configured to submit on chain. */
   submissionMode: boolean;
+  /** Optional Q-05 C1 evidence mode for observability. */
+  c1EvidenceMode?: IndexerC1EvidenceMode;
   /** Cycle interval in ms (drives the freshness window). */
   pollIntervalMs?: number;
 }
@@ -37,6 +42,8 @@ export class IndexerService {
   async runOnce(): Promise<SubmissionResult[]> {
     const { health, alerts } = this.opts;
     health.counter("indexer.cycles");
+    const modeLabel = this.opts.submissionMode ? "submission" : "discovery-only";
+    const c1Suffix = this.opts.c1EvidenceMode ? ` c1=${this.opts.c1EvidenceMode}` : "";
     try {
       const results = await this.opts.scanner.runOnce();
       const submitted = results.filter(
@@ -51,14 +58,18 @@ export class IndexerService {
         "indexer",
         failed > 0 ? "degraded" : "ok",
         `results=${results.length} submitted=${submitted} failed=${failed} skipped=${skipped} ` +
-          `mode=${this.opts.submissionMode ? "submission" : "discovery-only"}`,
+          `mode=${modeLabel}${c1Suffix}`,
       );
       if (failed > 0) {
         alerts.raise(
           "indexer-submission-failed",
           "warn",
           "One or more indexer submissions failed",
-          { failed, mode: this.opts.submissionMode ? "submission" : "discovery-only" },
+          {
+            failed,
+            mode: modeLabel,
+            ...(this.opts.c1EvidenceMode ? { c1EvidenceMode: this.opts.c1EvidenceMode } : {}),
+          },
         );
       }
       return results;
