@@ -186,17 +186,16 @@ async function fetchProgramElf(rpc, programId, label) {
  * `1.8446744073709552e+19` and `solana-test-validator --account` rejects.
  */
 export function normalizeRentEpoch(rawRentEpoch) {
-  if (
-    typeof rawRentEpoch === "number" &&
-    Number.isSafeInteger(rawRentEpoch) &&
-    rawRentEpoch >= 0
-  ) {
+  if (Number.isSafeInteger(rawRentEpoch) && rawRentEpoch >= 0) {
     return rawRentEpoch;
   }
   return 0;
 }
 
 export function serializeAccountFixture(acct) {
+  if (!Number.isSafeInteger(acct.lamports) || acct.lamports < 0) {
+    throw new Error(`Invalid lamports for ${String(acct.pubkey)}: ${String(acct.lamports)}`);
+  }
   const payload = {
     pubkey: acct.pubkey,
     account: {

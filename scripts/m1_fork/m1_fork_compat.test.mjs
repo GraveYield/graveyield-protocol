@@ -389,4 +389,17 @@ test("fetch_m1_fork_fixtures normalizes u64::MAX rentEpoch float to safe u64 int
   const parsed = JSON.parse(serialized);
   assert.equal(parsed.account.rentEpoch, 0);
   assert.equal(parsed.account.lamports, 6124800);
+
+  assert.throws(
+    () =>
+      serializeAccountFixture({
+        pubkey: "B8XWXwV9gdt1VtCKEHW8TiwcVr6484z85dAajHUN28tP",
+        lamports: -1,
+        dataBase64: "AAAA",
+        owner: MAINNET_RAYDIUM_V4_PROGRAM_ID,
+        executable: false,
+        rentEpoch: 0,
+      }),
+    /Invalid lamports/,
+  );
 });
