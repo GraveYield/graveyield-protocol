@@ -323,6 +323,20 @@ test("parseAndValidateRouteBundle: enforces N1 forbidden accounts, destination W
     (err) => err instanceof JupiterRehearsalError && err.code === "missing-destination-account",
   );
 
+  // NaN slippageBps must fail closed even when quoteResponse.slippageBps is absent
+  const noSlipQuote = makeHealthyRouteBundle();
+  delete noSlipQuote.quoteResponse.slippageBps;
+  assert.throws(
+    () =>
+      parseAndValidateRouteBundle(noSlipQuote, {
+        inputMint: MEME_MINT,
+        outputMint: WSOL_MINT,
+        slippageBps: Number.NaN,
+        destinationTokenAccount: DEST_WSOL_ATA,
+      }),
+    (err) => err instanceof JupiterRehearsalError && err.code === "invalid-slippage",
+  );
+
   // SLIP-001 pool-implied floor breach
   assert.throws(
     () =>

@@ -441,7 +441,11 @@ export function parseAndValidateRouteBundle(
     typeof q.slippageBps === "number" && Number.isSafeInteger(q.slippageBps)
       ? Math.min(q.slippageBps, slippageBps)
       : slippageBps;
-  if (effectiveSlippageBps < 0 || effectiveSlippageBps > 5_000) {
+  if (
+    !Number.isSafeInteger(effectiveSlippageBps) ||
+    effectiveSlippageBps < 0 ||
+    effectiveSlippageBps > 5_000
+  ) {
     throw new JupiterRehearsalError(
       "invalid-slippage",
       `effective slippageBps out of range: ${effectiveSlippageBps}`,
@@ -766,6 +770,12 @@ export function buildLegacyTransaction({
     ...writableNonSigners,
     ...readonlyNonSigners,
   ];
+  if (ordered.length > 255) {
+    throw new JupiterRehearsalError(
+      "too-many-accounts",
+      `legacy transaction has ${ordered.length} unique accounts (max 255)`,
+    );
+  }
   const indexByKey = new Map(ordered.map((m, idx) => [m.pubkey, idx]));
 
   const numRequiredSignatures = writableSigners.length + readonlySigners.length;
