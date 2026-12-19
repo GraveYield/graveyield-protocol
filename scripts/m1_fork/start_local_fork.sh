@@ -81,7 +81,7 @@ CONTINUITY_LOG="${STATE_DIR}/validator-continuity.jsonl"
 # 1. Fail-closed manifest validation (programs, ELFs, SHA-256, D-01 pool check)
 VALIDATION_JSON="$(node "${SCRIPT_DIR}/fixture_manifest.mjs" --validate "${MANIFEST_PATH}")"
 
-# 2. Build safe solana-test-validator args (loopback-only, zero clock-warp flags)
+# 2. Build safe solana-test-validator args (loopback-only, boot-only forkSlot anchor on --reset, zero clock-acceleration flags)
 ARGS_JSON="$(node "${SCRIPT_DIR}/fixture_manifest.mjs" --validator-args "${MANIFEST_PATH}" "${LEDGER_DIR}" "${RPC_PORT}" "${EXTRA_ARGS[@]}")"
 
 mapfile -t VALIDATOR_ARGS < <(node -e '

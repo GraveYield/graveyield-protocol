@@ -15,8 +15,9 @@
 //        pc_mint == WSOL && coin_mint != WSOL, cross-checked against raw
 //        752-byte Raydium AmmInfo bytes (coin_mint@400, pc_mint@432, lp_mint@464)
 //   4. SHA-256 integrity and path-traversal safety for every fixture file
-//   5. Clock-integrity compliance (§1.2): `buildValidatorArgs` emits ZERO
-//      clock-warp or epoch-skipping flags.
+//   5. Clock-integrity compliance (§1.2): `buildValidatorArgs` anchors initial
+//      genesis boot (`--reset`) strictly to `manifest.forkSlot`, and emits ZERO
+//      resume-time warp or clock-acceleration (`--slots-per-epoch`, `--ticks-per-slot`) flags.
 
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
@@ -426,7 +427,7 @@ export function loadAndValidateManifestFile(manifestPath) {
 /**
  * Build the exact `solana-test-validator` argument list from a validated
  * manifest. Enforces loopback-only binding (`127.0.0.1`) and M1 §1.2 clock
- * integrity (zero `--warp-slot` or epoch/timestamp manipulation flags).
+ * integrity (boot-only `--warp-slot <forkSlot>` on `reset: true`; zero resume-time warp or clock-acceleration flags).
  */
 export function buildValidatorArgs(
   validatedManifest,
@@ -451,7 +452,7 @@ export function buildValidatorArgs(
     "--quiet",
   ];
   if (reset) {
-    args.push("--reset");
+    args.push("--reset", "--warp-slot", String(validatedManifest.forkSlot));
   }
   for (const prog of validatedManifest.programs) {
     args.push("--upgradeable-program", prog.programId, prog.fullPath, "none");
