@@ -45,6 +45,7 @@ The existence of a policy selection does not prove that the selected Jupiter int
 - C1 requires at least 7,776,000 seconds of actual elapsed time since the last genuine swap.
 - C6 requires at least two actual local-validator epoch transitions between Phase 1 and Phase 2.
 - No clock acceleration, timestamp manipulation, epoch skipping, backdating, or synthetic inactivity evidence.
+- One-time genesis slot anchoring (`--reset --warp-slot <forkSlot>`) to the recorded Mainnet fork slot before Stage 1 is permitted and required so genuine Mainnet `ORACLE-001` `first_swap_slot <= now_slot` invariants hold; resume-time warps, `--slots-per-epoch`, `--ticks-per-slot`, and any mid-run clock or epoch manipulation remain prohibited.
 - Record validator start/stop events, restarts, epoch values, observed timestamps, and interruptions.
 - Persist validator state and evidence so elapsed time and epoch transitions can be independently audited.
 - A restart or loss of state does not permit an operator to claim unobserved time or transitions.

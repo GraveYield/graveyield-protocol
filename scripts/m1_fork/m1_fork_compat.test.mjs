@@ -283,9 +283,20 @@ test("fixture_manifest: validates D-01 compliant manifest and builds clock-safe 
     assert.ok(args.includes("none"));
     assert.ok(args.includes(MAINNET_RAYDIUM_V4_PROGRAM_ID));
     assert.ok(args.includes(MAINNET_JUPITER_V6_PROGRAM_ID));
-    // M1 §1.2: zero clock-warp or epoch-skipping flags
+    // M1 §1.2: boot-only --warp-slot anchored strictly to forkSlot; zero clock-acceleration flags
+    const warpIdx = args.indexOf("--warp-slot");
+    assert.ok(warpIdx !== -1, "reset boot must anchor --warp-slot to manifest.forkSlot");
+    assert.equal(args[warpIdx + 1], String(validated.forkSlot));
+    for (const forbidden of ["--slots-per-epoch", "--ticks-per-slot"]) {
+      assert.ok(!args.includes(forbidden), `forbidden clock-acceleration flag found: ${forbidden}`);
+    }
+    const resumeArgs = buildValidatorArgs(validated, {
+      ledgerDir: join(dir, "ledger"),
+      rpcPort: 8899,
+      reset: false,
+    });
     for (const forbidden of ["--warp-slot", "--slots-per-epoch", "--ticks-per-slot"]) {
-      assert.ok(!args.includes(forbidden), `forbidden clock-warp flag found: ${forbidden}`);
+      assert.ok(!resumeArgs.includes(forbidden), `forbidden resume flag found: ${forbidden}`);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
