@@ -1,0 +1,11 @@
+{
+  "c1Source": "grave-indexer",
+  "poolAddress": "EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS",
+  "lastSwapSignature": "5dTczHdaD4JkytrLTPA3Pa4PcBNUDLUb4Lo6ae7nVtjRyW7yJLro9caq9sAmF5QC8JFe6t7Fc4P5AzmKa1nPsZjr",
+  "lastSwapUnixTs": 1718388903,
+  "evaluatedUnixTs": 1797678765,
+  "elapsedInactivitySeconds": 79289862,
+  "firstEligibleEpoch": 1118,
+  "eligibilityAnchorPda": "Guien2PpBzfnAWyywaPSJVEChT5UdfGbg9CyKG3LTFM4",
+  "phase1Signature": "4Bvbn4sRW4N6yAUhhpCbhegC6PwHCSwHy2m6f8D3crmAUekGtHNVsjGXAw4ipvC5gf7zHfziYXD79nT47PQFDDMm"
+}

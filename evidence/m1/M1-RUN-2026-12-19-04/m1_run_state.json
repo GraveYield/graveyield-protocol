@@ -1,0 +1,96 @@
+{
+  "schemaVersion": "gy-m1-lifecycle-state-v1",
+  "runId": "M1-RUN-2026-12-19-04",
+  "startedAtIso": "2026-12-19T11:10:34.919Z",
+  "completedCount": 4,
+  "totalStages": 15,
+  "allStagesPassed": false,
+  "nextPendingStage": 5,
+  "stageTimestamps": {
+    "1": "2026-12-19T11:11:07.467Z",
+    "2": "2026-12-19T11:11:07.531Z",
+    "3": "2026-12-19T11:12:46.549Z",
+    "4": "2026-12-19T11:12:46.605Z"
+  },
+  "completedStages": {
+    "1": {
+      "rpcUrl": "http://127.0.0.1:8899",
+      "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+      "forkSlot": 483220767,
+      "scannerProgramId": "EFJpKtWx5gDnc4Hh6GEEgPLUrPh377E4Nfic8jsJAQJL",
+      "vaultProgramId": "7VxUGJNgi1bZ8x4rTtLBNdgLs9sCLmUTpVE3on1nshya",
+      "scannerElfSha256": "04cc634e0a35fa6ddd3e116daa51ca255eaff28200964c142e46e57b81b06118",
+      "vaultElfSha256": "4a47c72c7c60a9d2e7c8d23f0158a25fb4d09a11e2b54f89685a7959d47bffd8",
+      "fixtureManifestSha256": "fc5aab75002682d35d84243b804a241bb0e8bd33266f03b9439697452f8d4c80",
+      "deploySignature": "39iRDrFJVkkwrespqib8rYUszXep2urWqBrqj8DKzNpJ9fe7PSCSHts5vUNUh8XHxUKxDnwbbTqgxaVtsMi73SUU",
+      "scannerInitSignature": "39iRDrFJVkkwrespqib8rYUszXep2urWqBrqj8DKzNpJ9fe7PSCSHts5vUNUh8XHxUKxDnwbbTqgxaVtsMi73SUU",
+      "vaultInitSignature": "2bcuaNj3X4iHaBGuSYT4JwHXuQeg4VeMPLFW3f8TgEh7GT5TLYNNhJCcBugNHGyLCxPwSKqCG1ekxrgZcRaaQgMu",
+      "scannerConfigPda": "5PK9pz4FcmiWGG3h81WquD2QpwuEj2GeAXxLGGMJkKKe",
+      "vaultConfigPda": "5aocH2UAFixQneb5LzoNf2m3b92AUc9zFP6oWEh6Vnda",
+      "toolchain": {
+        "agave": "4.5.1",
+        "anchor": "1.2.2",
+        "rust": "1.91.1",
+        "node": "24.22.2"
+      },
+      "protocolConfig": {
+        "c1MinInactivitySeconds": 7776000,
+        "c2MinCollapseBps": 9900,
+        "c3MinWsolRaw": "500000000",
+        "c4MinLpSupplyExclusive": "1000",
+        "c6MinEpochGap": 2
+      }
+    },
+    "2": {
+      "c1OraclePubkey": "HktAj1rcoyJJDXQyEneVUYJBNj1moDDqqvMf67U5c9QL",
+      "c2OraclePubkey": "FYBfyEWwdrjqSUacq3pUTTAxeZeKSvEPJyjuyMpeGz8e",
+      "deployAuthorityPubkey": "BRuaG5ukPGbVN2crQQfJ9S3xMrQYoiCmfUtVYW8c8HmA",
+      "governanceAuthorityPubkey": "H6uHP2GRyPZxJrFSd9ut7mo5XxqGKHKeLA2EuiRdRMg2",
+      "slotHashesVerified": true,
+      "slotHashesSysvarSample": {
+        "count": 512,
+        "topSlot": 483221332,
+        "topHashHex": "4a38b0261001f8209b0eae49c0daf30211250851717821c4e6a1c76d554bd1b0"
+      },
+      "custodyRecorded": true,
+      "custodyManifestFile": "key_custody_pubkeys.json",
+      "registrationSignature": "AspVVcxdcyoSBVSkprTqCcPF7cxAgkM3XsZAKgs8VfGzE5gxBtDEPBpZnasRtcDuhXtTs24tRhnfP64o63rBDFJ"
+    },
+    "3": {
+      "oracleMechanism": "ORACLE-001",
+      "pythDependency": false,
+      "syntheticBaseline": false,
+      "poolAddress": "EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS",
+      "ammProgramId": "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+      "firstSwapSignature": "kxTXtTTqkEuQLg31ZgJjdNByQbw3FTH5M1KnHGkgEJFoa8A9YPFqXbKyfDESuDqZokYw1Z3dmdUvx5JKe7hg5yo",
+      "firstSwapSlot": 253294157,
+      "firstSwapUnixTs": 1710072664,
+      "launchPriceQ64x64": "19175933758127",
+      "currentPriceQ64x64": "23695718242",
+      "priceCollapseBps": 9987,
+      "issuedSlot": 483221849,
+      "ed25519Verified": true,
+      "launchPricePda": "3sU8jBmtisCKwKUTqhdqJf6Rjhzvo5xeA99UJuWDi1Qb",
+      "recordLaunchPriceSignature": "2ASrMWFq7zycGwHv1MpfDsy2bK1eCuXCnWi56sDBgH81Nk1u1ZowGykxPbLB2QvpAvkQDNpDkAbfyAStsEY6VRBL"
+    },
+    "4": {
+      "c1Source": "grave-indexer",
+      "poolAddress": "EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS",
+      "lastSwapSignature": "5dTczHdaD4JkytrLTPA3Pa4PcBNUDLUb4Lo6ae7nVtjRyW7yJLro9caq9sAmF5QC8JFe6t7Fc4P5AzmKa1nPsZjr",
+      "lastSwapUnixTs": 1718388903,
+      "evaluatedUnixTs": 1797678765,
+      "elapsedInactivitySeconds": 79289862,
+      "firstEligibleEpoch": 1118,
+      "eligibilityAnchorPda": "Guien2PpBzfnAWyywaPSJVEChT5UdfGbg9CyKG3LTFM4",
+      "phase1Signature": "4Bvbn4sRW4N6yAUhhpCbhegC6PwHCSwHy2m6f8D3crmAUekGtHNVsjGXAw4ipvC5gf7zHfziYXD79nT47PQFDDMm"
+    }
+  },
+  "environment": "local-mainnet-fork",
+  "liveMainnetMutation": false,
+  "forkProvenance": {
+    "cluster": "local-mainnet-fork",
+    "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+    "forkSlot": 483220767,
+    "stampedAtIso": "2026-12-19T11:12:46.605Z"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "c1OraclePubkey": "HktAj1rcoyJJDXQyEneVUYJBNj1moDDqqvMf67U5c9QL",
+  "c2OraclePubkey": "FYBfyEWwdrjqSUacq3pUTTAxeZeKSvEPJyjuyMpeGz8e",
+  "deployAuthorityPubkey": "BRuaG5ukPGbVN2crQQfJ9S3xMrQYoiCmfUtVYW8c8HmA",
+  "governanceAuthorityPubkey": "H6uHP2GRyPZxJrFSd9ut7mo5XxqGKHKeLA2EuiRdRMg2",
+  "slotHashesVerified": true,
+  "slotHashesSysvarSample": {
+    "count": 512,
+    "topSlot": 483221332,
+    "topHashHex": "4a38b0261001f8209b0eae49c0daf30211250851717821c4e6a1c76d554bd1b0"
+  },
+  "custodyRecorded": true,
+  "custodyManifestFile": "key_custody_pubkeys.json",
+  "registrationSignature": "AspVVcxdcyoSBVSkprTqCcPF7cxAgkM3XsZAKgs8VfGzE5gxBtDEPBpZnasRtcDuhXtTs24tRhnfP64o63rBDFJ"
+}
