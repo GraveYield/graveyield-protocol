@@ -290,7 +290,11 @@ test("fixture_manifest: validates D-01 compliant manifest and builds clock-safe 
     for (const forbidden of ["--slots-per-epoch", "--ticks-per-slot"]) {
       assert.ok(!args.includes(forbidden), `forbidden clock-acceleration flag found: ${forbidden}`);
     }
-    const resumeArgs = buildValidatorArgs(validated, { ledgerDir: join(dir, "ledger"), rpcPort: 8899, reset: false });
+    const resumeArgs = buildValidatorArgs(validated, {
+      ledgerDir: join(dir, "ledger"),
+      rpcPort: 8899,
+      reset: false,
+    });
     for (const forbidden of ["--warp-slot", "--slots-per-epoch", "--ticks-per-slot"]) {
       assert.ok(!resumeArgs.includes(forbidden), `forbidden resume flag found: ${forbidden}`);
     }
