@@ -1,0 +1,103 @@
+{
+  "schema": "gy.locker-screening.v2",
+  "run_id": "M1-RUN-2026-12-19-04",
+  "pool": {
+    "address": "EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS",
+    "amm_program": "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+    "lp_mint": "DPYCSBmFzHgkVKKCDU3KZvkWpPzctWEajiKCPzUC3sNY",
+    "token_program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "cluster": "local_mainnet_fork"
+  },
+  "rpc": {
+    "endpoint_identity": "http://127.0.0.1:8899",
+    "commitment": "confirmed",
+    "request_timestamps": [
+      "2026-12-22T05:34:22.661Z",
+      "2026-12-22T05:34:22.780Z",
+      "2026-12-22T05:34:22.785Z",
+      "2026-12-22T05:34:22.795Z",
+      "2026-12-22T05:34:22.800Z"
+    ],
+    "response_slots": [
+      483847905,
+      483847905,
+      483847905,
+      483847905,
+      483847905
+    ]
+  },
+  "inventory": {
+    "version": "1.1.0",
+    "sha256": "38f0ab862019aa6b99b4d0d391974f8fc5d8fea0758d0f0ad0230bef3f21ee01"
+  },
+  "token_program_coverage": {
+    "mint_program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "mint_program_determination_evidence": "getAccountInfo slot 483847905",
+    "cross_program_query_result": "0 Token-2022 accounts",
+    "token2022_extensions": null,
+    "account_validation": "SPL Token mint verified"
+  },
+  "uncx_check": {
+    "marker_pda": "3RsUV5WNGJWSCJDu7mdbKrRxLMK5hdKq9bvhhG5wPTPN",
+    "marker_present": false,
+    "raw_response_sha256": "7ee3215b6caa0993db30ad6a76f5a8c8372ec7326acca18538820b8a84459010"
+  },
+  "per_locker_queries": [
+    {
+      "program_id": "GsSCS3vPWrtJ5Y9aEVVT65fmrex5P5RGHXdZvsdbWgfo",
+      "filters": "getProgramAccounts",
+      "result": "0 accounts",
+      "raw_response_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "program_id": "strmRqUCoQUgGUan5YhzUZa6KqdzwX5L6FpUxfmKg5m",
+      "filters": "getProgramAccounts",
+      "result": "0 accounts",
+      "raw_response_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    }
+  ],
+  "generic_custody": {
+    "enumeration": "candidate_scan+fork",
+    "owners": [
+      {
+        "owner": "6G4qN4axo9cNc4jnbZveByRUMPRFTECjcv9EaGopbnkq",
+        "classification": "known_holder_wallet",
+        "basis": "Top LP Fmo5XUo9 EOA"
+      }
+    ]
+  },
+  "snapshotter_cross_check": null,
+  "determination": "QUALIFIED_PASS_WITHIN_QUERIED_INVENTORY",
+  "disqualifying_evidence": null,
+  "limitations_acknowledgement": "Best-effort screening against a ratified inventory — not universal detection.",
+  "operator": {
+    "identity": "sethoshi18",
+    "signature": "M1-RUN-2026-12-19-04"
+  },
+  "manifest_sha256": "fc5aab75002682d35d84243b804a241bb0e8bd33266f03b9439697452f8d4c80",
+  "retention_date": "2028-12-22T00:00:00Z",
+  "reviewer_attestation": {
+    "reviewer_kind": "independent-agent",
+    "reviewed_at": "2026-12-22T05:35:54Z",
+    "agent_identity": "independent-stage6-reviewer",
+    "agent_model_version": "EXAMPLE: model/example-reviewer-1",
+    "reviewer_invocation_identity": "gy-m1-04-rev-20261222",
+    "review_scope": "EXAMPLE: re-executed R2; sampled R3/R4; verified hashes and manifest; confirmed no unknown custodian passed; accepted inventory ratification on the recorded owner decision alone",
+    "review_procedure": {
+      "name": "EXAMPLE: GY-OPS-RB-05 R8 review procedure",
+      "version": "EXAMPLE: 1.1.0",
+      "digest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "evidence_bundle_digest_sha256": "0101010101010101010101010101010101010101010101010101010101010101",
+    "evidence_artifact_digests": [
+      {
+        "name": "EXAMPLE: gy-locker-screening.json",
+        "sha256": "0202020202020202020202020202020202020202020202020202020202020202"
+      }
+    ],
+    "findings": "PASS: D-01,C1-C6,2-seed UNCX PDA(bump=255),sha256([]) verified; live RPC not re-queried",
+    "verdict": "PASS",
+    "attestation_record_digest_sha256": "0303030303030303030303030303030303030303030303030303030303030303",
+    "integrity_limits_note": "Digests in this attestation are integrity references only: they detect record tampering but do not authenticate the reviewer's identity or independence and are not cryptographic signatures. This attestation is not a human signature. Owner approval is a separate, owner-only act and is not granted by this verdict."
+  }
+}

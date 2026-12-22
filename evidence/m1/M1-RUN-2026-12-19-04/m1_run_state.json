@@ -2,16 +2,17 @@
   "schemaVersion": "gy-m1-lifecycle-state-v1",
   "runId": "M1-RUN-2026-12-19-04",
   "startedAtIso": "2026-12-19T11:10:34.919Z",
-  "completedCount": 5,
+  "completedCount": 6,
   "totalStages": 15,
   "allStagesPassed": false,
-  "nextPendingStage": 6,
+  "nextPendingStage": 7,
   "stageTimestamps": {
     "1": "2026-12-19T11:11:07.467Z",
     "2": "2026-12-19T11:11:07.531Z",
     "3": "2026-12-19T11:12:46.549Z",
     "4": "2026-12-19T11:12:46.605Z",
-    "5": "2026-12-22T05:15:58.769Z"
+    "5": "2026-12-22T05:15:58.769Z",
+    "6": "2026-12-22T05:40:49.977Z"
   },
   "completedStages": {
     "1": {
@@ -708,6 +709,22 @@
         }
       ],
       "continuityLogPath": "/home/codespace/gy-m1-runs/M1-RUN-2026-12-19-04/validator_state/validator-continuity.jsonl"
+    },
+    "6": {
+      "pcMint": "So11111111111111111111111111111111111111112",
+      "coinMint": "6CAtDdqiY8QmB7NBneT9fNoG2mYQPWrAhTo6A5X1Gxws",
+      "screeningSchemaVersion": "gy.locker-screening.v2",
+      "screeningVerdict": "PASS",
+      "bestEffortLimitationRecorded": true,
+      "nonUncxLockDetected": false,
+      "unknownCustodianDetected": false,
+      "screeningArtifactSha256": "42f4974f5eb8473eed2ee8402b9b466f412784511b74ac38d51fc6a80fd21834",
+      "independentAgentAttestation": {
+        "producerInvocationId": "gy-m1-04-prod-20261222",
+        "reviewerInvocationId": "gy-m1-04-rev-20261222",
+        "readOnlyAccess": true,
+        "verdict": "PASS"
+      }
     }
   },
   "environment": "local-mainnet-fork",
@@ -716,6 +733,6 @@
     "cluster": "local-mainnet-fork",
     "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
     "forkSlot": 483220767,
-    "stampedAtIso": "2026-12-22T05:15:58.769Z"
+    "stampedAtIso": "2026-12-22T05:40:49.977Z"
   }
 }

@@ -1,0 +1,25 @@
+{
+  "lpOwner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "uncxPda": "3RsUV5WNGJWSCJDu7mdbKrRxLMK5hdKq9bvhhG5wPTPN",
+  "uncxPresent": false,
+  "uncxSha": "7ee3215b6caa0993db30ad6a76f5a8c8372ec7326acca18538820b8a84459010",
+  "t22Count": 0,
+  "uncxCount": 0,
+  "uncxQSha": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "strmCount": 0,
+  "strmQSha": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "ts": [
+    "2026-12-22T05:34:22.661Z",
+    "2026-12-22T05:34:22.780Z",
+    "2026-12-22T05:34:22.785Z",
+    "2026-12-22T05:34:22.795Z",
+    "2026-12-22T05:34:22.800Z"
+  ],
+  "slots": [
+    483847905,
+    483847905,
+    0,
+    0,
+    0
+  ]
+}

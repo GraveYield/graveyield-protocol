@@ -1,0 +1,16 @@
+{
+  "pcMint": "So11111111111111111111111111111111111111112",
+  "coinMint": "6CAtDdqiY8QmB7NBneT9fNoG2mYQPWrAhTo6A5X1Gxws",
+  "screeningSchemaVersion": "gy.locker-screening.v2",
+  "screeningVerdict": "PASS",
+  "bestEffortLimitationRecorded": true,
+  "nonUncxLockDetected": false,
+  "unknownCustodianDetected": false,
+  "screeningArtifactSha256": "42f4974f5eb8473eed2ee8402b9b466f412784511b74ac38d51fc6a80fd21834",
+  "independentAgentAttestation": {
+    "producerInvocationId": "gy-m1-04-prod-20261222",
+    "reviewerInvocationId": "gy-m1-04-rev-20261222",
+    "readOnlyAccess": true,
+    "verdict": "PASS"
+  }
+}
