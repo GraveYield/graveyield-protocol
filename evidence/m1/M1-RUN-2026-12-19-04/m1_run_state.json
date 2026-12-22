@@ -2,17 +2,18 @@
   "schemaVersion": "gy-m1-lifecycle-state-v1",
   "runId": "M1-RUN-2026-12-19-04",
   "startedAtIso": "2026-12-19T11:10:34.919Z",
-  "completedCount": 6,
+  "completedCount": 7,
   "totalStages": 15,
   "allStagesPassed": false,
-  "nextPendingStage": 7,
+  "nextPendingStage": 8,
   "stageTimestamps": {
     "1": "2026-12-19T11:11:07.467Z",
     "2": "2026-12-19T11:11:07.531Z",
     "3": "2026-12-19T11:12:46.549Z",
     "4": "2026-12-19T11:12:46.605Z",
     "5": "2026-12-22T05:15:58.769Z",
-    "6": "2026-12-22T05:40:49.977Z"
+    "6": "2026-12-22T05:40:49.977Z",
+    "7": "2026-12-22T06:00:43.143Z"
   },
   "completedStages": {
     "1": {
@@ -725,6 +726,18 @@
         "readOnlyAccess": true,
         "verdict": "PASS"
       }
+    },
+    "7": {
+      "screeningArtifactSha256": "42f4974f5eb8473eed2ee8402b9b466f412784511b74ac38d51fc6a80fd21834",
+      "screeningWithinEvidenceWindow": true,
+      "criteriaBitmap": 63,
+      "freshC1WithinSlotHashesWindow": true,
+      "eligibilityCertPda": "6ghuwixYmwkymCncL3WFQqYEAM58G6s58N6doDtQMM1p",
+      "phase2Signature": "29zVd6pm1GXAgkxXHUyYyNHb7kc9RhYA3kQcXHuxj7HuVmRnyqKeKyxy6HWFfyFECc4qCTP4exXxg8pYDCLwumMs",
+      "issuedSlot": 483856301,
+      "evaluatedEpoch": 1120,
+      "evaluatedSlot": 483856306,
+      "certExpiresAt": "1797922841"
     }
   },
   "environment": "local-mainnet-fork",
@@ -733,6 +746,6 @@
     "cluster": "local-mainnet-fork",
     "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
     "forkSlot": 483220767,
-    "stampedAtIso": "2026-12-22T05:40:49.977Z"
+    "stampedAtIso": "2026-12-22T06:00:43.143Z"
   }
 }
