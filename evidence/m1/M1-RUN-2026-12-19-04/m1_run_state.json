@@ -2,15 +2,16 @@
   "schemaVersion": "gy-m1-lifecycle-state-v1",
   "runId": "M1-RUN-2026-12-19-04",
   "startedAtIso": "2026-12-19T11:10:34.919Z",
-  "completedCount": 4,
+  "completedCount": 5,
   "totalStages": 15,
   "allStagesPassed": false,
-  "nextPendingStage": 5,
+  "nextPendingStage": 6,
   "stageTimestamps": {
     "1": "2026-12-19T11:11:07.467Z",
     "2": "2026-12-19T11:11:07.531Z",
     "3": "2026-12-19T11:12:46.549Z",
-    "4": "2026-12-19T11:12:46.605Z"
+    "4": "2026-12-19T11:12:46.605Z",
+    "5": "2026-12-22T05:15:58.769Z"
   },
   "completedStages": {
     "1": {
@@ -83,6 +84,630 @@
       "firstEligibleEpoch": 1118,
       "eligibilityAnchorPda": "Guien2PpBzfnAWyywaPSJVEChT5UdfGbg9CyKG3LTFM4",
       "phase1Signature": "4Bvbn4sRW4N6yAUhhpCbhegC6PwHCSwHy2m6f8D3crmAUekGtHNVsjGXAw4ipvC5gf7zHfziYXD79nT47PQFDDMm"
+    },
+    "5": {
+      "environment": "local-mainnet-fork",
+      "liveMainnetMutation": false,
+      "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+      "observedEpoch": 1120,
+      "observedSlot": 483841441,
+      "slotsInEpoch": 432000,
+      "clockAccelerated": false,
+      "epochObservations": [
+        {
+          "timestampIso": "2026-12-19T11:16:04.204Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483222912,
+          "slotIndex": 246912,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-19T11:46:04.359Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483232487,
+          "slotIndex": 256487,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-19T23:01:21.122Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483235902,
+          "slotIndex": 259902,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-19T23:31:21.702Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483245480,
+          "slotIndex": 269480,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-20T13:21:13.707Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483250546,
+          "slotIndex": 274546,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-20T13:51:14.150Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483260124,
+          "slotIndex": 284124,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-20T14:21:15.108Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483269701,
+          "slotIndex": 293701,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-20T14:51:15.409Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483279278,
+          "slotIndex": 303278,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-20T15:21:15.640Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483288856,
+          "slotIndex": 312856,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-20T15:51:16.416Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483298436,
+          "slotIndex": 322436,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-20T16:21:16.676Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483308013,
+          "slotIndex": 332013,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-20T16:51:17.413Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483317592,
+          "slotIndex": 341592,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-20T17:21:17.882Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483327169,
+          "slotIndex": 351169,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-20T17:51:18.828Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483336750,
+          "slotIndex": 360750,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-20T18:21:19.258Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483346328,
+          "slotIndex": 370328,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-20T18:51:19.622Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483355905,
+          "slotIndex": 379905,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-20T19:21:19.788Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483365480,
+          "slotIndex": 389480,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-20T19:51:19.951Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483375056,
+          "slotIndex": 399056,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-20T20:21:20.102Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483384632,
+          "slotIndex": 408632,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-20T20:51:20.735Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483394211,
+          "slotIndex": 418211,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T03:56:38.483Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1118,
+          "slot": 483400629,
+          "slotIndex": 424629,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T04:26:40.684Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483410215,
+          "slotIndex": 2215,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T04:56:40.940Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483419792,
+          "slotIndex": 11792,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T05:26:42.153Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483429374,
+          "slotIndex": 21374,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T05:56:42.474Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483438952,
+          "slotIndex": 30952,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T06:26:43.060Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483448530,
+          "slotIndex": 40530,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T06:56:43.243Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483458104,
+          "slotIndex": 50104,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T07:26:43.998Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483467683,
+          "slotIndex": 59683,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T07:56:44.364Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483477260,
+          "slotIndex": 69260,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T08:26:44.590Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483486836,
+          "slotIndex": 78836,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T08:56:45.240Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483496415,
+          "slotIndex": 88415,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T09:26:46.085Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483505994,
+          "slotIndex": 97994,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T09:56:46.395Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483515571,
+          "slotIndex": 107571,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T10:26:46.631Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483525148,
+          "slotIndex": 117148,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T10:56:46.883Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483534723,
+          "slotIndex": 126723,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T11:26:47.544Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483544299,
+          "slotIndex": 136299,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T11:56:47.772Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483553876,
+          "slotIndex": 145876,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T12:26:47.979Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483563453,
+          "slotIndex": 155453,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T12:56:48.344Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483573030,
+          "slotIndex": 165030,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T14:39:28.443Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483579971,
+          "slotIndex": 171971,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T15:09:29.169Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483589551,
+          "slotIndex": 181551,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T15:39:29.957Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483599131,
+          "slotIndex": 191131,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T16:09:30.174Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483608709,
+          "slotIndex": 200709,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T16:39:30.576Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483618286,
+          "slotIndex": 210286,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T17:09:30.893Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483627864,
+          "slotIndex": 219864,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T17:39:31.611Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483637444,
+          "slotIndex": 229444,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T18:09:31.917Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483647022,
+          "slotIndex": 239022,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T18:39:32.092Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483656600,
+          "slotIndex": 248600,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T19:09:32.274Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483666177,
+          "slotIndex": 258177,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T19:39:32.819Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483675757,
+          "slotIndex": 267757,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T20:09:33.001Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483685336,
+          "slotIndex": 277336,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T20:39:33.510Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483694916,
+          "slotIndex": 286916,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T21:09:33.866Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483704497,
+          "slotIndex": 296497,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T21:39:34.146Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483714075,
+          "slotIndex": 306075,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T22:09:34.414Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483723654,
+          "slotIndex": 315654,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T22:39:35.028Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483733235,
+          "slotIndex": 325235,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T23:09:35.274Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483742815,
+          "slotIndex": 334815,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-21T23:39:35.507Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483752393,
+          "slotIndex": 344393,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-22T00:09:35.727Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483761972,
+          "slotIndex": 353972,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-22T00:39:35.969Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483771550,
+          "slotIndex": 363550,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-22T01:09:37.965Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483781138,
+          "slotIndex": 373138,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-22T02:19:04.096Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483785563,
+          "slotIndex": 377563,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-22T02:49:04.981Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483795143,
+          "slotIndex": 387143,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-22T03:19:05.544Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483804721,
+          "slotIndex": 396721,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-22T03:49:05.787Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483814297,
+          "slotIndex": 406297,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-22T04:19:06.398Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483823876,
+          "slotIndex": 415876,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-22T04:49:07.016Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1119,
+          "slot": 483833456,
+          "slotIndex": 425456,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        },
+        {
+          "timestampIso": "2026-12-22T05:14:07.894Z",
+          "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
+          "epoch": 1120,
+          "slot": 483841441,
+          "slotIndex": 1441,
+          "slotsInEpoch": 432000,
+          "clockAccelerated": false
+        }
+      ],
+      "continuityLogPath": "/home/codespace/gy-m1-runs/M1-RUN-2026-12-19-04/validator_state/validator-continuity.jsonl"
     }
   },
   "environment": "local-mainnet-fork",
@@ -91,6 +716,6 @@
     "cluster": "local-mainnet-fork",
     "genesisHash": "Bhtsn2yHT21cUbfS7kyye7CjeNLSNYxyxwM4L98oRAzB",
     "forkSlot": 483220767,
-    "stampedAtIso": "2026-12-19T11:12:46.605Z"
+    "stampedAtIso": "2026-12-22T05:15:58.769Z"
   }
 }
