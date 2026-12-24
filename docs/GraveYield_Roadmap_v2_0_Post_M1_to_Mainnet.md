@@ -1,0 +1,317 @@
+# GraveYield — Engineering & Mainnet Path Roadmap (v2.0)
+
+- **Version:** `2.0` (Post-M1 Execution Guide)
+- **Date:** 25 December 2026 (UTC+8) / 24 December 2026 (UTC)
+- **Supersedes:** [`GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md`](GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md) (committed historical baseline, 2026-11-30) and the uncommitted `v1.5.1` draft referenced under `TN-D-0` (2026-12-06), while preserving all binding owner decisions [`DECISIONS.md`](DECISIONS.md) (`DR-001`–`DR-012`) and [`M1_EXECUTION_SPEC.md`](M1_EXECUTION_SPEC.md) verbatim.
+- **Verified Baseline Anchor:** `GraveYield/graveyield-protocol` `main @ 528d854` (PR `#191` merged — complete 15-stage live local Mainnet-fork run `M1-RUN-2026-12-23-06` + D7 orchestrator/verifier hardening + refreshed `GY-D5-AGENT-REVIEW-001` Rev 2 report)
+- **Scope:** All five core GraveYield repositories (`graveyield-protocol`, `grave-indexer`, `salvor-bots`, `graveyield-console`, `graveyield-site`)
+- **Status:** Active working roadmap — **does NOT authorize public Mainnet deployment, production key generation, fee collection, or live user-fund operations** (each requires explicit owner authorization at its phase gate).
+
+---
+
+## 1. Where GraveYield Stands Today (Post-M1 Baseline)
+
+With **PR `#191`** merged to `main` (`528d854`), GraveYield has completed its first full **15-stage live local Mainnet-fork lifecycle** (`M1-RUN-2026-12-23-06`) against real Mainnet Raydium AMM V4 state (`dreyke` / `EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS`) across **41h 51m of genuine, unaccelerated two-epoch progression** (`1122 → 1123 → 1124`), verified by `m1_evidence_verifier.mjs` (`15/15` stages, `25` SHA-256-sealed files, `0` secret leaks across all `31` bundle files) and independently reviewed under `GY-D5-AGENT-REVIEW-001` Rev 2 (`conv:93d94eafe8adaf9b52878855f45742b1`).
+
+### 1.1 Completed Foundations
+
+| Track / Milestone | Status | Anchor / Evidence |
+|---|---|---|
+| Core Solana Programs (`grave_scanner`, `grave_vault`) & NS-3 Devnet | **Deployed & Verified** | `EFJpKtWx...JAQJL`, `7VxUGJNg...shya` ([`DEVNET.md`](DEVNET.md), `56/56 + 14/14`) |
+| Rust `grave-snapshotter` & Sorted-Pair Merkle Contract (`SNAPSHOT-001`) | **Complete** | `snapshotter/` (bit-locked against `grave_vault::merkle`) |
+| Workstream C (Canonical C1 Evidence, SlotHashes, D-01 Sourcing) | **Complete** | Merged across `graveyield-protocol` & `grave-indexer` |
+| **Workstream D5 Operational Acceptance (`OD-7` / `DR-012`)** | **9/9 Closed (`PASS_WITH_QUALIFICATIONS`)** | [`decisions/GY-D5-OD7-ACCEPTANCE-001.md`](decisions/GY-D5-OD7-ACCEPTANCE-001.md) (`GY-D5-ACCEPTANCE-2026-12-16-49812064947`; `GY_CLAIMS_ACTIONABILITY_GATE=OFF` and `OD-2` `UNVERIFIED` preserved) |
+| **Track 3E / M1 15-Stage Live Fork Lifecycle (`M1-RUN-2026-12-23-06`)** | **Merged (Owner Acceptance Pending)** | PR `#191` (`main @ 528d854`), `evidence/m1/M1-RUN-2026-12-23-06/` |
+| Public Landing Site Audit & NS-3 Alignment (`graveyield-site`) | **Complete** | `graveyield-site` `main @ 8ba5ba3` |
+
+### 1.2 Five-Repository Health Snapshot
+
+| Repository | Current Role | Known Priority Gaps Going Forward |
+|---|---|---|
+| `graveyield-protocol` | On-chain `grave_scanner` & `grave_vault`, Rust `grave-snapshotter`, IDL-free SDK, M1 harness | **1 Critical** (`attestation.rs` Ed25519 CPI-spoofing bypass), **2 High** (`salvage_pool` root trust boundary & 1-unit burn; `grave-scanner` hardcoded `pc=quote`), **4 Medium** (singleton ATA WSOL/dust/rent, dust unit mismatch, UNCX dust-DoS, `GOV-001` + treasury sweep/seed) |
+| `salvor-bots` | `scout`, `fleet-core`, 3 strategies, `monitor`, `fleet-ops` | **6 live execution bugs** (`BigInt` sim crash, missing Phase 1/2 `remainingAccounts`, full-pool Jupiter quoting, legacy tx overflow/ALTs, unwired N1 `forbiddenAccounts`, dropped `c1Precompile` + unsliced `getProgramAccounts`, `local-mainnet-fork` cluster enum) |
+| `grave-indexer` | Raydium V4 discovery, C1 oracle issuance/verification, Console/Claims snapshots | **3 bugs** (unreachable `indeterminate` verifier outcome, skipped-slot `getSlot - 4` arithmetic, `IngestLedger` rewind/provenance) + stale `vendor/protocol` submodule |
+| `graveyield-console` | Next.js 16 Ops Console, LP Claims UI, D6 Watchlist | **2 live LP-claim bugs** (`reconcileClaimRecord` raw string vs `PublicKey`, stale `useCallback` on `onApproveAndSubmit`) + hardcoded Devnet RPC on telemetry, stale NS-3 `deployedAt`, dust default drift (`10,000` vs `666,666`) |
+| `graveyield-site` | Single-file static site (`index.html`) | Clean today; update post-audit with Mainnet program IDs and published audit report link (Phase 5) |
+
+### 1.3 Post-M1 Roadmap Overview
+
+```mermaid
+flowchart LR
+    P0["Phase 0\nM1 Closeout &\nOwner Sign-Off"]
+    P1["Phase 1\nProtocol Security\nHardening (Pre-Audit)"]
+    P2["Phase 2\nOff-Chain Runtime,\nIndexer & Console Fixes"]
+    P3["Phase 3\nD6 / ORACLE-003\n& Audit Freeze"]
+    P4["Phase 4\nExternal Security Audit\n& Final Fork Rehearsal"]
+    P5["Phase 5\nKEYS-003 Ceremony &\nControlled Mainnet v1.0"]
+    P6["Phase 6\nv1.1+ Salvor Bots,\nMulti-AMM & Lockers"]
+
+    P0 --> P1
+    P1 --> P2
+    P1 --> P3
+    P2 --> P3
+    P3 --> P4
+    P4 --> P5
+    P5 --> P6
+```
+
+---
+
+## 2. Binding Protocol & Governance Invariants (Unchanged)
+
+Every phase below MUST preserve these non-negotiable rules; modifying any of them requires an explicit, versioned owner decision ([`M1_EXECUTION_SPEC.md`](M1_EXECUTION_SPEC.md) §10):
+
+1. **All-or-Nothing Eligibility Criteria (C1–C6):**
+   - **C1:** `>= 7,776,000s` (90 days) actual inactivity via signed `ORACLE-002` last-swap attestation anchored to `SlotHashes`.
+   - **C2:** `>= 9,900 bps` (99%) price collapse from genuine `ORACLE-001` first-swap baseline (zero synthetic baselines; Pyth remains an optional future Testnet workstream per [`decisions/GY-D5-TRACK-B-002.md`](decisions/GY-D5-TRACK-B-002.md) / [`testnet/GY-TN-PYTH-001.md`](testnet/GY-TN-PYTH-001.md)).
+   - **C3:** `>= 500,000,000` raw WSOL quote-side units (`0.5 SOL`).
+   - **C4:** LP supply strictly `> 1,000` raw units.
+   - **C5:** Zero locked LP (UNCX on-chain mandatory + ratified [`ops/GY-OPS-RB-05.md`](ops/GY-OPS-RB-05.md) v2 best-effort screening; unknown custodians fail closed).
+   - **C6:** `>= 2` actual epochs between Phase 1 anchor and Phase 2 certification (zero clock acceleration).
+2. **Settlement Economics & Holder Protection:**
+   - Exact **40% Salvor / 40% LP-Holder / 20% Protocol** split under normative D7 `split_proceeds` (`salvor` and `lp_holder` floored to integer lamports; exact conservation remainder to `protocol`).
+   - `lp_holder_pool_vault` is **permanently unsweepable** by any admin or governance key; claims remain available even while `emergency_paused == true`.
+   - **P2 Stranded Salvor Leaf:** Salvor-controlled LP leaves remain unclaimed/stranded and are never redistributed.
+3. **Producer & Review Discipline:**
+   - Rust `grave-snapshotter` is the sole production snapshot producer (no TypeScript production fallback).
+   - Independent reviews follow [`decisions/GY-D5-AGENT-REVIEW-001.md`](decisions/GY-D5-AGENT-REVIEW-001.md) Rev 2 (separate invocation, fresh context, read-only, no self-review, verbatim §5.1 limits, non-circular digests).
+4. **Product & Token Policy:**
+   - **No GY token** exists or is planned. Protocol fees for Salvor Bots (Phase 6) are **SOL-only**.
+   - **Authorization Boundary:** Local fork and Devnet work never touch Mainnet. Mainnet deployment, key generation, `GY_CLAIMS_ACTIONABILITY_GATE=ON`, and fee collection require explicit owner authorization.
+
+---
+
+## 3. Execution Phases (Phase 0 → Phase 6)
+
+---
+
+### Phase 0 — M1 Closeout, Housekeeping & Owner Disposition
+**Target:** Immediate (1–2 days) · **Owner:** Project Owner + Engineering
+
+**Objectives:** Formally close M1 (`M1-RUN-2026-12-23-06`), finish post-run credential hygiene, and record owner disposition on open items before Phase 1 security engineering begins.
+
+**Tasks:**
+1. **Completed Housekeeping:**
+   - Vultr VM `gy-m1-fork` destroyed (billing stopped).
+   - Superseded Draft PR `#190` closed; PR `#191` merged to `main @ 528d854`.
+   - Revoke/delete temporary M1 credentials (`GY_GITHUB_PAT`, `M1_FORK_SSH_KEY`) once M1 closeout PRs are merged.
+2. **Owner Disposition on the 5 Run-06 Deviations** (`evidence/m1/M1-RUN-2026-12-23-06/06-review/independent-review-report.md` §5.1):
+   - **`DEV-01` (Stage 14):** 6/11 scenarios exercised distinct rejection paths; 5/11 (`S14-01`, `04`, `05`, `06`, `07`) hit Anchor `pool_registry` `init` (`0`) on already-salvaged `dreyke`.
+   - **`DEV-02` (ELF Provenance):** Run 06 used local `agave 4.5.1` builds rather than CI-pinned `solana 3.0.10` / `platform-tools 1.54` / `sbpf v0` digests in `scripts/devnet/provenance.manifest.json`.
+   - **`DEV-03` (Stage 6 Window):** 35h 44m (`689,740`-slot) gap between Stage 6 screening and Stage 7/8 without R9 re-verification inside the 1h cert TTL.
+   - **`DEV-04` (Stage 6 Errata):** 4 sealed attestation transcription discrepancies (including slot `484761539` vs actual `484881460`).
+   - **`DEV-05` (Jupiter Swap Leg):** `jupiterDustThresholdLamports = u64::MAX` skipped live Jupiter swap CPI (exercising Stage 13 `sweep_dust`), with no `jupiter_rehearsal.mjs` artifact retained.
+   - **Owner Choice (`OD-1`):**
+     - **Path 0A (Waive & Proceed — Recommended if moving directly into Phase 1 security patches):** Accept M1 with explicit waivers on `DEV-01`..`DEV-05` (Phase 1 modifies program ELFs anyway, and Phase 4 executes a clean zero-deviation Pre-Mainnet Rehearsal with audited `3.0.10`/`v0` ELFs, unsalvaged negative probes, and live Jupiter swap).
+     - **Path 0B (Targeted Supplemental Fork Verification — ~2–4 hours, zero 42-hour wait):** Run a short supplemental check using CI-pinned `3.0.10`/`v0` ELFs, unsalvaged-pool `S14-01`/`04`/`05`/`06`/`07` probes recording real custom codes (`7003`/`7013`/`7018`/`7019`), and live `jupiter_rehearsal.mjs --execute` output.
+3. **Record Open Spec Identifiers (`GY-M1-SPEC-001` §9 / `OD-2`):**
+   - Confirm continuing `UNAVAILABLE` status for `D-16` and `G-18b` (zero operative effect until original definitions are supplied) and record disposition on `OWN-13` (Console O7 & PR `#13`/`#14`).
+
+**Exit Gate:** Owner signs the M1 Acceptance Record (`evidence/m1/M1-RUN-2026-12-23-06/07-owner-acceptance/`) and records `DR-013` in [`DECISIONS.md`](DECISIONS.md).
+
+---
+
+### Phase 1 — On-Chain Protocol Security Hardening (`graveyield-protocol`)
+**Target:** Highest Priority · **Hard Prerequisite Before External Audit Freeze**
+
+**Objectives:** Close every Critical, High, and Medium on-chain security and operational defect discovered in the cross-repo audit and live Run 06 execution *before* engaging external security auditors.
+
+**Tasks:**
+
+| ID | Priority | Target File(s) | Work Required |
+|---|---|---|---|
+| **P1.1** | **CRITICAL** | `programs/grave-scanner/src/attestation.rs` | **Fix Ed25519 CPI-Spoofing Bypass:** In `verify_ed25519_offsets_at` / `load_instruction_pair`, enforce BOTH `require_keys_eq!(scanner_ix.program_id, crate::ID, ...)` AND byte-exact equality `&scanner_ix.data[msg_offset..msg_offset + msg_len] == att.msg` for C1 and C2 attestations. Add adversarial CPI-spoof tests proving an attacker wrapper program cannot replay any historical oracle signature. |
+| **P1.2** | **HIGH** | `programs/grave-scanner/src/adapters/raydium_v4.rs` | **Fix WSOL Orientation Symmetry:** Mirror `grave-vault`'s CPI-010 orientation derivation (detect `coin_mint == WSOL` vs `pc_mint == WSOL`, reject non-WSOL pairs on-chain, and orient `quote_reserve` & `current_price_q64x64` accurately for both sides — or enforce `pc_mint == WSOL` on-chain with an explicit error). |
+| **P1.3** | **HIGH** | `programs/grave-vault/src/instructions/salvage_pool.rs` | **Snapshot Root & 1-Unit Burn Security Model (`OD-3` Owner Design Decision):** Close permissionless fake-root theft and 1-LP-unit griefing before Mainnet by implementing either: **(A)** oracle-attested `lp_snapshot_merkle_root` (signed Ed25519 attestation from the snapshotter/indexer key verified via `ed25519_program` — strongest permissionless model), or **(B)** explicit minimum LP-burn / authorized-salvor gating for v1.0 Mainnet. |
+| **P1.4** | **HIGH** | `programs/grave-vault/src/instructions/salvage_pool.rs` | **Fix Singleton `vault_authority` ATA Vulnerabilities:** (a) Use `jupiter_swap`'s actual delta `_swap_output` instead of post-balance minus `base_received` (closes pre-funded WSOL slippage bypass); (b) migrate vault swap ATAs to per-pool PDAs or strictly forbid any non-current `vault_authority`-owned token accounts in Jupiter routes (closes cross-pool dust theft); (c) reclaim `~0.00293 SOL` ATA/holding rent cleanly back to `salvor` instead of stranding it in `vault_sol_holding_account`. |
+| **P1.5** | **MEDIUM** | `programs/grave-vault/src/instructions/salvage_pool.rs`, `constants.rs` | **Fix Dust Threshold Unit Mismatch & 100% Withdrawal Edge Case:** Evaluate `jupiter_dust_threshold_lamports` against pool-implied WSOL value (`memecoin_received * wsol_reserve / memecoin_reserve`), NOT raw `memecoin_received` units; handle post-withdraw `memecoin_reserve == 0` gracefully without `MathOverflow`. |
+| **P1.6** | **MEDIUM** | `programs/grave-scanner/src/adapters/locker.rs` | **Fix UNCX Marker Dust-to-PDA DoS:** Treat `expected_marker` as absent when `owner == SystemProgram && data_len() == 0` (regardless of dust lamports sent by an attacker). |
+| **P1.7** | **MEDIUM** | `programs/grave-vault/src/instructions/` (`initialize.rs`, `update_protocol_config.rs`, treasury withdraw ix) | **Governance & Bootstrap Completeness (`GOV-001` & Run-06 `OBS-04`):** (a) Pre-seed `protocol_treasury` with 0-byte rent-exempt minimum (`890,880` lamports) during `vault::initialize` so small first salvages never fail with `InsufficientFundsForRent`; (b) add governance-gated `withdraw_protocol_treasury` instruction; (c) resolve `GOV-001` (`OD-4`: wire on-chain `pending_authority` / 72h timelock or explicitly document fields as reserved for Squads multisig scheduling); (d) enforce Mainnet program-level threshold floors (`GY-M1-SPEC-001` §9). |
+| **P1.8** | **LOW** | `sdk/src/errors.ts`, `.github/workflows/ci.yml`, `scripts/devnet/provenance.manifest.json` | Add `7022 InvariantViolation` to SDK error decoder; wire `pnpm test:m1-fork` and `m1_evidence_verifier.mjs` into CI; rebuild & re-pin `provenance.manifest.json` using deterministic `solana 3.0.10` / `platform-tools 1.54` / `sbpf v0` toolchain. |
+
+**Exit Gate:** Zero Critical/High findings open in `graveyield-protocol`; all host unit tests, adversary suites, and 7 fork suites pass; CI-pinned `3.0.10`/`v0` ELF digests updated in `provenance.manifest.json`.
+
+---
+
+### Phase 2 — Off-Chain Runtime, Indexer & Console Hardening
+**Target:** Parallel with late Phase 1 / immediately following Phase 1 · **Repos:** `salvor-bots`, `grave-indexer`, `graveyield-console`, `graveyield-protocol/sdk`
+
+**Objectives:** Eliminate all confirmed execution bugs across the off-chain stack so the *actual production pipeline* (`grave-indexer → salvor-bots → graveyield-console`) executes an entire lifecycle end-to-end without manual standalone scripts.
+
+**Tasks:**
+1. **`salvor-bots` (6 Confirmed Bugs + SDK Sync):**
+   - Fix `JSON.stringify(sim.raw.err)` `BigInt` crash (`fleet-core/src/pipeline.ts:883`) and `bigint` custom error code extraction (`pipeline.ts:999`, `src/errors.ts`).
+   - Pass full `remainingAccounts` (`coin_vault`, `pc_vault`, `lp_mint`, UNCX marker PDA) to `evaluate_pool_phase_1/2` (`scout/src/submission.ts`, `fleet-core/src/pipeline.ts`).
+   - Quote Jupiter on burned LP proportion (`salvorLpAmount / lpSupply`), not full pool reserve (`pipeline.ts:285`).
+   - Migrate `certify-and-salvage` submission from legacy `Transaction` to v0 `VersionedTransaction` consuming Jupiter + protocol ALTs (`pipeline.ts:684`).
+   - Wire N1 `forbiddenAccounts` into `validateRouteForSalvage` (`pipeline.ts:569`).
+   - Include `c1Precompile` in `buildCertifyAndSalvageIxs` (`src/client.ts:631`); replace unsliced `getProgramAccounts` in `scout/src/source.ts` with filtered/paginated queries.
+   - Accept `"local-mainnet-fork"` in `scout/src/canonicalC1.ts` so `grave-indexer` Track 3B bundles interoperate seamlessly.
+   - Sync mirrored `@graveyield/sdk` with Phase 1 protocol changes.
+2. **`grave-indexer` (3 Confirmed Bugs + Submodule Refresh):**
+   - Fix `src/verify.ts` so transient `SlotHashes` RPC failures return `"indeterminate"` instead of `"rejected"`.
+   - Replace `getSlot("finalized") - 4` arithmetic in `src/issue.ts` with canonical `SDK.fetchRecentSlotHash(connection)`.
+   - Fix `IngestLedger` (`src/ingest.ts`) rewind/conflict overwrite bugs, `O(N^2)` `blockedEntries`, and hardcoded `"mainnet-beta"` / `"public-rpc"` provenance.
+   - Update `vendor/protocol` submodule to post-Phase-1 `main` and parameterize `verify-path` cluster.
+3. **`graveyield-console` (2 Live LP-Claim Bugs + Parity Cleanup):**
+   - Fix `reconcileClaimRecord` (`src/lib/gy/tx/reconcile.ts`, `claims.tsx`) to pass `new PublicKey(claimRecordPda)` instead of raw `string` to `connection.getAccountInfo` (fixes the `confirmation-unknown` trap).
+   - Add `tx.state` to `onApproveAndSubmit`'s dependency array (`src/components/gy/claims.tsx:494-528`) and re-enable `react-hooks/exhaustive-deps` in `eslint.config.mjs`.
+   - Honor `NEXT_PUBLIC_SOLANA_RPC_URL` in `fetchProtocolPulse` / `fetchEpochTelemetry` (`protocolLive.ts`).
+   - Update NS-3 `deployedAt` (`data.ts`), align dust threshold spec display (`666_666` / post-P1.5 value), add `sweep_dust` & `7022`, and align versioned claim tx + MWA first-click wallet UX (`shell.tsx`).
+4. **Solana Transaction `v1` (`SIMD-0385`) Alignment:**
+   - Update `launchPriceAttestation.ts` and `client.ts` (`sdk` & `salvor-bots`) to use `maxSupportedTransactionVersion: 1` (with `0` fallback), matching `lastSwapAttestation.ts`.
+
+**Exit Gate:** Full end-to-end local Mainnet-fork integration test driven purely by `grave-indexer` + `salvor-bots` + `graveyield-console` (claim transaction submitted, confirmed, and reconciled cleanly in Console UI).
+
+---
+
+### Phase 3 — Operational Acceptance (D6, `ORACLE-003`) & External Audit Freeze
+**Target:** Immediately following Phases 1 & 2 · **Repos:** All 4 engineering repos
+
+**Objectives:** Close remaining operational gates (`D6`, `ORACLE-003`/`OWN-14`; note **D5** is already `9/9 CLOSED` via `DR-012`) and freeze a clean, deterministic commit SHA for external auditors.
+
+**Tasks:**
+1. **D6 Salvor No-Claim Watchlist Audit & Acceptance:**
+   - Complete read-only end-to-end audit tracing authoritative on-chain `ClaimRecord` → `grave-indexer` → `graveyield-console` Watchlist UI (confirming freshness states, identity accuracy, and strictly read-only posture with zero claim/redistribution triggers).
+   - Fix any source-backed D6 gaps found and obtain independent review sign-off.
+2. **Hosted Oracle Service & Custody Runbook (`ORACLE-003` / `G-18` / `OWN-14`):**
+   - Stand up hosted C1 (`deriveLastSwapV4`) & C2 (`deriveLaunchPriceV4` on full-archive RPC) oracle service using separate KMS/HSM/Keychain keys (`activity_oracle` ≠ `launch_price_oracle`, zero raw private keys on host disk).
+   - Document and drill key rotation via `update_protocol_config`, C1 `< 512`-slot freshness alerts, funded payer policy, and fail-closed oracle-downtime behavior.
+3. **Optional Testnet / Pyth Decision (`GY-TN-PYTH-001` / `GY-TN-READINESS-001`):**
+   - Confirm whether `ORACLE-001` remains sole v1.0 C2 mechanism (recommended for fastest clean Mainnet v1.0) or whether Pyth Testnet integration (`GY-TN-PYTH-001`) enters v1.0 vs v1.1 scope.
+4. **External Audit Freeze Package:**
+   - Run `bash scripts/list-pre-mainnet-todos.sh > pre-mainnet-todos.txt` and verify every `🟥` row in [`PRE_MAINNET_CHECKLIST.md`](PRE_MAINNET_CHECKLIST.md) is retired except `KEYS-003` (Mainnet key ceremony).
+   - Freeze exact commit SHAs, deterministic `solana 3.0.10`/`v0` ELF digests, and threat model ([`ADVERSARY.md`](ADVERSARY.md)) for external audit handoff.
+
+**Exit Gate:** D6 operationally accepted by owner; `ORACLE-003` / `OWN-14` runbook + rotation drill complete; frozen audit commit SHA delivered to external security auditor.
+
+---
+
+### Phase 4 — External Security Audit, Remediation & Final Pre-Mainnet Rehearsal
+**Target:** Audit Engagement + Remediation Window · **Scope:** `grave_scanner`, `grave_vault`, `grave-snapshotter`, oracle boundary
+
+**Objectives:** Obtain an independent external security audit (e.g., OtterSec / Neodyme / equivalent Solana specialist), fix every confirmed finding, and execute a clean zero-deviation Pre-Mainnet Rehearsal on the exact audited binaries.
+
+**Tasks:**
+1. Complete external audit of frozen Phase 3 commit (`grave_scanner`, `grave_vault`, `grave-snapshotter`, Ed25519 attestation boundary, Jupiter/Raydium CPIs, Merkle claiming).
+2. Remediate all Critical, High, and Medium audit findings with regression tests; obtain auditor fix-verification sign-off on the final commit SHA.
+3. **Final Pre-Mainnet Fork Rehearsal (Zero Deviations):**
+   - Run on local Mainnet-fork using the **exact audited CI-pinned `3.0.10`/`v0` ELFs**.
+   - Exercise live fork-only Jupiter v6 swap CPI (`jupiter_rehearsal.mjs --execute` + in-salvage swap leg with realistic dust threshold, plus a dust-sweep pool).
+   - Exercise all 11 Stage 14 negative scenarios on **unsalvaged + salvaged** pool states, recording true on-chain `observedCustomCode` values (`7003`, `3012`, `6029`, `7019`, `7018`, `7013`, `7010`, `0`).
+   - Verify Console LP claim live against the fork and run `m1_evidence_verifier.mjs` (`PASS`, `0` deviations).
+4. Publish final audit report & verification letter in `docs/security/`.
+
+**Exit Gate:** Zero open Critical/High audit findings; auditor sign-off on final release commit; clean Pre-Mainnet Rehearsal verified.
+
+---
+
+### Phase 5 — Mainnet Key Ceremony, Governance & Controlled Launch (`v1.0` Raydium V4)
+**Target:** Requires Explicit Owner Mainnet Authorization · **Scope:** All 5 repositories
+
+**Objectives:** Execute a disciplined, verifiable, guarded Mainnet launch for Raydium AMM V4 pools with multisig governance and full operational telemetry.
+
+**Tasks:**
+1. **Mainnet Key Ceremony (`KEYS-003`):**
+   - Generate fresh Mainnet program keypairs under secure custody (**NEVER** reuse NS-3 Devnet keypairs).
+   - Update `declare_id!`, `Anchor.toml`, fork suites, SDKs, `grave-indexer`, `salvor-bots`, `graveyield-console`, and `graveyield-site`; pin final Mainnet ELF digests in `provenance.manifest.json`.
+2. **Governance & Program Deployment:**
+   - Build deterministically (`solana 3.0.10` / `platform-tools 1.54` / `sbpf v0`), deploy to Solana Mainnet-Beta, and verify on-chain ELF byte parity.
+   - Transfer program upgrade authority and `ProtocolConfig` authority to Squads M-of-N multisig with 72-hour timelock scheduling (`GOV-001`).
+   - Initialize `grave_scanner` & `grave_vault` with Mainnet thresholds and rent-seeded `protocol_treasury`, register KMS-backed `activity_oracle` & `launch_price_oracle`, and verify live config readbacks.
+3. **Controlled Guarded Rollout:**
+   - Enable Console LP claims (`GY_CLAIMS_ACTIONABILITY_GATE=ON`) bound to Mainnet RPC + D5-verified immutable claims artifacts.
+   - Execute initial controlled salvages on carefully screened Raydium V4 derelict pools (full `GY-OPS-RB-05` v2 + independent review within cert TTL), verifying live 40/40/20 settlement, LP claims, `sweep_dust`, and D6 Salvor watchlist alerts.
+   - Publish verified Mainnet program IDs, audit report link, and live status on `graveyield-site`.
+
+**Exit Gate:** Explicit Owner Mainnet Authorization signed; post-deployment Mainnet acceptance verification passing; live monitoring & alerting active.
+
+---
+
+### Phase 6 — Post-Launch Expansion (`v1.1+` Product & Protocol Scale)
+**Target:** Post-Mainnet v1.0 Stability · **Requires Separate Approved Specifications**
+
+**Objectives:** Expand GraveYield from v1.0 Raydium V4 salvage into the full multi-AMM protocol and user-facing Salvor Bots product.
+
+**Tasks:**
+1. **Salvor Bots Production Deployment & SOL-Fee Architecture (`Roadmap v1.4 §7`):**
+   - **Spec-First Gate (Required Before Any Implementation):** Author and obtain owner approval on the dedicated Salvor Bots architecture specification covering:
+     - All 5 bots visible in Console with independent, one-at-a-time Mainnet Deploy UX (no Testnet user-facing flow).
+     - **SOL-only** protocol deployment fee (zero GY token), separately disclosed from Solana network fee before wallet signing, bound to a single bot deployment with idempotency keys and duplicate-charge prevention.
+     - Atomic or explicitly compensated fee-to-provisioning coupling, authoritative deployment status verification, audit trail binding, failure-injection tests, and governance-controlled fee/treasury parameters.
+   - Implement, security-review, and roll out only after separate owner authorization.
+2. **Multi-AMM Adapters (`PRE_MAINNET_CHECKLIST.md` `CPI-002`..`CPI-008`, `KEYS-001`):**
+   - Raydium CLMM (`CPI-002` / `CPI-006`)
+   - Orca Whirlpool (`CPI-003` / `CPI-007`)
+   - PumpSwap (`CPI-004` / `CPI-008`)
+   - Meteora DLMM & Dynamic AMM (`CPI-005` / `KEYS-001`)
+   - Each adapter requires fork tests against real Mainnet pools + incremental security audit before Mainnet activation.
+3. **Expanded On-Chain Locker Introspection (`LOCKER-002`) & Burn Threshold (`KEYS-002`):**
+   - Promote independently verified Streamflow, PinkSale, and Team Finance adapters from off-chain `locker-inventory.json` to on-chain C5 verification.
+   - Evaluate percent-of-original-supply / incinerator-balance LP burn threshold replacement (`KEYS-002`).
+
+---
+
+## 4. Owner Decision Queue (Owner-Only Sign-Offs)
+
+No agent or engineer may decide these items on the owner's behalf:
+
+| # | Phase | Decision Needed | Reference |
+|---|---|---|---|
+| **OD-1** | Phase 0 | Sign M1 Acceptance Record: waive `DEV-01`..`DEV-05` (**Path 0A**) OR require short supplemental fork check (**Path 0B**) | `evidence/m1/M1-RUN-2026-12-23-06/07-owner-acceptance/M1_ACCEPTANCE_RECORD_TEMPLATE.md` |
+| **OD-2** | Phase 0 | Record disposition of `D-16`, `G-18b`, and `OWN-13` (Console O7 & PR `#13`/`#14`) | [`M1_EXECUTION_SPEC.md`](M1_EXECUTION_SPEC.md) §9 |
+| **OD-3** | Phase 1 | Choose v1.0 Mainnet `lp_snapshot_merkle_root` security model: **oracle-attested root** (recommended for permissionless salvaging) vs authorized-salvor allowlist | `salvage_pool.rs` root trust boundary |
+| **OD-4** | Phase 1 | Choose `GOV-001` resolution: wire on-chain `pending_authority` + 72h timelock vs explicitly reserve fields for Squads multisig scheduling | [`PRE_MAINNET_CHECKLIST.md`](PRE_MAINNET_CHECKLIST.md) (`GOV-001`) |
+| **OD-5** | Phase 3 | Approve D6 acceptance, `OWN-14` oracle custodian/payer record, Pyth v1.0 vs v1.1 scope, and external audit firm/freeze SHA | [`PRE_MAINNET_CHECKLIST.md`](PRE_MAINNET_CHECKLIST.md) (`ORACLE-003`), [`testnet/GY-TN-PYTH-001.md`](testnet/GY-TN-PYTH-001.md) |
+| **OD-6** | Phase 5 | Authorize `KEYS-003` Mainnet key ceremony, Squads signers/threshold, `GY_CLAIMS_ACTIONABILITY_GATE=ON`, and Mainnet v1.0 launch | [`PRE_MAINNET_CHECKLIST.md`](PRE_MAINNET_CHECKLIST.md) (`KEYS-003`) |
+| **OD-7** | Phase 6 | Approve Salvor Bots deployment/SOL-fee specification (fee amount, treasury, refund rules, governance authority) before implementation | [`GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md`](GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md) §7.3 |
+
+---
+
+## 5. Master Execution Tracker
+
+### Phase 0 — M1 Closeout
+- [x] Execute M1 Stages 1–15 live on local Mainnet-fork (`M1-RUN-2026-12-23-06`) and merge PR `#191` (`main @ 528d854`)
+- [x] Destroy temporary Vultr VM `gy-m1-fork`
+- [x] Close superseded Draft PR `#190`
+- [ ] Complete Owner Decision `OD-1` (Path 0A waive vs Path 0B supplemental check) and sign M1 Acceptance Record (`DR-013`)
+- [ ] Record owner disposition on `D-16`, `G-18b`, and `OWN-13` (`OD-2`)
+- [ ] Revoke temporary M1 credentials (`GY_GITHUB_PAT`, `M1_FORK_SSH_KEY`) after M1 closeout PRs merge
+
+### Phase 1 — Protocol Security Hardening (`graveyield-protocol`)
+- [ ] **P1.1 [CRITICAL]:** Patch Ed25519 CPI-spoofing bypass in `grave-scanner/src/attestation.rs` + adversarial regression tests
+- [ ] **P1.2 [HIGH]:** Add on-chain WSOL orientation handling/guard in `grave-scanner/src/adapters/raydium_v4.rs`
+- [ ] **P1.3 [HIGH]:** Implement owner-approved `lp_snapshot_merkle_root` / minimum-burn protection (`OD-3`)
+- [ ] **P1.4 [HIGH]:** Fix `salvage_pool.rs` `_swap_output` slippage bypass, cross-pool `vault_authority` ATA isolation, and stranded rent
+- [ ] **P1.5 [MEDIUM]:** Fix dust threshold unit mismatch (quote lamports vs raw memecoin) & 100%-withdrawal `memecoin_reserve == 0` guard
+- [ ] **P1.6 [MEDIUM]:** Fix UNCX locker marker dust-to-PDA DoS in `grave-scanner/src/adapters/locker.rs`
+- [ ] **P1.7 [MEDIUM]:** Pre-seed `protocol_treasury` in `vault::initialize`, add treasury withdrawal ix, resolve `GOV-001` (`OD-4`), enforce Mainnet threshold floors
+- [ ] **P1.8 [LOW]:** Add Error `7022` to SDK, wire `test:m1-fork` & `m1_evidence_verifier.mjs` into CI, re-pin `3.0.10`/`v0` ELFs in `provenance.manifest.json`
+
+### Phase 2 — Off-Chain Runtime, Indexer & Console Hardening
+- [ ] **P2.1:** Fix all 6 `salvor-bots` bugs (`BigInt` sim/errors, `remainingAccounts`, partial-LP Jupiter quote, v0 ALT tx, N1 `forbiddenAccounts`, `c1Precompile` + filtered `getProgramAccounts`, `local-mainnet-fork` enum)
+- [ ] **P2.2:** Fix all 3 `grave-indexer` bugs (`verify.ts` `indeterminate`, `issue.ts` `fetchRecentSlotHash`, `ingest.ts` rewind/provenance) + update `vendor/protocol`
+- [ ] **P2.3:** Fix both `graveyield-console` LP-claim bugs (`reconcileClaimRecord` `PublicKey`, `onApproveAndSubmit` deps + ESLint) + telemetry RPC, NS-3 `deployedAt`, dust display, `sweep_dust`/`7022`
+- [ ] **P2.4:** Align Solana tx `v1` (`SIMD-0385`) fallback across `launchPriceAttestation.ts` / `client.ts` and pass full cross-repo fork integration test (`indexer → bots → console`)
+
+### Phase 3 — Operational Acceptance & Audit Freeze
+- [x] D5 operational acceptance (`DR-012` / `GY-D5-OD7-ACCEPTANCE-001.md`: `9/9 CLOSED`, `PASS_WITH_QUALIFICATIONS`, `GY_CLAIMS_ACTIONABILITY_GATE=OFF`)
+- [ ] **P3.1:** Complete D6 Salvor no-claim watchlist read-only audit and sign-off
+- [ ] **P3.2:** Stand up hosted `ORACLE-003` C1/C2 oracle service (KMS/HSM keys, freshness alerts, rotation drill, `OWN-14` custody record)
+- [ ] **P3.3:** Confirm Pyth v1.0 vs v1.1 scope (`OD-5`)
+- [ ] **P3.4:** Freeze audit commit SHA, verify `PRE_MAINNET_CHECKLIST.md` (zero `🟥` blockers except `KEYS-003`), and hand off to external auditor
+
+### Phase 4 — External Security Audit & Final Rehearsal
+- [ ] Complete external security audit of `grave_scanner`, `grave_vault`, `grave-snapshotter`, and oracle boundary
+- [ ] Remediate all Critical/High/Medium audit findings and obtain auditor re-verification
+- [ ] Pass clean Final Pre-Mainnet Fork Rehearsal (audited `3.0.10`/`v0` ELFs, live Jupiter swap CPI, 11/11 real custom-code negative matrix, live Console claim)
+
+### Phase 5 — Mainnet Ceremony & Controlled Launch (`v1.0` Raydium V4)
+- [ ] Execute `KEYS-003` fresh Mainnet key ceremony & pin Mainnet ELF digests
+- [ ] Deploy to Mainnet-Beta, transfer authorities to Squads multisig + 72h timelock, register KMS oracles
+- [ ] Launch guarded Raydium V4 Mainnet rollout, enable Console LP claims, update `graveyield-site` with Mainnet IDs & audit report
+
+### Phase 6 — Post-Launch Expansion (`v1.1+`)
+- [ ] Author & obtain owner approval for Salvor Bots Mainnet deployment + SOL-only fee architecture specification (`OD-7`)
+- [ ] Implement & audit v1.1 multi-AMM adapters (`CPI-002`..`CPI-008`, `KEYS-001`: Raydium CLMM, Orca Whirlpool, PumpSwap, Meteora)
+- [ ] Expand on-chain C5 locker adapters (`LOCKER-002`: Streamflow, PinkSale, Team Finance) & refine `KEYS-002`
