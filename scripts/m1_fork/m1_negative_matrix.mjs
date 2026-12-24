@@ -203,6 +203,28 @@ export function evaluateNegativeScenarioRecord(record) {
     );
   }
 
+  if (
+    record.observedCustomCode !== undefined &&
+    record.observedCustomCode !== null &&
+    (!Number.isSafeInteger(record.observedCustomCode) || record.observedCustomCode < 0)
+  ) {
+    throw new NegativeMatrixError(
+      "invalid-custom-code",
+      `${spec.id} observedCustomCode must be null or a non-negative safe integer`,
+    );
+  }
+  if (
+    record.observedErrorMessage !== undefined &&
+    record.observedErrorMessage !== null &&
+    (typeof record.observedErrorMessage !== "string" ||
+      record.observedErrorMessage.trim().length === 0)
+  ) {
+    throw new NegativeMatrixError(
+      "invalid-observed-error-message",
+      `${spec.id} observedErrorMessage must be null or a non-empty string`,
+    );
+  }
+
   return {
     id: spec.id,
     slug: spec.slug,
@@ -211,6 +233,15 @@ export function evaluateNegativeScenarioRecord(record) {
     outcome: "REJECTED",
     expectedError: record.expectedError.trim(),
     actualError: record.actualError.trim(),
+    ...(record.observedCustomCode !== undefined
+      ? { observedCustomCode: record.observedCustomCode }
+      : {}),
+    ...(record.observedErrorMessage !== undefined
+      ? {
+          observedErrorMessage:
+            record.observedErrorMessage === null ? null : record.observedErrorMessage.trim(),
+        }
+      : {}),
     txSignature: record.txSignature ?? null,
     feePaidLamports: record.feePaidLamports !== undefined ? String(record.feePaidLamports) : "0",
     beforeStateHash: record.beforeStateHash,

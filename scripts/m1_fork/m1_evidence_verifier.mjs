@@ -18,8 +18,8 @@
 //   5. Deterministic verification report & bundle root SHA-256.
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { isAbsolute, resolve, sep } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   LOCAL_MAINNET_FORK_CLUSTER,
@@ -311,6 +311,61 @@ export function verifyM1EvidenceBundle(bundleDir, { now = new Date() } = {}) {
     }
     orch.recordStage(s.stage, ev, now);
   }
+
+  // 3b. Verify cross-file artifact SHA-256 bindings when referenced artifacts are manifested.
+  const crossChecks = [
+    {
+      stageNum: 1,
+      relPath: "stages/fixture_manifest.json",
+      expectedSha: orch.completedStages[1]?.fixtureManifestSha256,
+      label: "stage_01.fixtureManifestSha256",
+    },
+    {
+      stageNum: 6,
+      relPath: "stages/locker_screening_v2.json",
+      expectedSha: orch.completedStages[6]?.screeningArtifactSha256,
+      label: "stage_06.screeningArtifactSha256",
+    },
+    {
+      stageNum: 8,
+      relPath: orch.completedStages[8]?.artifactPath ?? "stage_08_snapshot.json",
+      expectedSha: orch.completedStages[8]?.artifactSha256,
+      label: "stage_08.artifactSha256",
+    },
+  ];
+  for (const check of crossChecks) {
+    const fileMeta = verifiedFiles.get(check.relPath);
+    if (fileMeta && check.expectedSha && fileMeta.sha256 !== check.expectedSha) {
+      throw new EvidenceBundleError(
+        "artifact-hash-mismatch",
+        `${check.label} (${check.expectedSha}) !== ${check.relPath} SHA-256 (${fileMeta.sha256})`,
+        { path: check.relPath, expected: check.expectedSha, actual: fileMeta.sha256 },
+      );
+    }
+  }
+
+  // 3c. Recursively scan every text file inside bundleDir (including unmanifested companion
+  //     records such as 06-review/*, 07-owner-acceptance/*, or m1_run_state.json) for secrets.
+  const scanDirRecursive = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const full = resolve(dir, name);
+      const st = statSync(full);
+      if (st.isDirectory()) {
+        scanDirRecursive(full);
+      } else if (
+        name.endsWith(".json") ||
+        name.endsWith(".jsonl") ||
+        name.endsWith(".md") ||
+        name.endsWith(".txt")
+      ) {
+        const rel = relative(absBundleDir, full).replace(/\\/g, "/");
+        if (!verifiedFiles.has(rel) && rel !== "bundle_manifest.json") {
+          scanForLeakedSecrets(readFileSync(full, "utf8"), rel);
+        }
+      }
+    }
+  };
+  scanDirRecursive(absBundleDir);
 
   // 4. Verify Stage 15's recorded bundleManifestSha256 matches the canonical
   //    sorted path:sha256 digest of all retained bundle files prior to Stage 15

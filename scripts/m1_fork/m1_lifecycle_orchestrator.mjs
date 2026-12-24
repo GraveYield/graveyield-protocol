@@ -42,6 +42,8 @@ export const M1_THRESHOLDS = Object.freeze({
   C4_MIN_LP_SUPPLY_EXCLUSIVE: 1_000n,
   C5_REQUIRED_LOCKED_LP: 0n,
   C6_MIN_EPOCH_GAP: 2,
+  SALVOR_SHARE_BPS: 4_000n,
+  LP_HOLDER_SHARE_BPS: 4_000n,
   PROTOCOL_SHARE_CEILING_BPS: 2_000n,
   BPS_DENOMINATOR: 10_000n,
 });
@@ -245,6 +247,32 @@ export function validateStageEvidence(stageNum, evidence, completedStages = {}) 
         M1_THRESHOLDS.C6_MIN_EPOCH_GAP
       ) {
         throw new M1LifecycleError("weakened-threshold", 1, "C6 epoch gap below 2");
+      }
+      if (
+        cfg.salvorShareBps !== undefined ||
+        cfg.lpHolderShareBps !== undefined ||
+        cfg.protocolShareBps !== undefined
+      ) {
+        const salvorBps = BigInt(
+          requireSafeInt(cfg.salvorShareBps, "protocolConfig.salvorShareBps", 1),
+        );
+        const lpBps = BigInt(
+          requireSafeInt(cfg.lpHolderShareBps, "protocolConfig.lpHolderShareBps", 1),
+        );
+        const protoBps = BigInt(
+          requireSafeInt(cfg.protocolShareBps, "protocolConfig.protocolShareBps", 1),
+        );
+        if (
+          salvorBps !== M1_THRESHOLDS.SALVOR_SHARE_BPS ||
+          lpBps !== M1_THRESHOLDS.LP_HOLDER_SHARE_BPS ||
+          protoBps !== M1_THRESHOLDS.PROTOCOL_SHARE_CEILING_BPS
+        ) {
+          throw new M1LifecycleError(
+            "share-split-mismatch",
+            1,
+            `protocolConfig shares must be 4000/4000/2000 bps (got ${salvorBps}/${lpBps}/${protoBps})`,
+          );
+        }
       }
       return {
         ...evidence,
@@ -558,15 +586,24 @@ export function validateStageEvidence(stageNum, evidence, completedStages = {}) 
       }
       // Normative D7 split_proceeds (programs/grave-vault/src/instructions/salvage_pool.rs):
       // salvor and lp_holder are each floored to integer lamports and protocol receives the
-      // conservation remainder (total - salvor - lpHolder), which is strictly < total*2000/10000 + 2.
-      if (
-        protocol * M1_THRESHOLDS.BPS_DENOMINATOR >=
-        total * M1_THRESHOLDS.PROTOCOL_SHARE_CEILING_BPS + 2n * M1_THRESHOLDS.BPS_DENOMINATOR
-      ) {
+      // exact conservation remainder (total - salvor - lpHolder).
+      const expectedSalvor =
+        (total * M1_THRESHOLDS.SALVOR_SHARE_BPS) / M1_THRESHOLDS.BPS_DENOMINATOR;
+      const expectedLpHolder =
+        (total * M1_THRESHOLDS.LP_HOLDER_SHARE_BPS) / M1_THRESHOLDS.BPS_DENOMINATOR;
+      const expectedProtocol = total - expectedSalvor - expectedLpHolder;
+      if (protocol > expectedProtocol) {
         throw new M1LifecycleError(
           "protocol-ceiling-exceeded",
           9,
-          `protocol share ${protocol}/${total} exceeds 20% ceiling (including D7 floor remainder)`,
+          `protocol share ${protocol}/${total} exceeds normative D7 20% ceiling (${expectedProtocol})`,
+        );
+      }
+      if (salvor !== expectedSalvor || lpHolder !== expectedLpHolder) {
+        throw new M1LifecycleError(
+          "share-split-mismatch",
+          9,
+          `40/40/20 D7 split mismatch for total ${total}: got ${salvor}/${lpHolder}/${protocol}, expected ${expectedSalvor}/${expectedLpHolder}/${expectedProtocol}`,
         );
       }
       if (evidence.lpBucketUnsweepableVerified !== true) {
