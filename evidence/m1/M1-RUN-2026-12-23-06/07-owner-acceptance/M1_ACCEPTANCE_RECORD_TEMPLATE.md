@@ -13,10 +13,10 @@
 | **Fork Anchor Slot** | `484760513` |
 | **Target Pool** | Raydium V4 `dreyke` (`EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS`) |
 | **Active Program IDs (NS-3)** | GraveScanner `EFJpKtWx5gDnc4Hh6GEEgPLUrPh377E4Nfic8jsJAQJL`; GraveVault `7VxUGJNgi1bZ8x4rTtLBNdgLs9sCLmUTpVE3on1nshya` |
-| **Source Commit SHA (Run Baseline)** | `f06c0ac` *(built locally with `agave 4.5.1` — see §3.2 ELF/toolchain divergence from CI-pinned `scripts/devnet/provenance.manifest.json`)* |
+| **Source Commit SHA (Run Baseline)** | `f06c0ac` *(built locally with `agave 4.5.1` — see §3.1 ELF/toolchain divergence from CI-pinned `scripts/devnet/provenance.manifest.json`)* |
 | **Official Verifier Verdict** | `PASS` (`15/15` stages, `25` hashed files, `169` continuity entries, `0` leaked secrets across all `31` files) |
 | **Stage 6 Independent Agent Review** | `PASS` (`conv:395498c15912f489f2ce604ccf7420cb`, `stages/stage_06_independent_review_report.md`) |
-| **Final PR #191 Independent Agent Review** | See `06-review/independent-review-report.md` and `06-review/sign-off.md` *(contains explicit conditional/deviation disclosures below)* |
+| **Final PR #191 Independent Agent Review** | `PASS_WITH_OWNER_WAIVERS_REQUIRED` (`CONDITIONAL_PASS`) — `conv:93d94eafe8adaf9b52878855f45742b1` (`06-review/independent-review-report.md` & `06-review/sign-off.md`; Code & Bundle Integrity `PASS`, 5 material deviations `DEV-01`..`DEV-05` below require explicit owner disposition) |
 
 ### 1.1 Detached Integrity Digests (SHA-256)
 
@@ -27,7 +27,7 @@
 | Stage 6 Locker Screening Artifact (`v2`) | `stages/locker_screening_v2.json` | `8440dc110ca5b32a112d83887d9d8bafb5cc80c3c022f2e17b17930406eb2e51` |
 | Stage 6 Independent Review Report | `stages/stage_06_independent_review_report.md` | `5b09341932419f15194c36d30d6a25f7a267734dca42b6c4634630eae123c802` |
 | Stage 8 Immutable Rust Snapshot Artifact | `stage_08_snapshot.json` | `cd8992b61926cab0c23da91ed016d35b4b525dd16b14a0be0cbdb02186f9e461` |
-| Final PR #191 Independent Review Report | `06-review/independent-review-report.md` | `<PENDING_REFRESHED_REVIEW_SHA256>` |
+| Final PR #191 Independent Review Report | `06-review/independent-review-report.md` | `ead43fa78ebc91c6759f20066eb70cb489ae11184fb28f42df0f19cb8d725d14` |
 
 ## 2. Explicit Scope Boundaries (`GY-M1-SPEC-001` §8)
 
