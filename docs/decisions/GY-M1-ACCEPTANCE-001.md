@@ -54,7 +54,7 @@ Owner `sethoshi18` explicitly selects **Path 0A** (`ACCEPT WITH EXPLICIT WAIVERS
 
 ### 2.1 Acknowledged Non-Blocking Observations (`OBS-01`–`OBS-08`)
 
-- **`OBS-01`:** Closed pre-merge in PR `#191` (`d947e9e`, exact normative D7 `split_proceeds` 40/40/20 floor math, Stage 1 share-BPS validation, verifier cross-file/secret hardening, narrowed `.prettierignore`).
+- **`OBS-01`:** Closed pre-merge in PR `#191` (`d947e9e` — regenerated terminal `06-review/sign-off.md` with detached report digest `ead43fa7...` and populated `<PENDING_REFRESHED_REVIEW_SHA256>` in `07-owner-acceptance/M1_ACCEPTANCE_RECORD_TEMPLATE.md`); PR `#191` code/verifier hardening (`ef4f728` / `9b69021` — exact normative D7 `split_proceeds` 40/40/20 floor math, Stage 1 share-BPS validation, verifier cross-file/secret hardening, narrowed `.prettierignore`) was independently audited `PASS` in §6 of the review report.
 - **`OBS-02`:** `stage_04.evaluatedUnixTs` (`1797980000`) predated validator boot by `2h 37m 39s` (genuine C1 inactivity `> 79.59M s` unaffected).
 - **`OBS-03`:** Four bundle-retention / single-node limitations acknowledged (`GY-M1-SPEC-001` §4/§15 & `DR-003`): raw 168B C2 / 112B C1 oracle message bytes are not retained as separate files, no standalone `OWN-14` custodian ceremony record or `D-04-C` register is retained in the bundle, and Stage 8 `P2` revalidation ran against the single local-fork RPC endpoint.
 - **`OBS-04`:** Governance transferred `890,880` lamports (`3baFYjCn...`) to `protocol_treasury` before `salvage_pool` because the `20%` protocol leg (`14,885` lamports) was below Solana's 0-byte rent-exempt minimum; permanent fix scheduled in Roadmap v2.0 Phase 1 `P1.7` (`vault::initialize` rent-exempt pre-seed).
