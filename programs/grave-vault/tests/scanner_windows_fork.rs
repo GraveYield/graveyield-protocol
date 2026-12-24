@@ -62,7 +62,9 @@ use std::str::FromStr;
 use anchor_lang::AccountDeserialize;
 use grave_scanner::state::ProtocolConfig as ScannerProtocolConfig;
 use grave_vault::constants::RAYDIUM_V4_PROGRAM_ID;
-use solana_program_test::{BanksClient, BanksClientError, ProgramTest, ProgramTestContext};
+use solana_program_test::{
+    processor, BanksClient, BanksClientError, ProgramTest, ProgramTestContext,
+};
 use solana_sdk::{
     account::Account,
     hash::hash,
@@ -100,6 +102,7 @@ const ERR_UNAUTHORIZED: u32 = 6000;
 const ERR_INVARIANT_VIOLATION: u32 = 6006;
 const ERR_PROTOCOL_PAUSED: u32 = 6010;
 const ERR_ANCHOR_NOT_STALE: u32 = 6018;
+const ERR_INVALID_ATTESTATION_OFFSETS: u32 = 6025;
 const ERR_ATTESTATION_ORACLE_MISMATCH: u32 = 6026;
 const ERR_ATTESTATION_TIMESTAMP_INVALID: u32 = 6028;
 const ERR_ATTESTATION_STALE: u32 = 6029;
@@ -1725,4 +1728,403 @@ async fn scanner_noop_pause_toggles_revert_refuses_first() {
     .await
     .expect("unpause must succeed");
     assert!(!scanner_config(&mut ctx.banks_client).await.paused);
+}
+
+/// In-process attacker wrapper program used by `p1_1_ed25519_cpi_spoof_wrapper_reverts_6025`.
+///
+/// Wire layout:
+///   - `data[0..2]`: `decoy_len` (u16 LE) covering the top-level decoy prefix
+///     plus a genuinely oracle-signed historical attestation at offset 72 (C1)
+///     or 152 (C2) so the preceding `ed25519_program` precompile passes.
+///   - `data[decoy_len..]`: arbitrary forged `grave_scanner` instruction data
+///     forwarded via real CPI to `accounts[0]` (`grave_scanner`).
+fn cpi_spoof_wrapper_process(
+    _program_id: &Pubkey,
+    accounts: &[anchor_lang::solana_program::account_info::AccountInfo],
+    data: &[u8],
+) -> anchor_lang::solana_program::entrypoint::ProgramResult {
+    if accounts.is_empty() || data.len() < 2 {
+        return Err(
+            anchor_lang::solana_program::program_error::ProgramError::InvalidInstructionData,
+        );
+    }
+    let decoy_len = u16::from_le_bytes([data[0], data[1]]) as usize;
+    if decoy_len > data.len() {
+        return Err(
+            anchor_lang::solana_program::program_error::ProgramError::InvalidInstructionData,
+        );
+    }
+    let target_program = *accounts[0].key;
+    let metas: Vec<AccountMeta> = accounts[1..]
+        .iter()
+        .map(|a| {
+            if a.is_writable {
+                AccountMeta::new(*a.key, a.is_signer)
+            } else {
+                AccountMeta::new_readonly(*a.key, a.is_signer)
+            }
+        })
+        .collect();
+    let cpi_ix = Instruction {
+        program_id: target_program,
+        accounts: metas,
+        data: data[decoy_len..].to_vec(),
+    };
+    anchor_lang::solana_program::program::invoke(&cpi_ix, accounts)
+}
+
+fn wrap_cpi_spoof_ix(
+    wrapper_id: Pubkey,
+    decoy_msg_offset: usize,
+    decoy_signed_msg: &[u8],
+    forged_scanner_ix: &Instruction,
+) -> Instruction {
+    let decoy_len = decoy_msg_offset + decoy_signed_msg.len();
+    let mut data = vec![0u8; decoy_len];
+    data[0..2].copy_from_slice(&(decoy_len as u16).to_le_bytes());
+    data[decoy_msg_offset..decoy_len].copy_from_slice(decoy_signed_msg);
+    data.extend_from_slice(&forged_scanner_ix.data);
+
+    let mut accounts = Vec::with_capacity(1 + forged_scanner_ix.accounts.len());
+    accounts.push(AccountMeta::new_readonly(
+        forged_scanner_ix.program_id,
+        false,
+    ));
+    accounts.extend(forged_scanner_ix.accounts.clone());
+
+    Instruction {
+        program_id: wrapper_id,
+        accounts,
+        data,
+    }
+}
+
+/// P1.1 (CRITICAL — Ed25519 CPI-spoofing bypass): proves against the real
+/// compiled `grave_scanner.so` SBF binary that an attacker wrapper program
+/// CANNOT satisfy `ed25519_program` using a genuinely oracle-signed message in
+/// its own top-level instruction data and CPI into `record_launch_price` (C2)
+/// or `evaluate_pool_phase_1` (C1) with forged or even identical `params.msg`.
+#[tokio::test]
+async fn p1_1_ed25519_cpi_spoof_wrapper_reverts_6025() {
+    let Some(mut boot) = build_genesis(Keypair::new(), Keypair::new()) else {
+        skip_or_fail!(
+            "required fork fixture grave_scanner.so missing — run scripts/build_fork_harness.sh for the explicit fork workflow"
+        );
+    };
+    let wrapper_id = Pubkey::new_unique();
+    {
+        let pt = boot.pt.as_mut().unwrap();
+        pt.prefer_bpf(false);
+        pt.add_program(
+            "cpi_spoof_wrapper",
+            wrapper_id,
+            processor!(cpi_spoof_wrapper_process),
+        );
+        pt.prefer_bpf(true);
+    }
+
+    let (mut ctx, boot) = start(boot).await;
+    let slot0 = read_clock(&mut ctx.banks_client).await.0;
+    ctx.warp_to_slot(slot0 + 1).expect("warp to usable slot");
+
+    // Read real pool mints/reserves to construct realistic forged payloads.
+    let pool_acct = acct(&mut ctx.banks_client, &boot.env.pool).await;
+    let base_mint = read_pubkey(&pool_acct.data, AMM_COIN_MINT_OFF);
+    let quote_mint = read_pubkey(&pool_acct.data, AMM_PC_MINT_OFF);
+    let base_reserve = token_amount(&acct(&mut ctx.banks_client, &boot.env.coin_vault).await);
+    let quote_reserve = token_amount(&acct(&mut ctx.banks_client, &boot.env.pc_vault).await);
+    let current_price: u128 = ((quote_reserve as u128) << 64) / (base_reserve as u128);
+    let (slot, _, ts) = read_clock(&mut ctx.banks_client).await;
+
+    let expect_custom_ix1 = |err: BanksClientError, want: u32, label: &str| match err {
+        BanksClientError::TransactionError(TransactionError::InstructionError(
+            ix_idx,
+            InstructionError::Custom(code),
+        )) => {
+            assert_eq!(
+                ix_idx, 1,
+                "{label}: expected failure at ix 1, got ix {ix_idx}"
+            );
+            assert_eq!(code, want, "{label}: expected custom {want}, got {code}");
+        }
+        other => panic!("{label}: expected custom error {want} at ix 1, got {other:?}"),
+    };
+
+    // --- Vector A: C2 `record_launch_price` CPI spoof with forged price ---
+    let other_pool = Pubkey::new_unique();
+    let real_c2 = c2_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &other_pool,
+        &base_mint,
+        &quote_mint,
+        slot,
+        ts,
+        current_price,
+        slot,
+    );
+    let forged_price = current_price * 500;
+    let forged_c2 = c2_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &boot.env.pool,
+        &base_mint,
+        &quote_mint,
+        slot,
+        ts,
+        forged_price,
+        slot,
+    );
+    let forged_c2_ix = record_launch_price_ix(
+        &boot.env,
+        &base_mint,
+        &quote_mint,
+        forged_price,
+        &forged_c2,
+        &boot.salvor.pubkey(),
+    );
+    let c2_precompile = attestation_ix(&boot.oracle, &real_c2, 152, 1);
+    let c2_wrapper_ix = wrap_cpi_spoof_ix(wrapper_id, 152, &real_c2, &forged_c2_ix);
+    let err = send(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[c2_precompile, c2_wrapper_ix],
+    )
+    .await
+    .expect_err("C2 CPI-spoof wrapper must revert 6025");
+    expect_custom_ix1(err, ERR_INVALID_ATTESTATION_OFFSETS, "P1.1 C2 CPI spoof");
+    assert!(
+        maybe_acct(&mut ctx.banks_client, &boot.env.launch_price_pda)
+            .await
+            .is_none(),
+        "forged LaunchPrice PDA must not be created"
+    );
+
+    // Record honest C2 baseline so Phase 1 is reachable for Vector B/C.
+    record_c2(&mut ctx, &boot).await;
+    let (slot, _, ts) = read_clock(&mut ctx.banks_client).await;
+    let (hash_slot, hash) = newest_slot_hash(&mut ctx.banks_client, slot).await;
+
+    // --- Vector B: C1 `evaluate_pool_phase_1` CPI spoof with forged msg ---
+    let real_c1_other = c1_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &other_pool,
+        ts - 10,
+        hash_slot,
+        &hash,
+    );
+    let forged_c1 = c1_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &boot.env.pool,
+        ts - INACTIVITY_MARGIN_SECONDS,
+        hash_slot,
+        &hash,
+    );
+    let forged_p1_ix = evaluate_pool_ix(&boot.env, &forged_c1, false, &boot.salvor.pubkey());
+    let c1_precompile = attestation_ix(&boot.oracle, &real_c1_other, 72, 1);
+    let c1_wrapper_ix = wrap_cpi_spoof_ix(wrapper_id, 72, &real_c1_other, &forged_p1_ix);
+    let err = send(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[c1_precompile, c1_wrapper_ix],
+    )
+    .await
+    .expect_err("C1 CPI-spoof wrapper with forged msg must revert 6025");
+    expect_custom_ix1(
+        err,
+        ERR_INVALID_ATTESTATION_OFFSETS,
+        "P1.1 C1 forged CPI spoof",
+    );
+    assert!(
+        maybe_acct(&mut ctx.banks_client, &boot.env.anchor_pda)
+            .await
+            .is_none(),
+        "forged EligibilityAnchor PDA must not be created"
+    );
+
+    // --- Vector C: C1 CPI wrapper even with matching valid msg reverts 6025 ---
+    let valid_c1 = c1_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &boot.env.pool,
+        ts - INACTIVITY_MARGIN_SECONDS,
+        hash_slot,
+        &hash,
+    );
+    let valid_p1_ix = evaluate_pool_ix(&boot.env, &valid_c1, false, &boot.salvor.pubkey());
+    let matching_precompile = attestation_ix(&boot.oracle, &valid_c1, 72, 1);
+    let matching_wrapper_ix = wrap_cpi_spoof_ix(wrapper_id, 72, &valid_c1, &valid_p1_ix);
+    let err = send(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[matching_precompile, matching_wrapper_ix],
+    )
+    .await
+    .expect_err("CPI invocation through foreign wrapper must revert 6025 even with matching msg");
+    expect_custom_ix1(
+        err,
+        ERR_INVALID_ATTESTATION_OFFSETS,
+        "P1.1 C1 matching CPI wrapper",
+    );
+
+    // --- Positive control (Phase 1): direct top-level invocation succeeds ---
+    let direct_precompile = attestation_ix(&boot.oracle, &valid_c1, 72, 1);
+    send(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[direct_precompile, valid_p1_ix],
+    )
+    .await
+    .expect("direct top-level Phase 1 must still succeed");
+    assert!(
+        maybe_acct(&mut ctx.banks_client, &boot.env.anchor_pda)
+            .await
+            .is_some(),
+        "direct top-level Phase 1 must create EligibilityAnchor"
+    );
+
+    // --- Vector D: C1 `evaluate_pool_phase_2` CPI spoof reverts 6025 ---
+    let anchor_epoch = read_clock(&mut ctx.banks_client).await.1;
+    ctx.warp_to_epoch(anchor_epoch + 3)
+        .expect("warp past epoch confirmation");
+    let (slot2, _, ts2) = read_clock(&mut ctx.banks_client).await;
+    let (hash_slot2, hash2) = newest_slot_hash(&mut ctx.banks_client, slot2).await;
+    let real_p2_other = c1_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &other_pool,
+        ts2 - 10,
+        hash_slot2,
+        &hash2,
+    );
+    let valid_p2_c1 = c1_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &boot.env.pool,
+        ts2 - INACTIVITY_MARGIN_SECONDS,
+        hash_slot2,
+        &hash2,
+    );
+    let p2_ix = evaluate_pool_ix(&boot.env, &valid_p2_c1, true, &boot.salvor.pubkey());
+    let p2_precompile = attestation_ix(&boot.oracle, &real_p2_other, 72, 1);
+    let p2_wrapper_ix = wrap_cpi_spoof_ix(wrapper_id, 72, &real_p2_other, &p2_ix);
+    let err = send(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[p2_precompile, p2_wrapper_ix],
+    )
+    .await
+    .expect_err("Phase 2 CPI-spoof wrapper must revert 6025");
+    expect_custom_ix1(
+        err,
+        ERR_INVALID_ATTESTATION_OFFSETS,
+        "P1.1 Phase 2 CPI spoof",
+    );
+    assert!(
+        maybe_acct(&mut ctx.banks_client, &boot.env.cert_pda)
+            .await
+            .is_none(),
+        "forged EligibilityCert PDA must not be created"
+    );
+
+    // --- Positive control (Phase 2): direct top-level invocation succeeds ---
+    let direct_p2_precompile = attestation_ix(&boot.oracle, &valid_p2_c1, 72, 1);
+    send(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[direct_p2_precompile, p2_ix],
+    )
+    .await
+    .expect("direct top-level Phase 2 must still succeed");
+    assert!(
+        maybe_acct(&mut ctx.banks_client, &boot.env.cert_pda)
+            .await
+            .is_some(),
+        "direct top-level Phase 2 must create EligibilityCert"
+    );
+}
+
+/// P1.6 (MEDIUM — UNCX marker dust-to-PDA DoS): proves against the real
+/// compiled `grave_scanner.so` SBF binary that transferring rent-exempt dust
+/// lamports to an uninitialized UNCX `global_lp_tracker` PDA (System-owned,
+/// 0 data) does NOT block `evaluate_pool_phase_1` or `evaluate_pool_phase_2`.
+#[tokio::test]
+async fn p1_6_uncx_marker_dust_lamports_does_not_dos_evaluation() {
+    let Some(mut boot) = build_genesis(Keypair::new(), Keypair::new()) else {
+        skip_or_fail!(
+            "required fork fixture grave_scanner.so missing — run scripts/build_fork_harness.sh for the explicit fork workflow"
+        );
+    };
+
+    // Simulate attacker sending rent-exempt dust lamports (890,880) to the
+    // uninitialized UNCX marker PDA prior to evaluation.
+    const DUST_LAMPORTS: u64 = 890_880;
+    boot.pt.as_mut().unwrap().add_account(
+        boot.env.uncx_marker,
+        Account {
+            lamports: DUST_LAMPORTS,
+            data: vec![],
+            owner: system_program::ID,
+            executable: false,
+            rent_epoch: u64::MAX,
+        },
+    );
+
+    let (mut ctx, boot) = start(boot).await;
+    let slot0 = read_clock(&mut ctx.banks_client).await.0;
+    ctx.warp_to_slot(slot0 + 1).expect("warp to usable slot");
+
+    record_c2(&mut ctx, &boot).await;
+
+    // Phase 1 must succeed despite dust lamports sitting on `uncx_marker`.
+    {
+        let client = &mut ctx.banks_client;
+        let (slot, _, ts) = read_clock(client).await;
+        let (hash_slot, hash) = newest_slot_hash(client, slot).await;
+        let msg = c1_msg(
+            &RAYDIUM_V4_PROGRAM_ID,
+            &boot.env.pool,
+            ts - INACTIVITY_MARGIN_SECONDS,
+            hash_slot,
+            &hash,
+        );
+        let precompile = attestation_ix(&boot.oracle, &msg, 72, 1);
+        let eval = evaluate_pool_ix(&boot.env, &msg, false, &boot.salvor.pubkey());
+        send(client, &boot.salvor, &[precompile, eval])
+            .await
+            .expect("Phase 1 must succeed with dust-funded uninitialized UNCX marker");
+    }
+    assert!(
+        maybe_acct(&mut ctx.banks_client, &boot.env.anchor_pda)
+            .await
+            .is_some(),
+        "EligibilityAnchor must be created despite marker dust"
+    );
+
+    // Phase 2 after >=2 epochs must also succeed with the dusted marker.
+    let anchor_epoch = read_clock(&mut ctx.banks_client).await.1;
+    ctx.warp_to_epoch(anchor_epoch + 3)
+        .expect("warp past epoch confirmation");
+    {
+        let client = &mut ctx.banks_client;
+        let (slot, _, ts) = read_clock(client).await;
+        let (hash_slot, hash) = newest_slot_hash(client, slot).await;
+        let msg = c1_msg(
+            &RAYDIUM_V4_PROGRAM_ID,
+            &boot.env.pool,
+            ts - INACTIVITY_MARGIN_SECONDS,
+            hash_slot,
+            &hash,
+        );
+        let precompile = attestation_ix(&boot.oracle, &msg, 72, 1);
+        let eval = evaluate_pool_ix(&boot.env, &msg, true, &boot.salvor.pubkey());
+        send(client, &boot.salvor, &[precompile, eval])
+            .await
+            .expect("Phase 2 must succeed with dust-funded uninitialized UNCX marker");
+    }
+    assert!(
+        maybe_acct(&mut ctx.banks_client, &boot.env.cert_pda)
+            .await
+            .is_some(),
+        "EligibilityCert must be issued despite marker dust"
+    );
+    let marker_after = acct(&mut ctx.banks_client, &boot.env.uncx_marker).await;
+    assert_eq!(marker_after.lamports, DUST_LAMPORTS);
+    assert_eq!(marker_after.owner, system_program::ID);
+    assert!(marker_after.data.is_empty());
 }

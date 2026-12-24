@@ -129,17 +129,28 @@ pub mod uncx_v4 {
         let mut total_locked: u64 = 0;
 
         for account in remaining_accounts {
-            // Non-existent accounts come in with no owner data and zero
-            // lamports. Supplying them is allowed for deterministically
-            // derived addresses (the SDK derives-before-it-checks); they
-            // carry no evidence.
-            if account.data_len() == 0 && account.lamports() == 0 {
+            // Non-existent or lamport-dusted (uninitialized) accounts are
+            // owned by the System Program with zero data. Because any
+            // third party can transfer dust lamports to an uninitialized
+            // PDA without owning it, marker absence MUST check
+            // `(owner == SystemProgram && data_len() == 0)` rather than
+            // `lamports() == 0` (P1.6: defeats UNCX marker dust-to-PDA DoS).
+            if account.owner == &anchor_lang::solana_program::system_program::ID
+                && account.data_len() == 0
+            {
                 if *account.key == expected_marker {
                     marker_supplied = true;
                 }
                 continue;
             }
             if account.owner != &PROGRAM_ID {
+                // An account at the exact marker key owned by neither the
+                // empty System Program nor the UNCX locker program is
+                // abnormal — fail closed rather than silently skipping.
+                require!(
+                    *account.key != expected_marker,
+                    GraveScannerError::InvalidLockerAccount
+                );
                 continue; // not a locker account (AMM accounts, vaults, …)
             }
 
@@ -674,6 +685,74 @@ pub mod uncx_v4 {
             let mut not_marker = TestAccount::nonexistent(Pubkey::new_unique());
             let err = locked_lp_amount(&mint, &amm, &[not_marker.info()]).unwrap_err();
             assert_err(err, GraveScannerError::LockerMarkerAccountRequired);
+        }
+
+        // ---- P1.6 UNCX marker dust-to-PDA DoS regression tests ----
+
+        #[test]
+        fn p1_6_dust_funded_uninitialized_marker_still_returns_zero() {
+            // An attacker sends dust or rent-exempt lamports to the
+            // uninitialized UNCX marker PDA (still System-owned with 0 data).
+            // Evaluation MUST treat the marker as absent and return 0 rather
+            // than permanently DoS-ing with LockerMarkerAccountRequired (6020).
+            let amm = pk(MAINNET_AMM);
+            let mint = pk(MAINNET_LP_MINT);
+            for lamports in [1u64, 890_880u64, 1_000_000_000u64] {
+                let mut dusted_marker = TestAccount::new(
+                    marker_address(&amm),
+                    anchor_lang::solana_program::system_program::ID,
+                    Vec::new(),
+                    lamports,
+                );
+                let total = locked_lp_amount(&mint, &amm, &[dusted_marker.info()]).unwrap();
+                assert_eq!(total, 0, "lamports={lamports} must not DoS marker absence");
+            }
+        }
+
+        #[test]
+        fn p1_6_dust_funded_marker_with_contradictory_lock_still_reverts() {
+            let amm = pk(MAINNET_AMM);
+            let mint = pk(MAINNET_LP_MINT);
+            let mut dusted_marker = TestAccount::new(
+                marker_address(&amm),
+                anchor_lang::solana_program::system_program::ID,
+                Vec::new(),
+                890_880,
+            );
+            let mut lock = TestAccount::locker(
+                token_lock_address(114),
+                build_token_lock(114, &amm, &mint, 100, 5, 0, 0, &Pubkey::default()),
+            );
+            let err =
+                locked_lp_amount(&mint, &amm, &[dusted_marker.info(), lock.info()]).unwrap_err();
+            assert_err(err, GraveScannerError::InvalidLockerAccount);
+        }
+
+        #[test]
+        fn p1_6_system_owned_marker_with_nonzero_data_reverts() {
+            let amm = pk(MAINNET_AMM);
+            let mint = pk(MAINNET_LP_MINT);
+            let mut odd_marker = TestAccount::new(
+                marker_address(&amm),
+                anchor_lang::solana_program::system_program::ID,
+                vec![0u8; MARKER_SIZE],
+                890_880,
+            );
+            let err = locked_lp_amount(&mint, &amm, &[odd_marker.info()]).unwrap_err();
+            assert_err(err, GraveScannerError::InvalidLockerAccount);
+        }
+
+        #[test]
+        fn p1_6_foreign_program_owned_marker_reverts() {
+            let amm = pk(MAINNET_AMM);
+            let mint = pk(MAINNET_LP_MINT);
+            let foreign_program = Pubkey::new_unique();
+            for data in [Vec::new(), vec![0u8; MARKER_SIZE]] {
+                let mut foreign_marker =
+                    TestAccount::foreign(marker_address(&amm), foreign_program, data, 890_880);
+                let err = locked_lp_amount(&mint, &amm, &[foreign_marker.info()]).unwrap_err();
+                assert_err(err, GraveScannerError::InvalidLockerAccount);
+            }
         }
     }
 }
