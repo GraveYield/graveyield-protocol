@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "gy-m1-key-custody-pubkeys-v1",
+  "runId": "M1-RUN-2026-12-23-06",
+  "environment": "local-mainnet-fork",
+  "genesisHash": "c2786cWnPLmTXiaLqrK4yGuQpYUdz7J2azydMurQrnf",
+  "roles": {
+    "deploy": "AML45PrNBydXyWabwKiDTUGe6hzQWLM5pK1FNeQqY3P1",
+    "governance": "3aNSdt57YNeWmJFE5tNuQQZ2K9WPSVr9TYNUuFroDcR6",
+    "c1_indexer": "6oM24GN9L4FDnuEh7Tq5dk5mdv4hZtfGq2RxnJV7UY8b",
+    "c2_oracle": "GVWKNsZoDSHTaCkFi6Q9ybDp3ziiyo2tTP6AEUhncGWX",
+    "salvor": "FeeLuSePGW7cjh5Fq49GkH65yY13VKrYk6MPLvMQPaVj",
+    "claimer": "CyR67KTrmkUj3Qx8gb58ZE9JpCX3ZGAfNv8BAtWLtUYW"
+  },
+  "genesisLpAtas": {
+    "salvor": {
+      "ata": "D5SEmxBffMrg3zXeJZW32US4SwBh2nsc16Z7D6S7BqpL",
+      "balance": "2072711865"
+    },
+    "claimer": {
+      "ata": "9VXAagdESJ3bqrSGx1kEQ8NYeTiAq9GzUS1UVREq9FMc",
+      "balance": "690903955"
+    },
+    "repinnedSupply": "2763615820"
+  }
+}

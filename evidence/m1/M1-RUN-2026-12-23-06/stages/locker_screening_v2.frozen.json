@@ -1,0 +1,113 @@
+{
+  "schema": "gy.locker-screening.v2",
+  "run_id": "M1-RUN-2026-12-23-06",
+  "pool": {
+    "address": "EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS",
+    "amm_program": "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+    "lp_mint": "DPYCSBmFzHgkVKKCDU3KZvkWpPzctWEajiKCPzUC3sNY",
+    "token_program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "cluster": "local_mainnet_fork"
+  },
+  "rpc": {
+    "endpoint_identity": "http://127.0.0.1:8899",
+    "commitment": "confirmed",
+    "request_timestamps": [
+      "2026-12-23T07:47:01.868Z",
+      "2026-12-23T07:47:01.871Z",
+      "2026-12-23T07:47:01.877Z",
+      "2026-12-23T07:47:01.879Z",
+      "2026-12-23T07:47:01.882Z"
+    ],
+    "response_slots": [
+      484881460,
+      484881460,
+      484881460,
+      484881460,
+      484881460
+    ]
+  },
+  "inventory": {
+    "version": "1.1.0",
+    "sha256": "38f0ab862019aa6b99b4d0d391974f8fc5d8fea0758d0f0ad0230bef3f21ee01"
+  },
+  "token_program_coverage": {
+    "mint_program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "mint_program_determination_evidence": "getAccountInfo(DPYCSBmFzHgkVKKCDU3KZvkWpPzctWEajiKCPzUC3sNY) owner=TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA at slot 484881460",
+    "cross_program_query_result": "0 accounts under Token-2022 (TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb) for LP mint DPYCSBmFzHgkVKKCDU3KZvkWpPzctWEajiKCPzUC3sNY",
+    "token2022_extensions": null,
+    "account_validation": "Every returned SPL Token LP account passed owner program, mint equality, 165-byte base layout, and initialized state checks (2 local-fork EOA-owned ATAs summing to repinned supply 2,763,615,820)."
+  },
+  "uncx_check": {
+    "marker_pda": "3RsUV5WNGJWSCJDu7mdbKrRxLMK5hdKq9bvhhG5wPTPN",
+    "marker_present": false,
+    "raw_response_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+  },
+  "per_locker_queries": [
+    {
+      "program_id": "GsSCS3vPWrtJ5Y9aEVVT65fmrex5P5RGHXdZvsdbWgfo",
+      "filters": [
+        {
+          "dataSize": 146
+        },
+        {
+          "memcmp": {
+            "offset": 41,
+            "bytes": "DPYCSBmFzHgkVKKCDU3KZvkWpPzctWEajiKCPzUC3sNY"
+          }
+        }
+      ],
+      "result": "0 accounts returned at confirmed commitment (complete result, no pagination truncation)",
+      "raw_response_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "program_id": "strmRqUCoQUgGUan5YhzUZa6KqdzwX5L6FpUxfmKg5m",
+      "filters": [
+        {
+          "dataSize": 1104
+        },
+        {
+          "memcmp": {
+            "offset": 177,
+            "bytes": "DPYCSBmFzHgkVKKCDU3KZvkWpPzctWEajiKCPzUC3sNY"
+          }
+        }
+      ],
+      "result": "0 accounts returned at confirmed commitment (complete result, no pagination truncation); Team Finance & PinkSale have no Solana program IDs in inventory v1.1.0",
+      "raw_response_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    }
+  ],
+  "generic_custody": {
+    "enumeration": "full getProgramAccounts enumeration with mint memcmp filter on local_mainnet_fork + Mainnet-Beta top LP holder cross-reference",
+    "owners": [
+      {
+        "owner": "FeeLuSePGW7cjh5Fq49GkH65yY13VKrYk6MPLvMQPaVj",
+        "classification": "known_holder_wallet",
+        "basis": "Local-fork genesis Salvor EOA holding ATA D5SEmxBffMrg3zXeJZW32US4SwBh2nsc16Z7D6S7BqpL (2,072,711,865 LP); P2 stranded no-claim wallet"
+      },
+      {
+        "owner": "CyR67KTrmkUj3Qx8gb58ZE9JpCX3ZGAfNv8BAtWLtUYW",
+        "classification": "known_holder_wallet",
+        "basis": "Local-fork genesis Claimer EOA holding ATA 9VXAagdESJ3bqrSGx1kEQ8NYeTiAq9GzUS1UVREq9FMc (690,903,955 LP)"
+      },
+      {
+        "owner": "6G4qN4axo9cNc4jnbZveByRUMPRFTECjcv9EaGopbnkq",
+        "classification": "known_holder_wallet",
+        "basis": "Canonical Mainnet-Beta top LP account Fmo5XUo9BQMD3JAkmKgNgX7ycu3daGkGJnyKotv96Xd7 EOA owner"
+      }
+    ]
+  },
+  "snapshotter_cross_check": {
+    "output_sha256": "0316676db2795d69bb738bf12e9e783864605a0a22a3d6a518f77da959893a0e",
+    "reconciliation_status": "Preflight grave-snapshotter-cli PASS at slot 484760558 (supply 2763615820, leaf_count=2, locks=0, merkle_root=3e29ac6e1e1d0db9ca4075eae8b94fa96a1afa2193ff8fea52ec5702813d60ab)"
+  },
+  "determination": "QUALIFIED_PASS_WITHIN_QUERIED_INVENTORY",
+  "disqualifying_evidence": null,
+  "limitations_acknowledgement": "Best-effort screening against a ratified inventory — not universal detection.",
+  "operator": {
+    "identity": "sethoshi18",
+    "signature": "M1-RUN-2026-12-23-06:operator-screening:484881460"
+  },
+  "retention_date": "2028-12-23T00:00:00Z",
+  "reviewer_attestation": null,
+  "manifest_sha256": "9f536ff8cf8f50950456f2b57d654ce1abb034debb144d20db340e5d98ce1e38"
+}

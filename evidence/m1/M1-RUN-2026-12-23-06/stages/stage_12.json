@@ -1,0 +1,11 @@
+{
+  "claimantPubkey": "CyR67KTrmkUj3Qx8gb58ZE9JpCX3ZGAfNv8BAtWLtUYW",
+  "duplicateRejected": true,
+  "additionalPayoutLamports": "0",
+  "beforeStateHash": "cfc25b1db8a2ce03516f4282deaf7ac12e3480a6f00c310ace0e5855722ee48c",
+  "afterStateHash": "cfc25b1db8a2ce03516f4282deaf7ac12e3480a6f00c310ace0e5855722ee48c",
+  "expectedError": "AccountAlreadyInUse",
+  "actualError": "AccountAlreadyInUse",
+  "txSignature": "BugsMzt1PcRWMFnDhD4hrhM3AMfJUQK5mdh7izvGzrtSSbABTt63EW3drTmrHoZtrGYGQJYWQh1FNsPgET9Wjmd",
+  "feePaidLamports": "5000"
+}

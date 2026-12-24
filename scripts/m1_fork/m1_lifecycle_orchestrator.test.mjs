@@ -414,6 +414,35 @@ test("M1LifecycleOrchestrator: walks all 15 stages, persists state, and enforces
     (err) => err instanceof M1LifecycleError && err.code === "prerequisite-incomplete",
   );
 
+  // Stage 9 accepts normative D7 floor-remainder rounding (e.g. 74423 -> 29769/29769/14885)
+  // and rejects genuine >20% protocol ceiling breaches.
+  validateStageEvidence(
+    9,
+    {
+      ...stages[9],
+      totalSettledLamports: "74423",
+      salvorLamports: "29769",
+      lpHolderLamports: "29769",
+      protocolLamports: "14885",
+    },
+    { 8: stages[8] },
+  );
+  assert.throws(
+    () =>
+      validateStageEvidence(
+        9,
+        {
+          ...stages[9],
+          totalSettledLamports: "1000000",
+          salvorLamports: "399999",
+          lpHolderLamports: "399999",
+          protocolLamports: "200002",
+        },
+        { 8: stages[8] },
+      ),
+    (err) => err instanceof M1LifecycleError && err.code === "protocol-ceiling-exceeded",
+  );
+
   // Stage 9 rejects Salvor claiming its LP leaf (stranded D-04 invariant)
   assert.throws(
     () => validateStageEvidence(9, { ...stages[9], salvorClaimedLpLeaf: true }, { 8: stages[8] }),

@@ -1,0 +1,33 @@
+{
+  "rpcUrl": "http://127.0.0.1:8899",
+  "genesisHash": "c2786cWnPLmTXiaLqrK4yGuQpYUdz7J2azydMurQrnf",
+  "forkSlot": 484760513,
+  "scannerProgramId": "EFJpKtWx5gDnc4Hh6GEEgPLUrPh377E4Nfic8jsJAQJL",
+  "vaultProgramId": "7VxUGJNgi1bZ8x4rTtLBNdgLs9sCLmUTpVE3on1nshya",
+  "scannerElfSha256": "04cc634e0a35fa6ddd3e116daa51ca255eaff28200964c142e46e57b81b06118",
+  "vaultElfSha256": "4a47c72c7c60a9d2e7c8d23f0158a25fb4d09a11e2b54f89685a7959d47bffd8",
+  "fixtureManifestSha256": "cdc694c15e514ad6a1d07a8674aa5e12aa185b0a94b4d7506146fdd2b6c07304",
+  "deploySignature": "45fKwBYDUeuwvsUNjJ2dh2fCzp7bkCsAyPQB6xyoZjGPhz9shNGxCd9SvNNNSHCu7HsVx6XpysR1xMkN1kde6Vb9",
+  "scannerInitSignature": "45fKwBYDUeuwvsUNjJ2dh2fCzp7bkCsAyPQB6xyoZjGPhz9shNGxCd9SvNNNSHCu7HsVx6XpysR1xMkN1kde6Vb9",
+  "vaultInitSignature": "N5cqveWPvHo8XXD8RcrkLaQqveUgUZ9XncdmVRRT9wwGqVKHtEfw8iAk8sS8oE58qYxjCH5TMrZUwAdtiuKQjr9",
+  "scannerConfigPda": "5PK9pz4FcmiWGG3h81WquD2QpwuEj2GeAXxLGGMJkKKe",
+  "vaultConfigPda": "5aocH2UAFixQneb5LzoNf2m3b92AUc9zFP6oWEh6Vnda",
+  "toolchain": {
+    "agave": "4.5.1",
+    "anchor": "1.2.2",
+    "rust": "1.91.1",
+    "node": "24.22.2",
+    "pnpm": "9.15.9"
+  },
+  "protocolConfig": {
+    "c1MinInactivitySeconds": 7776000,
+    "c2MinCollapseBps": 9900,
+    "c3MinWsolRaw": "500000000",
+    "c4MinLpSupplyExclusive": "1000",
+    "c6MinEpochGap": 2,
+    "jupiterDustThresholdLamports": "18446744073709551615",
+    "lpHolderShareBps": 4000,
+    "salvorShareBps": 4000,
+    "protocolShareBps": 2000
+  }
+}

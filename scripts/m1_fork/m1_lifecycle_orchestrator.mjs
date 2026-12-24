@@ -556,14 +556,17 @@ export function validateStageEvidence(stageNum, evidence, completedStages = {}) 
           `40/40/20 conservation failed: ${salvor} + ${lpHolder} + ${protocol} !== ${total}`,
         );
       }
+      // Normative D7 split_proceeds (programs/grave-vault/src/instructions/salvage_pool.rs):
+      // salvor and lp_holder are each floored to integer lamports and protocol receives the
+      // conservation remainder (total - salvor - lpHolder), which is strictly < total*2000/10000 + 2.
       if (
-        protocol * M1_THRESHOLDS.BPS_DENOMINATOR >
-        total * M1_THRESHOLDS.PROTOCOL_SHARE_CEILING_BPS
+        protocol * M1_THRESHOLDS.BPS_DENOMINATOR >=
+        total * M1_THRESHOLDS.PROTOCOL_SHARE_CEILING_BPS + 2n * M1_THRESHOLDS.BPS_DENOMINATOR
       ) {
         throw new M1LifecycleError(
           "protocol-ceiling-exceeded",
           9,
-          `protocol share ${protocol}/${total} exceeds 20% ceiling`,
+          `protocol share ${protocol}/${total} exceeds 20% ceiling (including D7 floor remainder)`,
         );
       }
       if (evidence.lpBucketUnsweepableVerified !== true) {

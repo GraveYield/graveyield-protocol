@@ -1,0 +1,13 @@
+{
+  "totalSettledLamports": "74423",
+  "salvorLamports": "29769",
+  "lpHolderLamports": "29769",
+  "protocolLamports": "14885",
+  "lpHolderPoolBalanceLamports": "920649",
+  "lpHolderPoolRentLamports": "890880",
+  "lpBucketUnsweepableVerified": true,
+  "salvorClaimedLpLeaf": false,
+  "salvorLeafStrandedRecorded": true,
+  "salvageReceiptPda": "7Wec24oB4gkoXNZqBxnGzP7duRfuqLv5HENa6hHf2pVU",
+  "poolRegistryPda": "5k6U5Jneyzw4B8LHrZcwF4pEztu2ytSRWDfnpbbFAY2C"
+}

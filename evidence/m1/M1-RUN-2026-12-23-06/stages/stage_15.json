@@ -1,0 +1,8 @@
+{
+  "environment": "local-mainnet-fork",
+  "liveMainnetMutation": false,
+  "ownerAcceptanceRequired": true,
+  "sourceCommitSha": "f06c0ac",
+  "toolchainSummary": "agave 4.5.1 / anchor 1.2.2 / rust 1.91.1 / node v24.22.2 / pnpm 9.15.9",
+  "bundleManifestSha256": "0b81308715930df7cf894dab87099cb8257b67ce289c570c59cf602e00e674b5"
+}

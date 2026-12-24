@@ -1,0 +1,13 @@
+{
+  "c1Source": "grave-indexer",
+  "poolAddress": "EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS",
+  "coinMint": "6CAtDdqiY8QmB7NBneT9fNoG2mYQPWrAhTo6A5X1Gxws",
+  "pcMint": "So11111111111111111111111111111111111111112",
+  "lastSwapSignature": "5dTczHdaD4JkytrLTPA3Pa4PcBNUDLUb4Lo6ae7nVtjRyW7yJLro9caq9sAmF5QC8JFe6t7Fc4P5AzmKa1nPsZjr",
+  "lastSwapUnixTs": 1718388903,
+  "evaluatedUnixTs": 1797980000,
+  "elapsedInactivitySeconds": 79591097,
+  "firstEligibleEpoch": 1122,
+  "eligibilityAnchorPda": "Guien2PpBzfnAWyywaPSJVEChT5UdfGbg9CyKG3LTFM4",
+  "phase1Signature": "2QYqfDNLxRgZVrNg4fwvENzPD3BFBJ4GLvAK7c9oEebxtNTSNJgzwdghU7nocHLwvysiGi7jvVQXawCVg6qZuXz2"
+}

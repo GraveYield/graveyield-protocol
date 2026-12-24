@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "environment": "local-mainnet-fork",
+  "sourceCluster": "mainnet-beta",
+  "sourceGenesisHash": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "forkSlot": 484760513,
+  "fetchedAtIso": "2026-12-22T22:09:12.978Z",
+  "pool": {
+    "poolAddress": "EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS",
+    "coinMint": "6CAtDdqiY8QmB7NBneT9fNoG2mYQPWrAhTo6A5X1Gxws",
+    "pcMint": "So11111111111111111111111111111111111111112",
+    "lpMint": "DPYCSBmFzHgkVKKCDU3KZvkWpPzctWEajiKCPzUC3sNY",
+    "coinVault": "CEpRf1ie4ekiipuVRbn8F7gFtxew2C5tTfcfvpBSzh8G",
+    "pcVault": "GYd4RpVoutMwwaQ6byHPf3mcyh2WFme1z85UtdEiho32",
+    "openOrders": "4ZXxUbSjBxvdT8SYQNUv6bTpwz7wX4dtKgvhEDYXoyC4",
+    "market": "9zBfmmzodDfgFQgyVNinKkZWHgq2Z8GWR1HtGVyUqPKa",
+    "marketProgram": "srmqPvymJeFKQ4zGQed1GFppgkRHL9kaELCbyksJtPX",
+    "targetOrders": "2hG8PRj4NwSXVXXUd336T8ToUdu998ugdQxZXRdyyMZU"
+  },
+  "programs": [
+    {
+      "label": "raydium_v4",
+      "programId": "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+      "file": "programs/raydium_v4.so",
+      "sha256": "3bcf0828cf38e5f703adbf31dc1bf81f0a1254dcb176ca950ae52231c20e6d14"
+    },
+    {
+      "label": "openbook_market_program",
+      "programId": "srmqPvymJeFKQ4zGQed1GFppgkRHL9kaELCbyksJtPX",
+      "file": "programs/openbook_market_program.so",
+      "sha256": "078ade55aea60c32e3084c3f56806e097b1bc066c9480d484e51cfd11db88333"
+    },
+    {
+      "label": "jupiter_v6",
+      "programId": "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+      "file": "programs/jupiter_v6.so",
+      "sha256": "167d078a49f20942f044a6113bd15cafe564a6ec3a677b1dc0762eee7b483e21"
+    }
+  ],
+  "accounts": [
+    {
+      "label": "pool",
+      "pubkey": "EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS",
+      "file": "accounts/pool.json",
+      "sha256": "da7d950b9ba99efeed5cab6a686d413bf05872ba49094b2db83a43b91988acf7"
+    },
+    {
+      "label": "coin_vault",
+      "pubkey": "CEpRf1ie4ekiipuVRbn8F7gFtxew2C5tTfcfvpBSzh8G",
+      "file": "accounts/coin_vault.json",
+      "sha256": "b7d1fc9704081d7ba98177f5a3174469e04038775eda5f9518b5d9af1edde871"
+    },
+    {
+      "label": "pc_vault",
+      "pubkey": "GYd4RpVoutMwwaQ6byHPf3mcyh2WFme1z85UtdEiho32",
+      "file": "accounts/pc_vault.json",
+      "sha256": "dd433c7db06d17a157c84695e5aa18656e2371cb681b0d950743fe2ce25c06ba"
+    },
+    {
+      "label": "coin_mint",
+      "pubkey": "6CAtDdqiY8QmB7NBneT9fNoG2mYQPWrAhTo6A5X1Gxws",
+      "file": "accounts/coin_mint.json",
+      "sha256": "e584e33ec35d8d3ef4de00050a8c28879e6db574b6d762e6b257d257dd520ca6"
+    },
+    {
+      "label": "pc_mint",
+      "pubkey": "So11111111111111111111111111111111111111112",
+      "file": "accounts/pc_mint.json",
+      "sha256": "602dfabf335cfa4d3fd3fc61d64be260b8ca6055790850715418780297b81670"
+    },
+    {
+      "label": "lp_mint",
+      "pubkey": "DPYCSBmFzHgkVKKCDU3KZvkWpPzctWEajiKCPzUC3sNY",
+      "file": "accounts/lp_mint.json",
+      "sha256": "eeea38a46da095ee44e7ab8c0184bcbfd8873626381bc4294d7acae3d121c303"
+    },
+    {
+      "label": "open_orders",
+      "pubkey": "4ZXxUbSjBxvdT8SYQNUv6bTpwz7wX4dtKgvhEDYXoyC4",
+      "file": "accounts/open_orders.json",
+      "sha256": "7f4811f31dcd3a168a0c9b02681f554e2ca30e00158bb76c27bc7520475b52a0"
+    },
+    {
+      "label": "market",
+      "pubkey": "9zBfmmzodDfgFQgyVNinKkZWHgq2Z8GWR1HtGVyUqPKa",
+      "file": "accounts/market.json",
+      "sha256": "726b5bed0823f597034fa096d88807b0f09e5f8390a8aad65c876a4e74fef966"
+    },
+    {
+      "label": "target_orders",
+      "pubkey": "2hG8PRj4NwSXVXXUd336T8ToUdu998ugdQxZXRdyyMZU",
+      "file": "accounts/target_orders.json",
+      "sha256": "aea1573a61935649a145d93aae871d94c4288062f9c808d9893efc188cd99359"
+    },
+    {
+      "label": "market_coin_vault",
+      "pubkey": "A3SLif4egvf1bQAzbMhPmNj2bPp9P4qLznzRv2YkauS7",
+      "file": "accounts/market_coin_vault.json",
+      "sha256": "349469585dc725a0dcbaef3dae42b9c671d2fb43344a318d1329fed6a5771d13"
+    },
+    {
+      "label": "market_pc_vault",
+      "pubkey": "6KYZUdipP5pqjZFqJp89hwFeBSzktVhfMrUjA5JuBptA",
+      "file": "accounts/market_pc_vault.json",
+      "sha256": "9493988bfec1e24912f6929715ff5ab93eace4c715d2672b00f0304b617d165e"
+    },
+    {
+      "label": "market_event_queue",
+      "pubkey": "5asNs5AdnGMXNKQg5FPn45VxjtN7eAcknje9BozK54eQ",
+      "file": "accounts/market_event_queue.json",
+      "sha256": "4685939038e4522aa03c98f051df9652f8e21a2780b69c89eab8f5a8b01b7295"
+    },
+    {
+      "label": "market_bids",
+      "pubkey": "AL5kE3K9SLMXdbqNTF4EzNR1JxSznHqdZDZpcgwTiWo5",
+      "file": "accounts/market_bids.json",
+      "sha256": "7d7bddcf2a212137441044e243e62c3e5a89eaa77157f4b8144472fb8eda44ab"
+    },
+    {
+      "label": "market_asks",
+      "pubkey": "5Xh5uGo5TcFKUnhkXSQWkdm3AhrwVtVu8zECkGXWoVBX",
+      "file": "accounts/market_asks.json",
+      "sha256": "273ecc5fe73d7f6534e6ef345cdbfb7f81b246cc1d407609bd2e0415dfc542d2"
+    }
+  ]
+}

@@ -1,0 +1,133 @@
+{
+  "schemaVersion": "gy-m1-evidence-bundle-manifest-v1",
+  "runId": "M1-RUN-2026-12-23-06",
+  "startedAtIso": "2026-12-23T01:30:00.000Z",
+  "environment": "local-mainnet-fork",
+  "liveMainnetMutation": false,
+  "forkProvenance": {
+    "cluster": "local-mainnet-fork",
+    "genesisHash": "c2786cWnPLmTXiaLqrK4yGuQpYUdz7J2azydMurQrnf",
+    "forkSlot": 484760513,
+    "stampedAtIso": "2026-12-24T19:36:09.830Z"
+  },
+  "continuityLogPath": "continuity.jsonl",
+  "stageFiles": {
+    "1": "stages/stage_01.json",
+    "2": "stages/stage_02.json",
+    "3": "stages/stage_03.json",
+    "4": "stages/stage_04.json",
+    "5": "stages/stage_05.json",
+    "6": "stages/stage_06.json",
+    "7": "stages/stage_07.json",
+    "8": "stages/stage_08.json",
+    "9": "stages/stage_09.json",
+    "10": "stages/stage_10.json",
+    "11": "stages/stage_11.json",
+    "12": "stages/stage_12.json",
+    "13": "stages/stage_13.json",
+    "14": "stages/stage_14.json",
+    "15": "stages/stage_15.json"
+  },
+  "files": [
+    {
+      "path": "continuity.jsonl",
+      "sha256": "40419076c8631feda31cad041be6ca39e8613d402fb1e7e02c3326f6752036bc"
+    },
+    {
+      "path": "key_custody_pubkeys.json",
+      "sha256": "9139060e01fb731f5b918fc01023cf2697e168afac2c70e43831d2d34b74127b"
+    },
+    {
+      "path": "stage_08_snapshot.json",
+      "sha256": "cd8992b61926cab0c23da91ed016d35b4b525dd16b14a0be0cbdb02186f9e461"
+    },
+    {
+      "path": "stages/fixture_manifest.json",
+      "sha256": "cdc694c15e514ad6a1d07a8674aa5e12aa185b0a94b4d7506146fdd2b6c07304"
+    },
+    {
+      "path": "stages/locker_screening_v2.json",
+      "sha256": "8440dc110ca5b32a112d83887d9d8bafb5cc80c3c022f2e17b17930406eb2e51"
+    },
+    {
+      "path": "stages/preflight_snapshot.json",
+      "sha256": "0316676db2795d69bb738bf12e9e783864605a0a22a3d6a518f77da959893a0e"
+    },
+    {
+      "path": "stages/stage_01.json",
+      "sha256": "7a4a08b944563080f383b3bcac3918d34837188ba41291e74bd67ce8dadb4523"
+    },
+    {
+      "path": "stages/stage_02.json",
+      "sha256": "398cf228d690d02a3728efeac0ee6dd87e6c2fa7f52fe62174aa4d0976c5d52d"
+    },
+    {
+      "path": "stages/stage_03.json",
+      "sha256": "6e653bf1537268c7b3966f8f0f9f49c343d737d40f7760b6fe6d1cb441ff64e7"
+    },
+    {
+      "path": "stages/stage_04.json",
+      "sha256": "a88e8384aa6fb28145bfe0c441f9ed5ac883e7b527bc8da36b2f5cc1b8e78074"
+    },
+    {
+      "path": "stages/stage_05.json",
+      "sha256": "ab07a58fc06d96164b949db3a9c7ac39e30d56c39118753a13b6acb42fc7e415"
+    },
+    {
+      "path": "stages/stage_06_freeze_meta.json",
+      "sha256": "ea65c4313a6f8c9acd3fede28b59256e37fa1e96ca6a995146348379f9b57eed"
+    },
+    {
+      "path": "stages/stage_06_independent_review_report.md",
+      "sha256": "5b09341932419f15194c36d30d6a25f7a267734dca42b6c4634630eae123c802"
+    },
+    {
+      "path": "stages/stage_06_rpc.json",
+      "sha256": "8a3f121d3f7a8c4df8d1a2b1762918b7637c777a745068fe3c5cce3ef74de262"
+    },
+    {
+      "path": "stages/stage_06.json",
+      "sha256": "93163da85f75c9cc4bc6dd1eeadbc6f7251ac189436185c13e8e2646d1224fde"
+    },
+    {
+      "path": "stages/stage_07.json",
+      "sha256": "6acbd63ac080951b7facdc20b9633140bf82238921f921f119b392f6abbd9084"
+    },
+    {
+      "path": "stages/stage_08_alt_meta.json",
+      "sha256": "37cf9ea10e9dd340f96e86ca9aaa77cedd315cbab2f03be3f0fd67e2c9e8527c"
+    },
+    {
+      "path": "stages/stage_08.json",
+      "sha256": "a98c2836f14b55bd08254f312aef303a4a120c6b862c7e4cf3f48753df4fc83f"
+    },
+    {
+      "path": "stages/stage_09.json",
+      "sha256": "cf8df393ee2ceb6946128b18e447c367ea4159f8d523f915a1459ab580bf5b1d"
+    },
+    {
+      "path": "stages/stage_10.json",
+      "sha256": "3984c520e801f408cfa62455e306ddbd196b974bbb997e1866362d0fb2db007c"
+    },
+    {
+      "path": "stages/stage_11.json",
+      "sha256": "bf5ea306f7f2e98ecc9791c5819b7128f9c8f42e344ff002478c92e89a06e982"
+    },
+    {
+      "path": "stages/stage_12.json",
+      "sha256": "342d6272d66fc1420b70af8a8a5de31f3cd276131c4f57f04a86df7281fd5f5e"
+    },
+    {
+      "path": "stages/stage_13.json",
+      "sha256": "b40ef7a3c946443b5e8595dd53b1007e32327b04b61ff1dac25f2edd13cdc95a"
+    },
+    {
+      "path": "stages/stage_14.json",
+      "sha256": "00c383f77cea20ae0d7c4b1177bf0506d270de89d5cef918c91ca76a10e88473"
+    },
+    {
+      "path": "stages/stage_15.json",
+      "sha256": "26fe2dd9c41ac909d1d55e62de73b6a6a278d17f184f57678801375f465ebe0d"
+    }
+  ]
+}

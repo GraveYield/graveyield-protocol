@@ -1,0 +1,52 @@
+{
+  "format_version": 2,
+  "pool_address": "EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS",
+  "amm_program_id": "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+  "lp_mint": "DPYCSBmFzHgkVKKCDU3KZvkWpPzctWEajiKCPzUC3sNY",
+  "snapshot_slot": 484760558,
+  "lp_total_supply_at_snapshot": 2763615820,
+  "merkle_root": "3e29ac6e1e1d0db9ca4075eae8b94fa96a1afa2193ff8fea52ec5702813d60ab",
+  "leaf_count": 2,
+  "tree_depth": 1,
+  "entries": [
+    {
+      "owner": "CyR67KTrmkUj3Qx8gb58ZE9JpCX3ZGAfNv8BAtWLtUYW",
+      "lp_balance": 690903955,
+      "leaf": "195463eb1f9a3dd1067501ffbb6427b1b1a720f11167d79bfa79a5bd9cbfe196",
+      "proof": [
+        "e3afcd5df90d838d1662d955d1b28f8c3e09ab8ab3ae2f6a235508dda76883a3"
+      ]
+    },
+    {
+      "owner": "FeeLuSePGW7cjh5Fq49GkH65yY13VKrYk6MPLvMQPaVj",
+      "lp_balance": 2072711865,
+      "leaf": "e3afcd5df90d838d1662d955d1b28f8c3e09ab8ab3ae2f6a235508dda76883a3",
+      "proof": [
+        "195463eb1f9a3dd1067501ffbb6427b1b1a720f11167d79bfa79a5bd9cbfe196"
+      ]
+    }
+  ],
+  "reconciliation": {
+    "enumerated_total": 2763615820,
+    "entries_total": 2763615820,
+    "sink_exclusions_total": 0
+  },
+  "exclusions": [],
+  "locked": {
+    "lock_records_seen": 0,
+    "total_locked": 0,
+    "attributions": [],
+    "custody": null
+  },
+  "provenance": {
+    "sink_ledger": null,
+    "lock_evidence": {
+      "source": "rpc",
+      "program_id": "GsSCS3vPWrtJ5Y9aEVVT65fmrex5P5RGHXdZvsdbWgfo",
+      "commitment": "confirmed",
+      "anchor_slot": 484760558,
+      "records_seen": 0,
+      "total_locked": 0
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "screeningArtifactSha256": "8440dc110ca5b32a112d83887d9d8bafb5cc80c3c022f2e17b17930406eb2e51",
+  "screeningWithinEvidenceWindow": true,
+  "criteriaBitmap": 63,
+  "freshC1WithinSlotHashesWindow": true,
+  "eligibilityCertPda": "6ghuwixYmwkymCncL3WFQqYEAM58G6s58N6doDtQMM1p",
+  "phase2Signature": "5fte5tz7664CNebEgMQLj1KsfAB4KGS3SdfAbrhHjSRLJZ5xKY5LJxoZs2b9UpyiCv8BeEf3JZJ338ho6XwaGkNP",
+  "issuedSlot": 485571197,
+  "evaluatedEpoch": 1124,
+  "evaluatedSlot": 485571200,
+  "certExpiresAt": "1798144306"
+}
