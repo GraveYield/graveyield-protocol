@@ -30,7 +30,8 @@ canon outside this list is either superseded or unrelated to the project.
 
 | Topic | Document |
 |-------|----------|
-| Revised Engineering and M1 Execution Roadmap v1.4 (2026-11-30; committed historical baseline — superseded as controlling roadmap by **Roadmap v1.5.1** per owner decision `TN-D-0` on `2026-12-06`; canonical `v1_5_1.md` file is not yet committed in `docs/`; governance wording yields to `M1_EXECUTION_SPEC.md` and owner-approved decisions, including [`decisions/GY-D5-OD2-RESOLUTION-001.md`](decisions/GY-D5-OD2-RESOLUTION-001.md) / `DR-008` and [`decisions/GY-D5-OD7-ACCEPTANCE-001.md`](decisions/GY-D5-OD7-ACCEPTANCE-001.md) / `DR-012`) | [`GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md`](GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md) |
+| **Engineering & Mainnet Path Roadmap v2.0 (2026-12-25; active post-M1 execution guide anchored at `main @ 528d854` / PR `#191` & `DR-012` D5 9/9 acceptance; supersedes historical v1.4 and uncommitted v1.5.1 draft while preserving `DECISIONS.md` and `M1_EXECUTION_SPEC.md`)** | [`GraveYield_Roadmap_v2_0_Post_M1_to_Mainnet.md`](GraveYield_Roadmap_v2_0_Post_M1_to_Mainnet.md) |
+| Revised Engineering and M1 Execution Roadmap v1.4 (2026-11-30; committed historical baseline — superseded as controlling roadmap by **Roadmap v1.5.1** per owner decision `TN-D-0` on `2026-12-06` and now by **Roadmap v2.0**; canonical `v1_5_1.md` file is not committed in `docs/`; governance wording yields to `M1_EXECUTION_SPEC.md` and owner-approved decisions, including [`decisions/GY-D5-OD2-RESOLUTION-001.md`](decisions/GY-D5-OD2-RESOLUTION-001.md) / `DR-008` and [`decisions/GY-D5-OD7-ACCEPTANCE-001.md`](decisions/GY-D5-OD7-ACCEPTANCE-001.md) / `DR-012`) | [`GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md`](GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md) |
 
 ## Decision records
 
