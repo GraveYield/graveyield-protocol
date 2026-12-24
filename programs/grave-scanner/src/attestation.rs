@@ -211,13 +211,15 @@ pub fn message_issued_slot(msg: &[u8; ATTESTATION_MSG_LEN]) -> u64 {
 pub fn verify_ed25519_offsets(
     precompile_ix: &anchor_lang::solana_program::instruction::Instruction,
     scanner_ix_index: u16,
-    scanner_ix_data: &[u8],
+    scanner_ix: &anchor_lang::solana_program::instruction::Instruction,
+    expected_msg: &[u8; ATTESTATION_MSG_LEN],
     oracle: &Pubkey,
 ) -> Result<()> {
     verify_ed25519_offsets_at(
         precompile_ix,
         scanner_ix_index,
-        scanner_ix_data,
+        scanner_ix,
+        expected_msg,
         oracle,
         IX_DATA_MSG_OFFSET,
         ATTESTATION_MSG_LEN,
@@ -235,6 +237,11 @@ pub fn verify_ed25519_offsets(
 /// covered public key and the signature.
 ///
 /// Checks that the runtime-verified signature:
+///   * is preceded by the canonical `ed25519_program` precompile,
+///   * targets a top-level `grave_scanner` instruction (`scanner_ix.program_id
+///     == crate::ID`) — preventing CPI-wrapper spoofing where an attacker
+///     program embeds a real historical oracle signature in its own top-level
+///     instruction data and CPIs into `grave_scanner` with forged `params.msg`,
 ///   * is exactly one signature (`data[0] == 1`),
 ///   * keeps sig + pubkey inside the precompile instruction data at the
 ///     PINNED canonical placements (`PRECOMPILE_SIG_OFFSET` /
@@ -242,19 +249,21 @@ pub fn verify_ed25519_offsets(
 ///   * covers the configured oracle public key,
 ///   * signs EXACTLY `msg_len` bytes starting at `msg_offset` inside the
 ///     scanner instruction data (whose total length must be at least
-///     `min_scanner_data_len`) — `message_data_offset` /
-///     `message_data_size` / `message_instruction_index` are all pinned,
-///     so the bytes in `params.msg` are provably what the oracle signed.
+///     `min_scanner_data_len`), AND those signed bytes are byte-for-byte
+///     equal to `expected_msg` (the exact `params.msg` consumed by the
+///     handler).
 ///
 /// The runtime guarantees the signature itself is valid by the time this
 /// runs (the precompile executed earlier in the same transaction and
-/// aborts the transaction on failure) — this function only validates the
-/// offsets that determine WHAT was signed.
+/// aborts the transaction on failure) — this function validates both the
+/// offsets AND top-level program/payload binding that determine WHAT was
+/// signed.
 #[allow(clippy::too_many_arguments)] // pinned wire-format contract
 pub fn verify_ed25519_offsets_at(
     precompile_ix: &anchor_lang::solana_program::instruction::Instruction,
     scanner_ix_index: u16,
-    scanner_ix_data: &[u8],
+    scanner_ix: &anchor_lang::solana_program::instruction::Instruction,
+    expected_msg: &[u8],
     oracle: &Pubkey,
     msg_offset: usize,
     msg_len: usize,
@@ -264,6 +273,17 @@ pub fn verify_ed25519_offsets_at(
         precompile_ix.program_id,
         ED25519_PROGRAM_ID,
         GraveScannerError::AttestationMissing
+    );
+
+    // CPI-spoofing defense (P1.1): the instructions sysvar returns the
+    // TOP-LEVEL instruction at `current_index`, never a CPI frame. Pinning
+    // `scanner_ix.program_id == crate::ID` ensures no attacker wrapper
+    // program can satisfy the precompile check on its own instruction data
+    // while passing a forged attestation to `grave_scanner` via CPI.
+    require_keys_eq!(
+        scanner_ix.program_id,
+        crate::ID,
+        GraveScannerError::InvalidAttestationOffsets
     );
 
     let d = precompile_ix.data.as_slice();
@@ -306,26 +326,38 @@ pub fn verify_ed25519_offsets_at(
         GraveScannerError::InvalidAttestationOffsets
     );
 
-    // The covered public key MUST be the protocol activity oracle.
+    // The covered public key MUST be the protocol oracle.
     require!(
         &d[pk_offset..pk_offset + ED25519_PK_LEN] == oracle.as_array(),
         GraveScannerError::AttestationOracleMismatch
     );
 
     // The signed message MUST be exactly the attestation embedded in the
-    // scanner instruction data: message index = scanner instruction,
-    // message offset/size = the caller-pinned attestation span. Anything
-    // else means the bytes in `params.msg` are not what the oracle signed.
+    // scanner instruction data: message index = scanner instruction (never
+    // the 0xFFFF "current precompile instruction" sentinel), message
+    // offset/size = the caller-pinned attestation span, and the bytes at
+    // that span MUST match `expected_msg` byte-for-byte. Anything else
+    // means the bytes in `params.msg` are not what the oracle signed.
     require!(
-        msg_ix_index == scanner_ix_index,
+        scanner_ix_index != CUR_INSTRUCTION_INDEX && msg_ix_index == scanner_ix_index,
         GraveScannerError::InvalidAttestationOffsets
     );
     require!(
         msg_data_offset == msg_offset && msg_data_size == msg_len,
         GraveScannerError::InvalidAttestationOffsets
     );
+    let scanner_ix_data = scanner_ix.data.as_slice();
+    let msg_end = msg_offset
+        .checked_add(msg_len)
+        .ok_or(GraveScannerError::InvalidAttestationOffsets)?;
     require!(
-        scanner_ix_data.len() >= min_scanner_data_len,
+        scanner_ix_data.len() >= min_scanner_data_len
+            && msg_end <= scanner_ix_data.len()
+            && expected_msg.len() == msg_len,
+        GraveScannerError::InvalidAttestationOffsets
+    );
+    require!(
+        &scanner_ix_data[msg_offset..msg_end] == expected_msg,
         GraveScannerError::InvalidAttestationOffsets
     );
 
@@ -472,7 +504,13 @@ pub fn verify_last_swap_attestation(
 ) -> Result<i64> {
     let (precompile_ix, scanner_ix, current_index) = load_instruction_pair(instruction_sysvar)?;
 
-    verify_ed25519_offsets(&precompile_ix, current_index, &scanner_ix.data, att.oracle)?;
+    verify_ed25519_offsets(
+        &precompile_ix,
+        current_index,
+        &scanner_ix,
+        att.msg,
+        att.oracle,
+    )?;
 
     let slot_hashes_data = slot_hashes
         .try_borrow_data()
@@ -616,7 +654,8 @@ pub fn verify_launch_price_attestation(
     verify_ed25519_offsets_at(
         &precompile_ix,
         current_index,
-        &scanner_ix.data,
+        &scanner_ix,
+        att.msg,
         att.oracle,
         LAUNCH_PRICE_MSG_OFFSET,
         LAUNCH_PRICE_MSG_LEN,
@@ -660,6 +699,14 @@ mod tests {
         d.extend_from_slice(pool.as_ref());
         d.extend_from_slice(msg);
         d
+    }
+
+    fn ok_scanner_ix(amm: &Pubkey, pool: &Pubkey, msg: &[u8; 112]) -> Instruction {
+        Instruction {
+            program_id: crate::ID,
+            accounts: vec![],
+            data: build_scanner_data(amm, pool, msg),
+        }
     }
 
     fn build_msg(amm: &Pubkey, pool: &Pubkey, ts: i64, slot: u64, hash: &[u8; 32]) -> [u8; 112] {
@@ -711,9 +758,9 @@ mod tests {
         let ts = now_ts - 100 * 24 * 60 * 60;
 
         let msg = build_msg(&amm, &pool, ts, slot, &hash);
-        let scanner_data = build_scanner_data(&amm, &pool, &msg);
+        let scanner_ix = ok_scanner_ix(&amm, &pool, &msg);
         let ix = ok_ed25519_ix(oracle.as_array(), 1);
-        assert!(verify_ed25519_offsets(&ix, 1, &scanner_data, &oracle).is_ok());
+        assert!(verify_ed25519_offsets(&ix, 1, &scanner_ix, &msg, &oracle).is_ok());
 
         let hashes = build_slot_hashes(&[(29_999_000, [1u8; 32]), (slot, hash)]);
         let out =
@@ -733,9 +780,9 @@ mod tests {
         let ts = now_ts - 60;
 
         let msg = build_msg(&amm, &pool, ts, slot, &hash);
-        let scanner_data = build_scanner_data(&amm, &pool, &msg);
+        let scanner_ix = ok_scanner_ix(&amm, &pool, &msg);
         let ix = ok_ed25519_ix(oracle.as_array(), 1);
-        assert!(verify_ed25519_offsets(&ix, 1, &scanner_data, &oracle).is_ok());
+        assert!(verify_ed25519_offsets(&ix, 1, &scanner_ix, &msg, &oracle).is_ok());
 
         let hashes = build_slot_hashes(&[(slot, hash)]);
         let out = verify_attestation_message(&msg, &amm, &pool, now_ts, slot, &hashes).unwrap();
@@ -749,10 +796,10 @@ mod tests {
         let amm = Pubkey::new_unique();
         let pool = Pubkey::new_unique();
         let msg = build_msg(&amm, &pool, 1_700_000_000, 30_000_000, &[0u8; 32]);
-        let scanner_data = build_scanner_data(&amm, &pool, &msg);
+        let scanner_ix = ok_scanner_ix(&amm, &pool, &msg);
         // Sig covers the ATTACKER's key, not the configured oracle.
         let ix = ok_ed25519_ix(attacker.as_array(), 1);
-        let err = verify_ed25519_offsets(&ix, 1, &scanner_data, &oracle).unwrap_err();
+        let err = verify_ed25519_offsets(&ix, 1, &scanner_ix, &msg, &oracle).unwrap_err();
         assert_eq!(err, GraveScannerError::AttestationOracleMismatch.into());
     }
 
@@ -762,7 +809,7 @@ mod tests {
         let amm = Pubkey::new_unique();
         let pool = Pubkey::new_unique();
         let msg = build_msg(&amm, &pool, 1_700_000_000, 30_000_000, &[0u8; 32]);
-        let scanner_data = build_scanner_data(&amm, &pool, &msg);
+        let scanner_ix = ok_scanner_ix(&amm, &pool, &msg);
         // msg_offset moved off the canonical 72 — the runtime would sign
         // different bytes than the ones carried in params.msg.
         let mut bad_header = build_precompile_data(&[7u8; 64], oracle.as_array(), 1);
@@ -772,7 +819,7 @@ mod tests {
             accounts: vec![],
             data: bad_header,
         };
-        let err = verify_ed25519_offsets(&ix, 1, &scanner_data, &oracle).unwrap_err();
+        let err = verify_ed25519_offsets(&ix, 1, &scanner_ix, &msg, &oracle).unwrap_err();
         assert_eq!(err, GraveScannerError::InvalidAttestationOffsets.into());
     }
 
@@ -871,14 +918,14 @@ mod tests {
         let amm = Pubkey::new_unique();
         let pool = Pubkey::new_unique();
         let msg = build_msg(&amm, &pool, 1_700_000_000, 30_000_000, &[0u8; 32]);
-        let scanner_data = build_scanner_data(&amm, &pool, &msg);
+        let scanner_ix = ok_scanner_ix(&amm, &pool, &msg);
         let not_precompile = Instruction {
             program_id: Pubkey::new_unique(),
             accounts: vec![],
             data: build_precompile_data(&[7u8; 64], oracle.as_array(), 1),
         };
         assert_eq!(
-            verify_ed25519_offsets(&not_precompile, 1, &scanner_data, &oracle).unwrap_err(),
+            verify_ed25519_offsets(&not_precompile, 1, &scanner_ix, &msg, &oracle).unwrap_err(),
             GraveScannerError::AttestationMissing.into()
         );
     }
@@ -889,7 +936,7 @@ mod tests {
         let amm = Pubkey::new_unique();
         let pool = Pubkey::new_unique();
         let msg = build_msg(&amm, &pool, 1_700_000_000, 30_000_000, &[0u8; 32]);
-        let scanner_data = build_scanner_data(&amm, &pool, &msg);
+        let scanner_ix = ok_scanner_ix(&amm, &pool, &msg);
         let mut d = build_precompile_data(&[7u8; 64], oracle.as_array(), 1);
         d[0] = 2; // num_signatures = 2
         let ix = Instruction {
@@ -898,7 +945,7 @@ mod tests {
             data: d,
         };
         assert_eq!(
-            verify_ed25519_offsets(&ix, 1, &scanner_data, &oracle).unwrap_err(),
+            verify_ed25519_offsets(&ix, 1, &scanner_ix, &msg, &oracle).unwrap_err(),
             GraveScannerError::InvalidAttestationOffsets.into()
         );
     }
@@ -909,11 +956,11 @@ mod tests {
         let amm = Pubkey::new_unique();
         let pool = Pubkey::new_unique();
         let msg = build_msg(&amm, &pool, 1_700_000_000, 30_000_000, &[0u8; 32]);
-        let scanner_data = build_scanner_data(&amm, &pool, &msg);
+        let scanner_ix = ok_scanner_ix(&amm, &pool, &msg);
         // Signed message claims instruction #2 but scanner runs at #1.
         let ix = ok_ed25519_ix(oracle.as_array(), 2);
         assert_eq!(
-            verify_ed25519_offsets(&ix, 1, &scanner_data, &oracle).unwrap_err(),
+            verify_ed25519_offsets(&ix, 1, &scanner_ix, &msg, &oracle).unwrap_err(),
             GraveScannerError::InvalidAttestationOffsets.into()
         );
     }
@@ -924,11 +971,91 @@ mod tests {
         let amm = Pubkey::new_unique();
         let pool = Pubkey::new_unique();
         let msg = build_msg(&amm, &pool, 1_700_000_000, 30_000_000, &[0u8; 32]);
-        let mut scanner_data = build_scanner_data(&amm, &pool, &msg);
-        scanner_data.truncate(IX_DATA_MIN_LEN - 1);
+        let mut scanner_ix = ok_scanner_ix(&amm, &pool, &msg);
+        scanner_ix.data.truncate(IX_DATA_MIN_LEN - 1);
         let ix = ok_ed25519_ix(oracle.as_array(), 1);
         assert_eq!(
-            verify_ed25519_offsets(&ix, 1, &scanner_data, &oracle).unwrap_err(),
+            verify_ed25519_offsets(&ix, 1, &scanner_ix, &msg, &oracle).unwrap_err(),
+            GraveScannerError::InvalidAttestationOffsets.into()
+        );
+    }
+
+    /// P1.1 adversarial regression: an attacker wrapper program sits at the
+    /// top-level instruction index (carrying validly signed historical bytes
+    /// at offset 72) and CPIs into `grave_scanner` — must revert 6025 even
+    /// when `expected_msg` matches the top-level payload.
+    #[test]
+    fn p1_1_cpi_spoof_foreign_top_level_program_rejected() {
+        let oracle = Pubkey::new_unique();
+        let amm = Pubkey::new_unique();
+        let pool = Pubkey::new_unique();
+        let msg = build_msg(&amm, &pool, 1_700_000_000, 30_000_000, &[0x42u8; 32]);
+        let attacker_wrapper_ix = Instruction {
+            program_id: Pubkey::new_unique(), // NOT grave_scanner::ID
+            accounts: vec![],
+            data: build_scanner_data(&amm, &pool, &msg),
+        };
+        let ix = ok_ed25519_ix(oracle.as_array(), 1);
+        assert_eq!(
+            verify_ed25519_offsets(&ix, 1, &attacker_wrapper_ix, &msg, &oracle).unwrap_err(),
+            GraveScannerError::InvalidAttestationOffsets.into()
+        );
+    }
+
+    /// P1.1 adversarial regression (defense-in-depth): even when `program_id`
+    /// equals `crate::ID`, any divergence between the signed bytes in
+    /// `scanner_ix.data[72..184]` and the handler's `params.msg` reverts 6025.
+    #[test]
+    fn p1_1_cpi_spoof_divergent_params_msg_rejected() {
+        let oracle = Pubkey::new_unique();
+        let amm = Pubkey::new_unique();
+        let signed_pool = Pubkey::new_unique();
+        let victim_pool = Pubkey::new_unique();
+        let signed_msg = build_msg(&amm, &signed_pool, 1_700_000_000, 30_000_000, &[1u8; 32]);
+        let forged_msg = build_msg(&amm, &victim_pool, 1, 30_000_000, &[1u8; 32]);
+        let scanner_ix = ok_scanner_ix(&amm, &signed_pool, &signed_msg);
+        let ix = ok_ed25519_ix(oracle.as_array(), 1);
+        assert_eq!(
+            verify_ed25519_offsets(&ix, 1, &scanner_ix, &forged_msg, &oracle).unwrap_err(),
+            GraveScannerError::InvalidAttestationOffsets.into()
+        );
+    }
+
+    /// P1.1 full exploit vector: attacker wrapper program carries a replayed
+    /// oracle-signed message in its own top-level instruction data and CPIs
+    /// into `grave_scanner` with a forged `params.msg` targeting a victim pool.
+    #[test]
+    fn p1_1_cpi_spoof_wrapper_replay_with_forged_params_rejected() {
+        let oracle = Pubkey::new_unique();
+        let amm = Pubkey::new_unique();
+        let replayed_pool = Pubkey::new_unique();
+        let victim_pool = Pubkey::new_unique();
+        let replayed_msg = build_msg(&amm, &replayed_pool, 1_650_000_000, 29_000_000, &[9u8; 32]);
+        let forged_victim_msg = build_msg(&amm, &victim_pool, 1, 30_000_000, &[0xAAu8; 32]);
+        let attacker_wrapper_ix = Instruction {
+            program_id: Pubkey::new_unique(),
+            accounts: vec![],
+            data: build_scanner_data(&amm, &replayed_pool, &replayed_msg),
+        };
+        let ix = ok_ed25519_ix(oracle.as_array(), 1);
+        assert_eq!(
+            verify_ed25519_offsets(&ix, 1, &attacker_wrapper_ix, &forged_victim_msg, &oracle)
+                .unwrap_err(),
+            GraveScannerError::InvalidAttestationOffsets.into()
+        );
+    }
+
+    #[test]
+    fn p1_1_cur_instruction_index_sentinel_rejected() {
+        let oracle = Pubkey::new_unique();
+        let amm = Pubkey::new_unique();
+        let pool = Pubkey::new_unique();
+        let msg = build_msg(&amm, &pool, 1_700_000_000, 30_000_000, &[0x42u8; 32]);
+        let scanner_ix = ok_scanner_ix(&amm, &pool, &msg);
+        let ix = ok_ed25519_ix(oracle.as_array(), CUR_INSTRUCTION_INDEX);
+        assert_eq!(
+            verify_ed25519_offsets(&ix, CUR_INSTRUCTION_INDEX, &scanner_ix, &msg, &oracle)
+                .unwrap_err(),
             GraveScannerError::InvalidAttestationOffsets.into()
         );
     }
@@ -1127,32 +1254,39 @@ mod launch_price_tests {
         assert_eq!(ts, f.now_ts - 90 * 24 * 60 * 60);
     }
 
+    fn ok_record_ix(f: &Fixture) -> Instruction {
+        Instruction {
+            program_id: crate::ID,
+            accounts: vec![],
+            data: build_record_ix_data(&f.amm, &f.pool, &f.base, &f.quote, f.price, &f.msg),
+        }
+    }
+
     #[test]
     fn full_path_accepts_canonical_offsets_and_binding() {
         let f = valid_fixture();
         let oracle = Pubkey::new_unique();
-        let scanner_data =
-            build_record_ix_data(&f.amm, &f.pool, &f.base, &f.quote, f.price, &f.msg);
+        let scanner_ix = ok_record_ix(&f);
         let ix = ok_precompile_ix(oracle.as_array(), 1);
         verify_ed25519_offsets_at(
             &ix,
             1,
-            &scanner_data,
+            &scanner_ix,
+            &f.msg,
             &oracle,
             LAUNCH_PRICE_MSG_OFFSET,
             LAUNCH_PRICE_MSG_LEN,
             LAUNCH_PRICE_IX_MIN_LEN,
         )
         .unwrap();
-        assert_eq!(scanner_data.len(), LAUNCH_PRICE_IX_MIN_LEN);
+        assert_eq!(scanner_ix.data.len(), LAUNCH_PRICE_IX_MIN_LEN);
     }
 
     #[test]
     fn msg_offset_moved_off_canonical_152_rejected() {
         let f = valid_fixture();
         let oracle = Pubkey::new_unique();
-        let scanner_data =
-            build_record_ix_data(&f.amm, &f.pool, &f.base, &f.quote, f.price, &f.msg);
+        let scanner_ix = ok_record_ix(&f);
         // Signed message starts at the C1 offset (72) instead of 152 —
         // the runtime would sign different bytes than params.msg carries.
         let ix = Instruction {
@@ -1169,7 +1303,8 @@ mod launch_price_tests {
             verify_ed25519_offsets_at(
                 &ix,
                 1,
-                &scanner_data,
+                &scanner_ix,
+                &f.msg,
                 &oracle,
                 LAUNCH_PRICE_MSG_OFFSET,
                 LAUNCH_PRICE_MSG_LEN,
@@ -1184,15 +1319,15 @@ mod launch_price_tests {
     fn truncated_record_instruction_data_rejected() {
         let f = valid_fixture();
         let oracle = Pubkey::new_unique();
-        let mut scanner_data =
-            build_record_ix_data(&f.amm, &f.pool, &f.base, &f.quote, f.price, &f.msg);
-        scanner_data.truncate(LAUNCH_PRICE_IX_MIN_LEN - 1);
+        let mut scanner_ix = ok_record_ix(&f);
+        scanner_ix.data.truncate(LAUNCH_PRICE_IX_MIN_LEN - 1);
         let ix = ok_precompile_ix(oracle.as_array(), 1);
         assert_eq!(
             verify_ed25519_offsets_at(
                 &ix,
                 1,
-                &scanner_data,
+                &scanner_ix,
+                &f.msg,
                 &oracle,
                 LAUNCH_PRICE_MSG_OFFSET,
                 LAUNCH_PRICE_MSG_LEN,
@@ -1207,8 +1342,7 @@ mod launch_price_tests {
     fn non_ed25519_preceding_instruction_rejected() {
         let f = valid_fixture();
         let oracle = Pubkey::new_unique();
-        let scanner_data =
-            build_record_ix_data(&f.amm, &f.pool, &f.base, &f.quote, f.price, &f.msg);
+        let scanner_ix = ok_record_ix(&f);
         let ix = Instruction {
             program_id: Pubkey::new_unique(),
             accounts: vec![],
@@ -1223,7 +1357,8 @@ mod launch_price_tests {
             verify_ed25519_offsets_at(
                 &ix,
                 1,
-                &scanner_data,
+                &scanner_ix,
+                &f.msg,
                 &oracle,
                 LAUNCH_PRICE_MSG_OFFSET,
                 LAUNCH_PRICE_MSG_LEN,
@@ -1239,14 +1374,14 @@ mod launch_price_tests {
         let f = valid_fixture();
         let oracle = Pubkey::new_unique();
         let attacker = Pubkey::new_unique();
-        let scanner_data =
-            build_record_ix_data(&f.amm, &f.pool, &f.base, &f.quote, f.price, &f.msg);
+        let scanner_ix = ok_record_ix(&f);
         let ix = ok_precompile_ix(attacker.as_array(), 1);
         assert_eq!(
             verify_ed25519_offsets_at(
                 &ix,
                 1,
-                &scanner_data,
+                &scanner_ix,
+                &f.msg,
                 &oracle,
                 LAUNCH_PRICE_MSG_OFFSET,
                 LAUNCH_PRICE_MSG_LEN,
@@ -1254,6 +1389,59 @@ mod launch_price_tests {
             )
             .unwrap_err(),
             GraveScannerError::AttestationOracleMismatch.into()
+        );
+    }
+
+    /// P1.1 adversarial regression (C2): foreign top-level program CPIing into
+    /// `record_launch_price` with a valid historical C2 signature at offset
+    /// 152 reverts 6025.
+    #[test]
+    fn p1_1_c2_cpi_spoof_foreign_top_level_program_rejected() {
+        let f = valid_fixture();
+        let oracle = Pubkey::new_unique();
+        let mut attacker_ix = ok_record_ix(&f);
+        attacker_ix.program_id = Pubkey::new_unique();
+        let ix = ok_precompile_ix(oracle.as_array(), 1);
+        assert_eq!(
+            verify_ed25519_offsets_at(
+                &ix,
+                1,
+                &attacker_ix,
+                &f.msg,
+                &oracle,
+                LAUNCH_PRICE_MSG_OFFSET,
+                LAUNCH_PRICE_MSG_LEN,
+                LAUNCH_PRICE_IX_MIN_LEN
+            )
+            .unwrap_err(),
+            GraveScannerError::InvalidAttestationOffsets.into()
+        );
+    }
+
+    /// P1.1 adversarial regression (C2): divergent `expected_msg` (forged
+    /// inflated launch price vs signed top-level bytes) reverts 6025.
+    #[test]
+    fn p1_1_c2_cpi_spoof_divergent_launch_price_msg_rejected() {
+        let f = valid_fixture();
+        let oracle = Pubkey::new_unique();
+        let scanner_ix = ok_record_ix(&f);
+        let mut forged_msg = f.msg;
+        let inflated_price = f.price.saturating_mul(1_000);
+        forged_msg[144..160].copy_from_slice(&inflated_price.to_le_bytes());
+        let ix = ok_precompile_ix(oracle.as_array(), 1);
+        assert_eq!(
+            verify_ed25519_offsets_at(
+                &ix,
+                1,
+                &scanner_ix,
+                &forged_msg,
+                &oracle,
+                LAUNCH_PRICE_MSG_OFFSET,
+                LAUNCH_PRICE_MSG_LEN,
+                LAUNCH_PRICE_IX_MIN_LEN
+            )
+            .unwrap_err(),
+            GraveScannerError::InvalidAttestationOffsets.into()
         );
     }
 
@@ -1493,12 +1681,80 @@ mod proptests {
                 b
             });
             let ix = Instruction::new_with_bytes(ED25519_PROGRAM_ID, &data, vec![]);
-            let scanner_data = [0u8; 200]; // ≥ min length, content irrelevant here
+            let scanner_ix = Instruction::new_with_bytes(crate::ID, &[0u8; 200], vec![]);
+            let expected_msg = [0u8; ATTESTATION_MSG_LEN];
             // Must not panic regardless of input; Err is the expected
             // outcome for random bytes.
             let _ = verify_ed25519_offsets_at(
-                &ix, 0, &scanner_data, &oracle, IX_DATA_MSG_OFFSET,
+                &ix, 0, &scanner_ix, &expected_msg, &oracle, IX_DATA_MSG_OFFSET,
                 ATTESTATION_MSG_LEN, IX_DATA_MIN_LEN,
+            );
+        }
+
+        // ------------------------------------------------------------
+        // P1.1 CPI-spoofing property: for ANY canonical precompile and
+        // random 112B message, substituting ANY non-`crate::ID` top-level
+        // program OR flipping ANY single bit in `expected_msg` MUST revert
+        // `InvalidAttestationOffsets` (6025).
+        // ------------------------------------------------------------
+        #[test]
+        fn offset_checker_rejects_any_foreign_program_or_bit_flipped_msg(
+            msg in msg_strategy(),
+            foreign_prog_bytes in proptest::array::uniform32(prop::num::u8::ANY),
+            oracle_bytes in proptest::array::uniform32(prop::num::u8::ANY),
+            flip_byte in 0usize..ATTESTATION_MSG_LEN,
+            flip_bit in 0u8..8u8,
+        ) {
+            let foreign_prog = Pubkey::new_from_array(foreign_prog_bytes);
+            prop_assume!(foreign_prog != crate::ID);
+            let oracle = Pubkey::new_from_array(oracle_bytes);
+
+            let mut precompile_data = Vec::with_capacity(PRECOMPILE_MIN_LEN);
+            precompile_data.push(1u8);
+            precompile_data.push(0u8);
+            precompile_data.extend_from_slice(&(PRECOMPILE_SIG_OFFSET as u16).to_le_bytes());
+            precompile_data.extend_from_slice(&CUR_INSTRUCTION_INDEX.to_le_bytes());
+            precompile_data.extend_from_slice(&(PRECOMPILE_PK_OFFSET as u16).to_le_bytes());
+            precompile_data.extend_from_slice(&CUR_INSTRUCTION_INDEX.to_le_bytes());
+            precompile_data.extend_from_slice(&(IX_DATA_MSG_OFFSET as u16).to_le_bytes());
+            precompile_data.extend_from_slice(&(ATTESTATION_MSG_LEN as u16).to_le_bytes());
+            precompile_data.extend_from_slice(&1u16.to_le_bytes());
+            precompile_data.extend_from_slice(&oracle_bytes);
+            precompile_data.extend_from_slice(&[0x55u8; 64]);
+            let precompile_ix = Instruction {
+                program_id: ED25519_PROGRAM_ID,
+                accounts: vec![],
+                data: precompile_data,
+            };
+
+            let mut scanner_data = vec![0u8; IX_DATA_MSG_OFFSET];
+            scanner_data.extend_from_slice(&msg);
+
+            // Control: canonical `crate::ID` + exact `msg` passes.
+            let ok_ix = Instruction {
+                program_id: crate::ID,
+                accounts: vec![],
+                data: scanner_data.clone(),
+            };
+            prop_assert!(verify_ed25519_offsets(&precompile_ix, 1, &ok_ix, &msg, &oracle).is_ok());
+
+            // Any foreign top-level program_id reverts 6025.
+            let foreign_ix = Instruction {
+                program_id: foreign_prog,
+                accounts: vec![],
+                data: scanner_data,
+            };
+            prop_assert_eq!(
+                verify_ed25519_offsets(&precompile_ix, 1, &foreign_ix, &msg, &oracle).unwrap_err(),
+                GraveScannerError::InvalidAttestationOffsets.into()
+            );
+
+            // Any 1-bit mutation in `expected_msg` reverts 6025.
+            let mut mutated = msg;
+            mutated[flip_byte] ^= 1u8 << flip_bit;
+            prop_assert_eq!(
+                verify_ed25519_offsets(&precompile_ix, 1, &ok_ix, &mutated, &oracle).unwrap_err(),
+                GraveScannerError::InvalidAttestationOffsets.into()
             );
         }
 
