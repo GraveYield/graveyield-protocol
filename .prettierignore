@@ -22,3 +22,8 @@ docs/**/run-report-*.json
 # sdk/test/fixtures/lastSwap/PROVENANCE.md); reformatting would churn the
 # evidence files for no semantic change.
 sdk/test/fixtures/lastSwap/*.json
+
+# Sealed M1/M2 lifecycle evidence bundles (GY-M1-SPEC-001 / GY-D5-AGENT-REVIEW-001)
+# are SHA-256 hash-pinned in bundle_manifest.json and Stage 6/8/10 immutable locks;
+# reformatting any byte would break manifest and independent-review digest verification.
+evidence/
