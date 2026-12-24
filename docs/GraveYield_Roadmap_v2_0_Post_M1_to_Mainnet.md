@@ -2,7 +2,7 @@
 
 - **Version:** `2.0` (Post-M1 Execution Guide)
 - **Date:** 25 December 2026 (UTC+8) / 24 December 2026 (UTC)
-- **Supersedes:** [`GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md`](GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md) (committed historical baseline, 2026-11-30) and the uncommitted `v1.5.1` draft referenced under `TN-D-0` (2026-12-06), while preserving all binding owner decisions [`DECISIONS.md`](DECISIONS.md) (`DR-001`–`DR-012`) and [`M1_EXECUTION_SPEC.md`](M1_EXECUTION_SPEC.md) verbatim.
+- **Supersedes:** [`GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md`](GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md) (committed historical baseline, 2026-11-30) and the uncommitted `v1.5.1` draft referenced under `TN-D-0` (2026-12-06), while preserving all binding owner decisions [`DECISIONS.md`](DECISIONS.md) (`DR-001`–`DR-013`) and [`M1_EXECUTION_SPEC.md`](M1_EXECUTION_SPEC.md) verbatim.
 - **Verified Baseline Anchor:** `GraveYield/graveyield-protocol` `main @ 528d854` (PR `#191` merged — complete 15-stage live local Mainnet-fork run `M1-RUN-2026-12-23-06` + D7 orchestrator/verifier hardening + refreshed `GY-D5-AGENT-REVIEW-001` Rev 2 report)
 - **Scope:** All five core GraveYield repositories (`graveyield-protocol`, `grave-indexer`, `salvor-bots`, `graveyield-console`, `graveyield-site`)
 - **Status:** Active working roadmap — **does NOT authorize public Mainnet deployment, production key generation, fee collection, or live user-fund operations** (each requires explicit owner authorization at its phase gate).
@@ -21,7 +21,7 @@ With **PR `#191`** merged to `main` (`528d854`), GraveYield has completed its fi
 | Rust `grave-snapshotter` & Sorted-Pair Merkle Contract (`SNAPSHOT-001`) | **Complete** | `snapshotter/` (bit-locked against `grave_vault::merkle`) |
 | Workstream C (Canonical C1 Evidence, SlotHashes, D-01 Sourcing) | **Complete** | Merged across `graveyield-protocol` & `grave-indexer` |
 | **Workstream D5 Operational Acceptance (`OD-7` / `DR-012`)** | **9/9 Closed (`PASS_WITH_QUALIFICATIONS`)** | [`decisions/GY-D5-OD7-ACCEPTANCE-001.md`](decisions/GY-D5-OD7-ACCEPTANCE-001.md) (`GY-D5-ACCEPTANCE-2026-12-16-49812064947`; `GY_CLAIMS_ACTIONABILITY_GATE=OFF` and `OD-2` `UNVERIFIED` preserved) |
-| **Track 3E / M1 15-Stage Live Fork Lifecycle (`M1-RUN-2026-12-23-06`)** | **Merged (Owner Acceptance Pending)** | PR `#191` (`main @ 528d854`), `evidence/m1/M1-RUN-2026-12-23-06/` |
+| **Track 3E / M1 15-Stage Live Fork Lifecycle (`M1-RUN-2026-12-23-06`)** | **15/15 Closed (`DR-013`, Path 0A Waivers)** | PR `#191` (`main @ 528d854`), [`decisions/GY-M1-ACCEPTANCE-001.md`](decisions/GY-M1-ACCEPTANCE-001.md) |
 | Public Landing Site Audit & NS-3 Alignment (`graveyield-site`) | **Complete** | `graveyield-site` `main @ 8ba5ba3` |
 
 ### 1.2 Five-Repository Health Snapshot
@@ -258,8 +258,8 @@ No agent or engineer may decide these items on the owner's behalf:
 
 | # | Phase | Decision Needed | Reference |
 |---|---|---|---|
-| **OD-1** | Phase 0 | Sign M1 Acceptance Record: waive `DEV-01`..`DEV-05` (**Path 0A**) OR require short supplemental fork check (**Path 0B**) | `evidence/m1/M1-RUN-2026-12-23-06/07-owner-acceptance/M1_ACCEPTANCE_RECORD_TEMPLATE.md` |
-| **OD-2** | Phase 0 | Record disposition of `D-16`, `G-18b`, and `OWN-13` (Console O7 & PR `#13`/`#14`) | [`M1_EXECUTION_SPEC.md`](M1_EXECUTION_SPEC.md) §9 |
+| **OD-1** | Phase 0 | **Closed (`DR-013`, 2026-12-24):** Owner selected **Path 0A** (`PASS_WITH_OWNER_WAIVERS` on `DEV-01`..`DEV-05`, conditioned on zero-deviation Phase 4 rehearsal) | [`decisions/GY-M1-ACCEPTANCE-001.md`](decisions/GY-M1-ACCEPTANCE-001.md) |
+| **OD-2** | Phase 0 | **Closed (`DR-013`, 2026-12-24):** `D-16` & `G-18b` confirmed `UNAVAILABLE`; `graveyield-console` PR `#13`/`#14` recorded `CLOSED / SUPERSEDED`; Console O7 carried to Phase 2 | [`decisions/GY-M1-ACCEPTANCE-001.md`](decisions/GY-M1-ACCEPTANCE-001.md) |
 | **OD-3** | Phase 1 | Choose v1.0 Mainnet `lp_snapshot_merkle_root` security model: **oracle-attested root** (recommended for permissionless salvaging) vs authorized-salvor allowlist | `salvage_pool.rs` root trust boundary |
 | **OD-4** | Phase 1 | Choose `GOV-001` resolution: wire on-chain `pending_authority` + 72h timelock vs explicitly reserve fields for Squads multisig scheduling | [`PRE_MAINNET_CHECKLIST.md`](PRE_MAINNET_CHECKLIST.md) (`GOV-001`) |
 | **OD-5** | Phase 3 | Approve D6 acceptance, `OWN-14` oracle custodian/payer record, Pyth v1.0 vs v1.1 scope, and external audit firm/freeze SHA | [`PRE_MAINNET_CHECKLIST.md`](PRE_MAINNET_CHECKLIST.md) (`ORACLE-003`), [`testnet/GY-TN-PYTH-001.md`](testnet/GY-TN-PYTH-001.md) |
@@ -274,9 +274,9 @@ No agent or engineer may decide these items on the owner's behalf:
 - [x] Execute M1 Stages 1–15 live on local Mainnet-fork (`M1-RUN-2026-12-23-06`) and merge PR `#191` (`main @ 528d854`)
 - [x] Destroy temporary Vultr VM `gy-m1-fork`
 - [x] Close superseded Draft PR `#190`
-- [ ] Complete Owner Decision `OD-1` (Path 0A waive vs Path 0B supplemental check) and sign M1 Acceptance Record (`DR-013`)
-- [ ] Record owner disposition on `D-16`, `G-18b`, and `OWN-13` (`OD-2`)
-- [ ] Revoke temporary M1 credentials (`GY_GITHUB_PAT`, `M1_FORK_SSH_KEY`) after M1 closeout PRs merge
+- [x] Complete Owner Decision `OD-1` (Path 0A explicit waivers on `DEV-01`..`DEV-05`, gated on Phase 4 rehearsal) and sign M1 Acceptance Record ([`decisions/GY-M1-ACCEPTANCE-001.md`](decisions/GY-M1-ACCEPTANCE-001.md) / `DR-013`)
+- [x] Record owner disposition on `D-16`, `G-18b` (`UNAVAILABLE`), and `OWN-13` (Console PR `#13`/`#14` `CLOSED/SUPERSEDED`, O7 carried to Phase 2) (`OD-2` / `DR-013`)
+- [ ] Revoke temporary M1 credentials (`GY_GITHUB_PAT`, `M1_FORK_SSH_KEY`) after M1 closeout PR merges
 
 ### Phase 1 — Protocol Security Hardening (`graveyield-protocol`)
 - [ ] **P1.1 [CRITICAL]:** Patch Ed25519 CPI-spoofing bypass in `grave-scanner/src/attestation.rs` + adversarial regression tests
