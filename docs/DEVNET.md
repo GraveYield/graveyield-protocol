@@ -167,7 +167,7 @@ script and CI (PR #82 provenance, values recorded verbatim):
 
 | Artifact | SHA-256 |
 |---|---|
-| `target/deploy/grave_scanner.so` | `e24ddc5ea3fbfe13f5732166a6a3c68d91fdc6de98b4046e05d35f4483cd6c98` |
+| `target/deploy/grave_scanner.so` *(PR `#194` Phase 1 `P1.1`+`P1.6` security rebuild; 2026-11-12 live NS-3 Devnet deployment remains `e24ddc5ea3fbfe13f5732166a6a3c68d91fdc6de98b4046e05d35f4483cd6c98` until owner-executed redeploy)* | `6af988b6682b6cabfbf0845b8a6e45674ba150204764c911cd38ab74a70df817` |
 | `target/deploy/grave_vault.so` | `8c71fe9d8d02c0adc8006f3616b984fc57b4a6c01f37f371b850bfd2ec033e83` |
 | platform-tools v1.54 tarball (linux-x86_64) | `fcc41631c7f77561bf5412218bf297501dccf0305ea280f338f0ace2aab9f31e` |
 
