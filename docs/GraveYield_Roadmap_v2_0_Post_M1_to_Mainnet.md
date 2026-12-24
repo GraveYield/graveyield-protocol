@@ -2,8 +2,8 @@
 
 - **Version:** `2.0` (Post-M1 Execution Guide)
 - **Date:** 25 December 2026 (UTC+8) / 24 December 2026 (UTC)
-- **Supersedes:** [`GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md`](GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md) (committed historical baseline, 2026-11-30) and the uncommitted `v1.5.1` draft referenced under `TN-D-0` (2026-12-06), while preserving all binding owner decisions [`DECISIONS.md`](DECISIONS.md) (`DR-001`–`DR-012`) and [`M1_EXECUTION_SPEC.md`](M1_EXECUTION_SPEC.md) verbatim.
-- **Verified Baseline Anchor:** `GraveYield/graveyield-protocol` `main @ 528d854` (PR `#191` merged — complete 15-stage live local Mainnet-fork run `M1-RUN-2026-12-23-06` + D7 orchestrator/verifier hardening + refreshed `GY-D5-AGENT-REVIEW-001` Rev 2 report)
+- **Supersedes:** [`GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md`](GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md) (committed historical baseline, 2026-11-30) and the uncommitted `v1.5.1` draft referenced under `TN-D-0` (2026-12-06), while preserving all binding owner decisions [`DECISIONS.md`](DECISIONS.md) (`DR-001`–`DR-013`) and [`M1_EXECUTION_SPEC.md`](M1_EXECUTION_SPEC.md) verbatim.
+- **Verified Baseline Anchor:** `GraveYield/graveyield-protocol` `main @ 528d854` (PR `#191` merged — complete 15-stage live local Mainnet-fork run `M1-RUN-2026-12-23-06` from run baseline `f06c0ac` + D7 orchestrator/verifier hardening + refreshed `GY-D5-AGENT-REVIEW-001` Rev 2 report) & `DR-013` M1 owner acceptance ([`decisions/GY-M1-ACCEPTANCE-001.md`](decisions/GY-M1-ACCEPTANCE-001.md))
 - **Scope:** All five core GraveYield repositories (`graveyield-protocol`, `grave-indexer`, `salvor-bots`, `graveyield-console`, `graveyield-site`)
 - **Status:** Active working roadmap — **does NOT authorize public Mainnet deployment, production key generation, fee collection, or live user-fund operations** (each requires explicit owner authorization at its phase gate).
 
@@ -11,7 +11,7 @@
 
 ## 1. Where GraveYield Stands Today (Post-M1 Baseline)
 
-With **PR `#191`** merged to `main` (`528d854`), GraveYield has completed its first full **15-stage live local Mainnet-fork lifecycle** (`M1-RUN-2026-12-23-06`) against real Mainnet Raydium AMM V4 state (`dreyke` / `EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS`) across **41h 51m of genuine, unaccelerated two-epoch progression** (`1122 → 1123 → 1124`), verified by `m1_evidence_verifier.mjs` (`15/15` stages, `25` SHA-256-sealed files, `0` secret leaks across all `31` bundle files) and independently reviewed under `GY-D5-AGENT-REVIEW-001` Rev 2 (`conv:93d94eafe8adaf9b52878855f45742b1`).
+With **PR `#191`** merged to `main` (`528d854`) and **M1 formally owner-accepted under `DR-013`** ([`decisions/GY-M1-ACCEPTANCE-001.md`](decisions/GY-M1-ACCEPTANCE-001.md), Path 0A), GraveYield has completed and closed its first full **15-stage live local Mainnet-fork lifecycle** (`M1-RUN-2026-12-23-06`) against real Mainnet Raydium AMM V4 state (`dreyke` / `EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS`) across **41h 51m of genuine, unaccelerated two-epoch progression** (`1122 → 1123 → 1124`), verified by `m1_evidence_verifier.mjs` (`15/15` stages, `25` SHA-256-sealed files, `0` secret leaks across all `32` bundle files: `31` pre-acceptance PR `#191` files + signed `07-owner-acceptance/M1_ACCEPTANCE_RECORD.md`) and independently reviewed under `GY-D5-AGENT-REVIEW-001` Rev 2 (`conv:93d94eafe8adaf9b52878855f45742b1`).
 
 ### 1.1 Completed Foundations
 
@@ -21,7 +21,7 @@ With **PR `#191`** merged to `main` (`528d854`), GraveYield has completed its fi
 | Rust `grave-snapshotter` & Sorted-Pair Merkle Contract (`SNAPSHOT-001`) | **Complete** | `snapshotter/` (bit-locked against `grave_vault::merkle`) |
 | Workstream C (Canonical C1 Evidence, SlotHashes, D-01 Sourcing) | **Complete** | Merged across `graveyield-protocol` & `grave-indexer` |
 | **Workstream D5 Operational Acceptance (`OD-7` / `DR-012`)** | **9/9 Closed (`PASS_WITH_QUALIFICATIONS`)** | [`decisions/GY-D5-OD7-ACCEPTANCE-001.md`](decisions/GY-D5-OD7-ACCEPTANCE-001.md) (`GY-D5-ACCEPTANCE-2026-12-16-49812064947`; `GY_CLAIMS_ACTIONABILITY_GATE=OFF` and `OD-2` `UNVERIFIED` preserved) |
-| **Track 3E / M1 15-Stage Live Fork Lifecycle (`M1-RUN-2026-12-23-06`)** | **Merged (Owner Acceptance Pending)** | PR `#191` (`main @ 528d854`), `evidence/m1/M1-RUN-2026-12-23-06/` |
+| **Track 3E / M1 15-Stage Live Fork Lifecycle (`M1-RUN-2026-12-23-06`)** | **15/15 Closed (`DR-013`, Path 0A Waivers)** | PR `#191` (`main @ 528d854`), [`decisions/GY-M1-ACCEPTANCE-001.md`](decisions/GY-M1-ACCEPTANCE-001.md) |
 | Public Landing Site Audit & NS-3 Alignment (`graveyield-site`) | **Complete** | `graveyield-site` `main @ 8ba5ba3` |
 
 ### 1.2 Five-Repository Health Snapshot
@@ -86,28 +86,28 @@ Every phase below MUST preserve these non-negotiable rules; modifying any of the
 ---
 
 ### Phase 0 — M1 Closeout, Housekeeping & Owner Disposition
-**Target:** Immediate (1–2 days) · **Owner:** Project Owner + Engineering
+**Status:** **CLOSED (`DR-013`, 2026-12-24 — Path 0A)** · *(only post-merge temporary M1 credential revocation remaining)* · **Owner:** Project Owner + Engineering
 
-**Objectives:** Formally close M1 (`M1-RUN-2026-12-23-06`), finish post-run credential hygiene, and record owner disposition on open items before Phase 1 security engineering begins.
+**Objectives:** Formally closed M1 (`M1-RUN-2026-12-23-06`) under [`decisions/GY-M1-ACCEPTANCE-001.md`](decisions/GY-M1-ACCEPTANCE-001.md) (`DR-013`), recorded binding owner dispositions on `OD-1` and `OD-2`, and unblocked Phase 1 pre-audit security engineering.
 
-**Tasks:**
+**Summary & Dispositions:**
 1. **Completed Housekeeping:**
    - Vultr VM `gy-m1-fork` destroyed (billing stopped).
    - Superseded Draft PR `#190` closed; PR `#191` merged to `main @ 528d854`.
-   - Revoke/delete temporary M1 credentials (`GY_GITHUB_PAT`, `M1_FORK_SSH_KEY`) once M1 closeout PRs are merged.
-2. **Owner Disposition on the 5 Run-06 Deviations** (`evidence/m1/M1-RUN-2026-12-23-06/06-review/independent-review-report.md` §5.1):
-   - **`DEV-01` (Stage 14):** 6/11 scenarios exercised distinct rejection paths; 5/11 (`S14-01`, `04`, `05`, `06`, `07`) hit Anchor `pool_registry` `init` (`0`) on already-salvaged `dreyke`.
-   - **`DEV-02` (ELF Provenance):** Run 06 used local `agave 4.5.1` builds rather than CI-pinned `solana 3.0.10` / `platform-tools 1.54` / `sbpf v0` digests in `scripts/devnet/provenance.manifest.json`.
-   - **`DEV-03` (Stage 6 Window):** 35h 44m (`689,740`-slot) gap between Stage 6 screening and Stage 7/8 without R9 re-verification inside the 1h cert TTL.
+2. **Remaining Post-Merge Housekeeping:**
+   - Revoke/delete temporary M1 credentials (`M1_FORK_SSH_KEY`, and `GY_GITHUB_PAT` once no longer needed) after M1 closeout PR merges.
+3. **Owner Disposition on the 5 Run-06 Deviations (`OD-1` — RESOLVED: Path 0A Selected):**
+   - **`DEV-01` (Stage 14):** 6/11 scenarios exercised distinct rejection paths; 5/11 (`S14-01`, `04`, `05`, `06`, `07`) hit Anchor `pool_registry` `init` (`0`) on already-salvaged `dreyke` (with `S14-06` also pre-empted by `jupiterDustThresholdLamports = u64::MAX`).
+   - **`DEV-02` (ELF Provenance):** Run 06 used local `agave 4.5.1` builds from `f06c0ac` rather than CI-pinned `solana 3.0.10` / `platform-tools 1.54` / `sbpf v0` digests in `scripts/devnet/provenance.manifest.json`.
+   - **`DEV-03` (Stage 6 Window):** `35h 44m 44s` (`689,740`-slot to Stage 7; `690,252`-slot to Stage 8) gap without `GY-OPS-RB-05` R9 re-verification inside the 1h cert TTL.
    - **`DEV-04` (Stage 6 Errata):** 4 sealed attestation transcription discrepancies (including slot `484761539` vs actual `484881460`).
    - **`DEV-05` (Jupiter Swap Leg):** `jupiterDustThresholdLamports = u64::MAX` skipped live Jupiter swap CPI (exercising Stage 13 `sweep_dust`), with no `jupiter_rehearsal.mjs` artifact retained.
-   - **Owner Choice (`OD-1`):**
-     - **Path 0A (Waive & Proceed — Recommended if moving directly into Phase 1 security patches):** Accept M1 with explicit waivers on `DEV-01`..`DEV-05` (Phase 1 modifies program ELFs anyway, and Phase 4 executes a clean zero-deviation Pre-Mainnet Rehearsal with audited `3.0.10`/`v0` ELFs, unsalvaged negative probes, and live Jupiter swap).
-     - **Path 0B (Targeted Supplemental Fork Verification — ~2–4 hours, zero 42-hour wait):** Run a short supplemental check using CI-pinned `3.0.10`/`v0` ELFs, unsalvaged-pool `S14-01`/`04`/`05`/`06`/`07` probes recording real custom codes (`7003`/`7013`/`7018`/`7019`), and live `jupiter_rehearsal.mjs --execute` output.
-3. **Record Open Spec Identifiers (`GY-M1-SPEC-001` §9 / `OD-2`):**
-   - Confirm continuing `UNAVAILABLE` status for `D-16` and `G-18b` (zero operative effect until original definitions are supplied) and record disposition on `OWN-13` (Console O7 & PR `#13`/`#14`).
+   - **Recorded Choice (`DR-013`):** Owner selected **Path 0A (Waive & Proceed)** — explicit waivers on `DEV-01`..`DEV-05` strictly for local-fork Run `M1-RUN-2026-12-23-06`, **conditioned on zero-deviation closure in Phase 4** (Path 0B supplemental check not selected because Phase 1 modifies program ELFs pre-audit).
+4. **Open Spec Identifiers (`GY-M1-SPEC-001` §9 / `OD-2` — RESOLVED under `DR-013`):**
+   - `D-16` and `G-18b` confirmed **`UNAVAILABLE`** (zero operative effect until original definitions are supplied).
+   - `OWN-13`: `graveyield-console` PR `#13`/`#14` recorded **`CLOSED UNMERGED / RETIRED`** (remaining parity items folded into Phase 2 `P2.3`), and Console **`O7`** (Jupiter dust threshold reference in `protocol.tsx`) carried into Phase 2 (`P2.3`).
 
-**Exit Gate:** Owner signs the M1 Acceptance Record (`evidence/m1/M1-RUN-2026-12-23-06/07-owner-acceptance/`) and records `DR-013` in [`DECISIONS.md`](DECISIONS.md).
+**Exit Gate:** **SATISFIED (`DR-013`, 2026-12-24)** — Owner recorded [`M1_ACCEPTANCE_RECORD.md`](../evidence/m1/M1-RUN-2026-12-23-06/07-owner-acceptance/M1_ACCEPTANCE_RECORD.md) and [`decisions/GY-M1-ACCEPTANCE-001.md`](decisions/GY-M1-ACCEPTANCE-001.md) in [`DECISIONS.md`](DECISIONS.md). **Phase 1 is unblocked.**
 
 ---
 
@@ -195,10 +195,11 @@ Every phase below MUST preserve these non-negotiable rules; modifying any of the
 **Tasks:**
 1. Complete external audit of frozen Phase 3 commit (`grave_scanner`, `grave_vault`, `grave-snapshotter`, Ed25519 attestation boundary, Jupiter/Raydium CPIs, Merkle claiming).
 2. Remediate all Critical, High, and Medium audit findings with regression tests; obtain auditor fix-verification sign-off on the final commit SHA.
-3. **Final Pre-Mainnet Fork Rehearsal (Zero Deviations):**
-   - Run on local Mainnet-fork using the **exact audited CI-pinned `3.0.10`/`v0` ELFs**.
-   - Exercise live fork-only Jupiter v6 swap CPI (`jupiter_rehearsal.mjs --execute` + in-salvage swap leg with realistic dust threshold, plus a dust-sweep pool).
-   - Exercise all 11 Stage 14 negative scenarios on **unsalvaged + salvaged** pool states, recording true on-chain `observedCustomCode` values (`7003`, `3012`, `6029`, `7019`, `7018`, `7013`, `7010`, `0`).
+3. **Final Pre-Mainnet Fork Rehearsal (Zero Deviations — Closes All `DR-013` Waivers `DEV-01`..`DEV-05`):**
+   - Run on local Mainnet-fork using the **exact audited CI-pinned `3.0.10`/`v0` ELFs** (`DEV-02`).
+   - Execute **in-TTL `GY-OPS-RB-05` R9 locker-screening re-verification** inside the 1-hour cert TTL (`DEV-03`) with **zero-errata Stage 6 attestation parity** (`DEV-04`).
+   - Exercise live fork-only Jupiter v6 swap CPI (`jupiter_rehearsal.mjs --execute` + in-salvage swap leg with realistic dust threshold, plus a dust-sweep pool) (`DEV-05`).
+   - Exercise all 11 Stage 14 negative scenarios on **unsalvaged + salvaged** pool states (with realistic dust threshold for `S14-06`), recording true on-chain `observedCustomCode` values (`7002`, `7003`, `3012`, `6029`, `7019`, `7018`, `7015`/`7016`, `7013`, `7010`, `0`) (`DEV-01`).
    - Verify Console LP claim live against the fork and run `m1_evidence_verifier.mjs` (`PASS`, `0` deviations).
 4. Publish final audit report & verification letter in `docs/security/`.
 
@@ -258,8 +259,8 @@ No agent or engineer may decide these items on the owner's behalf:
 
 | # | Phase | Decision Needed | Reference |
 |---|---|---|---|
-| **OD-1** | Phase 0 | Sign M1 Acceptance Record: waive `DEV-01`..`DEV-05` (**Path 0A**) OR require short supplemental fork check (**Path 0B**) | `evidence/m1/M1-RUN-2026-12-23-06/07-owner-acceptance/M1_ACCEPTANCE_RECORD_TEMPLATE.md` |
-| **OD-2** | Phase 0 | Record disposition of `D-16`, `G-18b`, and `OWN-13` (Console O7 & PR `#13`/`#14`) | [`M1_EXECUTION_SPEC.md`](M1_EXECUTION_SPEC.md) §9 |
+| **OD-1** | Phase 0 | **Closed (`DR-013`, 2026-12-24):** Owner selected **Path 0A** (`PASS_WITH_OWNER_WAIVERS` on `DEV-01`..`DEV-05`, conditioned on zero-deviation Phase 4 rehearsal) | [`decisions/GY-M1-ACCEPTANCE-001.md`](decisions/GY-M1-ACCEPTANCE-001.md) |
+| **OD-2** | Phase 0 | **Closed (`DR-013`, 2026-12-24):** `D-16` & `G-18b` confirmed `UNAVAILABLE`; `graveyield-console` PR `#13`/`#14` recorded `CLOSED UNMERGED / RETIRED`; Console `O7` (dust threshold reference) carried to Phase 2 (`P2.3`) | [`decisions/GY-M1-ACCEPTANCE-001.md`](decisions/GY-M1-ACCEPTANCE-001.md) |
 | **OD-3** | Phase 1 | Choose v1.0 Mainnet `lp_snapshot_merkle_root` security model: **oracle-attested root** (recommended for permissionless salvaging) vs authorized-salvor allowlist | `salvage_pool.rs` root trust boundary |
 | **OD-4** | Phase 1 | Choose `GOV-001` resolution: wire on-chain `pending_authority` + 72h timelock vs explicitly reserve fields for Squads multisig scheduling | [`PRE_MAINNET_CHECKLIST.md`](PRE_MAINNET_CHECKLIST.md) (`GOV-001`) |
 | **OD-5** | Phase 3 | Approve D6 acceptance, `OWN-14` oracle custodian/payer record, Pyth v1.0 vs v1.1 scope, and external audit firm/freeze SHA | [`PRE_MAINNET_CHECKLIST.md`](PRE_MAINNET_CHECKLIST.md) (`ORACLE-003`), [`testnet/GY-TN-PYTH-001.md`](testnet/GY-TN-PYTH-001.md) |
@@ -274,9 +275,9 @@ No agent or engineer may decide these items on the owner's behalf:
 - [x] Execute M1 Stages 1–15 live on local Mainnet-fork (`M1-RUN-2026-12-23-06`) and merge PR `#191` (`main @ 528d854`)
 - [x] Destroy temporary Vultr VM `gy-m1-fork`
 - [x] Close superseded Draft PR `#190`
-- [ ] Complete Owner Decision `OD-1` (Path 0A waive vs Path 0B supplemental check) and sign M1 Acceptance Record (`DR-013`)
-- [ ] Record owner disposition on `D-16`, `G-18b`, and `OWN-13` (`OD-2`)
-- [ ] Revoke temporary M1 credentials (`GY_GITHUB_PAT`, `M1_FORK_SSH_KEY`) after M1 closeout PRs merge
+- [x] Complete Owner Decision `OD-1` (Path 0A explicit waivers on `DEV-01`..`DEV-05`, gated on Phase 4 rehearsal) and sign M1 Acceptance Record ([`decisions/GY-M1-ACCEPTANCE-001.md`](decisions/GY-M1-ACCEPTANCE-001.md) / `DR-013`)
+- [x] Record owner disposition on `D-16`, `G-18b` (`UNAVAILABLE`), and `OWN-13` (Console PR `#13`/`#14` `CLOSED UNMERGED / RETIRED`; Console `O7` dust-threshold reference carried to Phase 2 `P2.3`) (`OD-2` / `DR-013`)
+- [ ] Revoke temporary M1 credentials (`M1_FORK_SSH_KEY`, and `GY_GITHUB_PAT` once no longer needed) after M1 closeout PR merges
 
 ### Phase 1 — Protocol Security Hardening (`graveyield-protocol`)
 - [ ] **P1.1 [CRITICAL]:** Patch Ed25519 CPI-spoofing bypass in `grave-scanner/src/attestation.rs` + adversarial regression tests
@@ -304,7 +305,7 @@ No agent or engineer may decide these items on the owner's behalf:
 ### Phase 4 — External Security Audit & Final Rehearsal
 - [ ] Complete external security audit of `grave_scanner`, `grave_vault`, `grave-snapshotter`, and oracle boundary
 - [ ] Remediate all Critical/High/Medium audit findings and obtain auditor re-verification
-- [ ] Pass clean Final Pre-Mainnet Fork Rehearsal (audited `3.0.10`/`v0` ELFs, live Jupiter swap CPI, 11/11 real custom-code negative matrix, live Console claim)
+- [ ] Pass clean Final Pre-Mainnet Fork Rehearsal closing `DEV-01`..`DEV-05` (audited `3.0.10`/`v0` ELFs, in-TTL `GY-OPS-RB-05` R9 screening + zero-errata Stage 6 attestation parity, live Jupiter swap CPI + `jupiter_rehearsal.mjs --execute`, 11/11 real custom-code negative matrix with realistic dust threshold, live Console claim)
 
 ### Phase 5 — Mainnet Ceremony & Controlled Launch (`v1.0` Raydium V4)
 - [ ] Execute `KEYS-003` fresh Mainnet key ceremony & pin Mainnet ELF digests
