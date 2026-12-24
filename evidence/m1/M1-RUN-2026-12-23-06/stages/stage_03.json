@@ -1,0 +1,20 @@
+{
+  "oracleMechanism": "ORACLE-001",
+  "pythDependency": false,
+  "syntheticBaseline": false,
+  "poolAddress": "EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS",
+  "ammProgramId": "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+  "baseMint": "6CAtDdqiY8QmB7NBneT9fNoG2mYQPWrAhTo6A5X1Gxws",
+  "quoteMint": "So11111111111111111111111111111111111111112",
+  "coinMint": "6CAtDdqiY8QmB7NBneT9fNoG2mYQPWrAhTo6A5X1Gxws",
+  "pcMint": "So11111111111111111111111111111111111111112",
+  "firstSwapSignature": "kxTXtTTqkEuQLg31ZgJjdNByQbw3FTH5M1KnHGkgEJFoa8A9YPFqXbKyfDESuDqZokYw1Z3dmdUvx5JKe7hg5yo",
+  "firstSwapSlot": 253294157,
+  "firstSwapUnixTs": 1710072664,
+  "launchPriceQ64x64": "19175933758127",
+  "currentPriceQ64x64": "23695718242",
+  "priceCollapseBps": 9987,
+  "ed25519Verified": true,
+  "launchPricePda": "3sU8jBmtisCKwKUTqhdqJf6Rjhzvo5xeA99UJuWDi1Qb",
+  "recordLaunchPriceSignature": "xT5hHrthKxzq7LrZwPTVEPwRiZvAbuYQsGasHUrmqHmTXKFwZPgBL31QZgTBaRfnsouvhK9XKkDKzFEx1vCV91u"
+}

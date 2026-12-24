@@ -1,0 +1,11 @@
+{
+  "claimantPubkey": "CyR67KTrmkUj3Qx8gb58ZE9JpCX3ZGAfNv8BAtWLtUYW",
+  "lpBalanceAtSnapshot": "690903955",
+  "claimLamports": "7442",
+  "expectedFloorLamports": "7442",
+  "merkleProofVerified": true,
+  "claimsAvailableUnderPauseVerified": true,
+  "pauseSignature": "DfY35oyUEkNmPZ9bQRixyVhp2Tv6Lk9nhQ5edQRJtw6d2FftJ4Qdnocib5NGzKhSzZF3ma3CGgiD1gQDZ5ioGWP",
+  "claimSignature": "5kU3BBawFh8W5K8HQfHjBAkQi7HAXZjL1GZLfc6zNcX7xZ9BLqKvG28ePnKBMmMHyT5pLVY6TD7EXFwt8emkAdf5",
+  "claimRecordPda": "GFNQF6ga2cVAWByehuxfLHRxxcCnqHZy6UTpU1oGzCP9"
+}

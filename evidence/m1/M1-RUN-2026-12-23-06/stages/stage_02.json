@@ -1,0 +1,10 @@
+{
+  "c1OraclePubkey": "6oM24GN9L4FDnuEh7Tq5dk5mdv4hZtfGq2RxnJV7UY8b",
+  "c2OraclePubkey": "GVWKNsZoDSHTaCkFi6Q9ybDp3ziiyo2tTP6AEUhncGWX",
+  "deployAuthorityPubkey": "AML45PrNBydXyWabwKiDTUGe6hzQWLM5pK1FNeQqY3P1",
+  "governanceAuthorityPubkey": "3aNSdt57YNeWmJFE5tNuQQZ2K9WPSVr9TYNUuFroDcR6",
+  "slotHashesVerified": true,
+  "custodyRecorded": true,
+  "custodyManifestFile": "key_custody_pubkeys.json",
+  "registrationSignature": "3iPV2EHF78Qbm9CrsMAS9vgMvj9zYB1w2kitN7tK5DZcEdSoLjh9R39fA2NfUtYY1A2eUMmEJU6x3fHjVpzRfkF8"
+}

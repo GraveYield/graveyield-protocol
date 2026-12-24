@@ -1,0 +1,21 @@
+{
+  "pcMint": "So11111111111111111111111111111111111111112",
+  "coinMint": "6CAtDdqiY8QmB7NBneT9fNoG2mYQPWrAhTo6A5X1Gxws",
+  "screeningSchemaVersion": "gy.locker-screening.v2",
+  "screeningVerdict": "PASS",
+  "bestEffortLimitationRecorded": true,
+  "nonUncxLockDetected": false,
+  "unknownCustodianDetected": false,
+  "screeningArtifactPath": "stages/locker_screening_v2.json",
+  "screeningArtifactSha256": "8440dc110ca5b32a112d83887d9d8bafb5cc80c3c022f2e17b17930406eb2e51",
+  "screeningManifestSha256": "5269cfcef96a77f4404c65f1d4e96ddcc908992cb0d51713e63f875a3f560e56",
+  "screeningSlot": 484881460,
+  "independentAgentAttestation": {
+    "producerInvocationId": "conv:2b10f3f6-4b38-405c-a867-2e91330b001c",
+    "reviewerInvocationId": "conv:395498c15912f489f2ce604ccf7420cb",
+    "readOnlyAccess": true,
+    "verdict": "PASS",
+    "attestationRecordDigestSha256": "5b09341932419f15194c36d30d6a25f7a267734dca42b6c4634630eae123c802",
+    "evidenceBundleDigestSha256": "9a20c55f56140ef7f92a32051bf49d377679a0cf859f0eef6fe47f5615f2eb7a"
+  }
+}

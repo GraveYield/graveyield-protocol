@@ -7,7 +7,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -414,6 +414,86 @@ test("M1LifecycleOrchestrator: walks all 15 stages, persists state, and enforces
     (err) => err instanceof M1LifecycleError && err.code === "prerequisite-incomplete",
   );
 
+  // Stage 1 rejects non-40/40/20 protocolConfig share BPS when provided
+  assert.throws(
+    () =>
+      validateStageEvidence(1, {
+        ...stages[1],
+        protocolConfig: {
+          ...stages[1].protocolConfig,
+          salvorShareBps: 5_000,
+          lpHolderShareBps: 3_000,
+          protocolShareBps: 2_000,
+        },
+      }),
+    (err) => err instanceof M1LifecycleError && err.code === "share-split-mismatch",
+  );
+
+  // Stage 9 accepts exact normative D7 floor-remainder splits (including +1/+2 floor remainders)
+  for (const [total, salvor, lpHolder, protocol] of [
+    ["74423", "29769", "29769", "14885"],
+    ["9999", "3999", "3999", "2001"],
+    ["1", "0", "0", "1"],
+  ]) {
+    validateStageEvidence(
+      9,
+      {
+        ...stages[9],
+        totalSettledLamports: total,
+        salvorLamports: salvor,
+        lpHolderLamports: lpHolder,
+        protocolLamports: protocol,
+      },
+      { 8: stages[8] },
+    );
+  }
+
+  // Stage 9 rejects even a 1-lamport protocol overpayment skim on multiples of 5 or odd totals
+  for (const [total, salvor, lpHolder, protocol] of [
+    ["1000000", "399999", "400000", "200001"],
+    ["1000000", "399999", "399999", "200002"],
+    ["74423", "29769", "29768", "14886"],
+  ]) {
+    assert.throws(
+      () =>
+        validateStageEvidence(
+          9,
+          {
+            ...stages[9],
+            totalSettledLamports: total,
+            salvorLamports: salvor,
+            lpHolderLamports: lpHolder,
+            protocolLamports: protocol,
+          },
+          { 8: stages[8] },
+        ),
+      (err) => err instanceof M1LifecycleError && err.code === "protocol-ceiling-exceeded",
+    );
+  }
+
+  // Stage 9 rejects skewed salvor/lpHolder splits even when protocol <= 20%
+  for (const [total, salvor, lpHolder, protocol] of [
+    ["1000000", "800000", "0", "200000"],
+    ["1000000", "0", "800000", "200000"],
+    ["1000000", "1000000", "0", "0"],
+  ]) {
+    assert.throws(
+      () =>
+        validateStageEvidence(
+          9,
+          {
+            ...stages[9],
+            totalSettledLamports: total,
+            salvorLamports: salvor,
+            lpHolderLamports: lpHolder,
+            protocolLamports: protocol,
+          },
+          { 8: stages[8] },
+        ),
+      (err) => err instanceof M1LifecycleError && err.code === "share-split-mismatch",
+    );
+  }
+
   // Stage 9 rejects Salvor claiming its LP leaf (stranded D-04 invariant)
   assert.throws(
     () => validateStageEvidence(9, { ...stages[9], salvorClaimedLpLeaf: true }, { 8: stages[8] }),
@@ -435,6 +515,31 @@ test("M1LifecycleOrchestrator: walks all 15 stages, persists state, and enforces
         { 8: stages[8], 9: stages[9] },
       ),
     (err) => err instanceof M1LifecycleError && err.code === "immutable-artifact-drift",
+  );
+
+  // Stage 14 preserves optional observedCustomCode & observedErrorMessage and rejects invalid codes
+  const annotated = makeAll11NegativeResults();
+  annotated[0].observedCustomCode = 7003;
+  annotated[0].observedErrorMessage = "ProtocolPaused";
+  const annotatedReport = buildNegativeMatrixReport({
+    results: annotated,
+    genesisHash: GENESIS_HASH,
+    forkSlot: FORK_SLOT,
+  });
+  assert.equal(annotatedReport.scenarios[0].observedCustomCode, 7003);
+  assert.equal(annotatedReport.scenarios[0].observedErrorMessage, "ProtocolPaused");
+  assert.equal(verifyNegativeMatrixReport(annotatedReport).scenarios[0].observedCustomCode, 7003);
+
+  const badCode = makeAll11NegativeResults();
+  badCode[0].observedCustomCode = -1;
+  assert.throws(
+    () =>
+      buildNegativeMatrixReport({
+        results: badCode,
+        genesisHash: GENESIS_HASH,
+        forkSlot: FORK_SLOT,
+      }),
+    (err) => err instanceof NegativeMatrixError && err.code === "invalid-custom-code",
   );
 });
 
@@ -474,5 +579,36 @@ test("Stage 15 Evidence Bundle Verifier: passes valid bundle and rejects tamperi
   assert.throws(
     () => verifyM1EvidenceBundle(leaky.dir),
     (err) => err instanceof EvidenceBundleError && err.code === "secret-leak-detected",
+  );
+
+  // Leaked secret in an unmanifested companion file (e.g. 06-review/*.md) also fails closed
+  const unmanifestedLeak = buildCompleteBundleDir();
+  mkdirSync(join(unmanifestedLeak.dir, "06-review"), { recursive: true });
+  writeFileSync(
+    join(unmanifestedLeak.dir, "06-review", "notes.md"),
+    "rpc=https://mainnet.helius-rpc.com/?api-key=leaked-in-unmanifested\n",
+    "utf8",
+  );
+  assert.throws(
+    () => verifyM1EvidenceBundle(unmanifestedLeak.dir),
+    (err) => err instanceof EvidenceBundleError && err.code === "secret-leak-detected",
+  );
+
+  // Cross-file artifact hash mismatch fails closed when stage_08_snapshot.json is manifested
+  const crossMismatch = buildCompleteBundleDir();
+  const snapBody = JSON.stringify({ merkle_root: ROOT_HEX }) + "\n";
+  writeFileSync(join(crossMismatch.dir, "stage_08_snapshot.json"), snapBody, "utf8");
+  crossMismatch.manifest.files.push({
+    path: "stage_08_snapshot.json",
+    sha256: sha256Hex(Buffer.from(snapBody, "utf8")),
+  });
+  writeFileSync(
+    join(crossMismatch.dir, "bundle_manifest.json"),
+    JSON.stringify(crossMismatch.manifest, null, 2) + "\n",
+    "utf8",
+  );
+  assert.throws(
+    () => verifyM1EvidenceBundle(crossMismatch.dir),
+    (err) => err instanceof EvidenceBundleError && err.code === "artifact-hash-mismatch",
   );
 });

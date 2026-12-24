@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "gy-m1-stage6-rpc-v2",
+  "runId": "M1-RUN-2026-12-23-06",
+  "genesisHash": "c2786cWnPLmTXiaLqrK4yGuQpYUdz7J2azydMurQrnf",
+  "timestampIso": "2026-12-23T07:47:01.877Z",
+  "slot": 484881460,
+  "requestTimestamps": [
+    "2026-12-23T07:47:01.868Z",
+    "2026-12-23T07:47:01.871Z",
+    "2026-12-23T07:47:01.877Z",
+    "2026-12-23T07:47:01.879Z",
+    "2026-12-23T07:47:01.882Z"
+  ],
+  "responseSlots": [
+    484881460,
+    484881460,
+    484881460,
+    484881460,
+    484881460
+  ],
+  "d01AmmInfo": {
+    "poolAddress": "EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS",
+    "ammInfoSha256": "b63a42aa6b6a2e1c06fa9b04743bc7fd94256d3c61d9b4eb9d99de7edcfd1beb",
+    "coinMint": "6CAtDdqiY8QmB7NBneT9fNoG2mYQPWrAhTo6A5X1Gxws",
+    "pcMint": "So11111111111111111111111111111111111111112",
+    "lpMint": "DPYCSBmFzHgkVKKCDU3KZvkWpPzctWEajiKCPzUC3sNY",
+    "d01Verified": true
+  },
+  "lpMintOwner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "token2022AccountCount": 0,
+  "uncxMarkerNull": true,
+  "uncxMarkerRawSha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+  "uncxCount": 0,
+  "uncxRawSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "sfCount": 0,
+  "sfRawSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "preflightSnapshotSha256": "0316676db2795d69bb738bf12e9e783864605a0a22a3d6a518f77da959893a0e"
+}

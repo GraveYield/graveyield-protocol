@@ -1,0 +1,10 @@
+{
+  "dustMemecoinLamports": "58152133858279",
+  "lpBucketBeforeLamports": "913207",
+  "lpBucketAfterLamports": "913207",
+  "sweepExecuted": true,
+  "sweepSignature": "5ipfCXeguukWTc3cMVt8fFHYPPaD5Gt8iKneuYfThVCyUhV5PQSbT8BdGkQM2XHbePcR7QYAwGL22syhbe6nWzFV",
+  "protocolTreasuryAta": "AhUMqhaytUMp1HBexDMxuiugQNAuEzAAWcexoobiCnxG",
+  "vaultAtaClosed": true,
+  "receiptRecordedSweep": true
+}

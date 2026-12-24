@@ -1,0 +1,9 @@
+{
+  "runId": "M1-RUN-2026-12-23-06",
+  "screeningBundleRelPath": "03-reconciliation/gy-locker-screening-M1-RUN-2026-12-23-06.json",
+  "frozenScreeningSha256": "317b195b55b1f7721de506eb9044ba3c9fab0067d116d79fc090994b67e8bc28",
+  "frozenScreeningByteLength": 3902,
+  "evidenceBundleDigestSha256": "9a20c55f56140ef7f92a32051bf49d377679a0cf859f0eef6fe47f5615f2eb7a",
+  "rb05ProcedureSha256": "da6da326e4c923ca5a4565b4df60b814a6bfa6f0ee5438bde6161b9d90b5783f",
+  "inventorySha256": "38f0ab862019aa6b99b4d0d391974f8fc5d8fea0758d0f0ad0230bef3f21ee01"
+}
