@@ -169,12 +169,14 @@ export function buildEd25519VerifyInstruction(opts: {
   if (messageAddressOffset < 0 || messageAddressOffset > 0xffff) {
     throw new Error("messageAddressOffset out of range");
   }
-  // The (offset, size) pair must be one of the two canonical attestation
-  // spans: C1 (72, 112) or C2 (152, 168 — see launchPriceAttestation.ts).
-  // Anything else would sign bytes the scanner will not read as `params.msg`.
+  // The (offset, size) pair must be one of the three canonical attestation
+  // spans: C1 (72, 112), C2 (152, 168 — launchPriceAttestation.ts), or
+  // GY_SNAP1 (128, 192 — snapshotAttestation.ts / P1.3).
+  // Anything else would sign bytes the target program will not verify.
   const canonicalSpan =
     (messageAddressOffset === IX_DATA_MSG_OFFSET && opts.message.length === ATTESTATION_MSG_LEN) ||
-    (messageAddressOffset === 152 && opts.message.length === 168);
+    (messageAddressOffset === 152 && opts.message.length === 168) ||
+    (messageAddressOffset === 128 && opts.message.length === 192);
   if (!canonicalSpan) {
     throw new Error("message length must match the canonical span for messageAddressOffset");
   }

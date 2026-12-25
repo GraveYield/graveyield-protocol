@@ -156,11 +156,14 @@ export interface VaultConfigFields {
   timelockSeconds?: bigint;
   emergencyPaused?: boolean;
   bump?: number;
+  snapshotOracle?: PublicKey;
+  minLpBurnBps?: number;
 }
 
 export function encodeVaultConfig(fields: VaultConfigFields = {}): Uint8Array {
+  const authority = fields.authority ?? key(0x01);
   const w = new ByteWriter();
-  w.pubKey(fields.authority ?? key(0x01))
+  w.pubKey(authority)
     .pubKey(fields.pendingAuthority ?? PublicKey.default)
     .i64(fields.pendingAuthorityEta ?? 0n)
     .u16(fields.lpHolderShareBps ?? 4_000)
@@ -171,7 +174,10 @@ export function encodeVaultConfig(fields: VaultConfigFields = {}): Uint8Array {
     .u64(fields.jupiterDustThresholdLamports ?? 666_666n)
     .i64(fields.timelockSeconds ?? 259_200n)
     .bool(fields.emergencyPaused ?? false)
-    .u8(fields.bump ?? 251);
+    .u8(fields.bump ?? 251)
+    .pubKey(fields.snapshotOracle ?? authority)
+    .u16(fields.minLpBurnBps ?? 100)
+    .bytes(new Uint8Array(62));
   return w.build(AccountDisc.ProtocolConfig);
 }
 

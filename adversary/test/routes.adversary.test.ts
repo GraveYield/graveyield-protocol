@@ -40,6 +40,7 @@ const baseSalvageOpts = () => ({
   lpTotalSupplyAtSnapshot: 1_000_000n,
   salvorLpAmount: 1_000n,
   minQuoteOutputLamports: 0n,
+  snapshotMsg: new Uint8Array(192).fill(1),
   jupiterRouteData: new Uint8Array(0),
   jupiterRouteAccountsLen: 0,
   raydiumV4RemainingAccounts: fakeAccounts(13),
@@ -58,6 +59,11 @@ describe("ADV-RT — malformed routes & CPI contracts", () => {
       () => buildSalvagePoolIx({ ...opts, lpSnapshotMerkleRoot: new Uint8Array(33) }),
       /lpSnapshotMerkleRoot must be 32 bytes/,
     );
+    assert.throws(
+      () => buildSalvagePoolIx({ ...opts, snapshotMsg: new Uint8Array(191) }),
+      /snapshotMsg must be 192 bytes/,
+      "truncated GY_SNAP1 attestation must not reach the wire",
+    );
   });
 
   test("ADV-RT-02: Raydium remaining_accounts must be exactly 13", () => {
@@ -73,7 +79,7 @@ describe("ADV-RT — malformed routes & CPI contracts", () => {
     );
     // The honest shape builds.
     const ix = buildSalvagePoolIx(opts);
-    assert.equal(ix.keys.length, 21 + 13); // 21 named accounts + 13 remaining
+    assert.equal(ix.keys.length, 23 + 13); // 23 named accounts (incl. P1.3 sysvars) + 13 remaining
   });
 
   test("ADV-RT-03: a truncated Jupiter route account list is refused", () => {
@@ -91,14 +97,14 @@ describe("ADV-RT — malformed routes & CPI contracts", () => {
     );
     // Declared-zero routes with no accounts are the honest no-swap shape.
     const ix = buildSalvagePoolIx(opts);
-    assert.equal(ix.keys.length, 34);
+    assert.equal(ix.keys.length, 36);
   });
 
   test("ADV-CPI-05: the CPI targets are pinned in the wire format itself", () => {
     // Build the 13 remaining accounts with the CANONICAL helper, then
     // assert the pins. Named-account layout (salvagePool.ts): slot 8 =
-    // amm program, slot 9 = Jupiter v6 program, slots 21..33 = the 13
-    // Raydium accounts, of which slot 21 (ra_idx 0) is the AMM authority.
+    // amm program, slot 9 = Jupiter v6 program, slots 21..22 = P1.3 sysvars,
+    // slots 23..35 = the 13 Raydium accounts, of which slot 23 is AMM authority.
     const canon13 = raydiumV4RemainingAccounts(
       { coinVault: key("cv"), pcVault: key("pv") },
       {
@@ -120,7 +126,7 @@ describe("ADV-RT — malformed routes & CPI contracts", () => {
       "the swap leg's program account is the pinned Jupiter v6 address",
     );
     assert.ok(
-      ix.keys[21]?.pubkey.equals(RAYDIUM_V4_AMM_AUTHORITY),
+      ix.keys[23]?.pubkey.equals(RAYDIUM_V4_AMM_AUTHORITY),
       "CPI remaining_accounts[0] is the real Raydium V4 AMM authority",
     );
     // The named slots are structurally immune to caller input: even a

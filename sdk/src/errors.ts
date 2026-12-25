@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // GraveYield program error decoding — full mirror of
-// `docs/error_codes.md` (last verified 2026-05-16 against both
-// `errors.rs` files at Phase 1.4). Anchor custom errors surface as
+// `docs/error_codes.md` (verified against both `errors.rs` files at
+// Phase 1 `P1.7` / `DR-015`). Anchor custom errors surface as
 // `InstructionError::Custom(code)` in transaction logs:
 //
 //     "custom program error: 0x1770"  (GraveScanner Unauthorized = 6000)
@@ -13,7 +13,7 @@
 
 /** A decoded GraveYield program error. */
 export interface DecodedGraveYieldError {
-  /** Numeric code as emitted on chain (6000–6034 scanner, 7000–7021 vault). */
+  /** Numeric code as emitted on chain (6000–6037 scanner, 7000–7033 vault). */
   code: number;
   /** Lowercase hex form, e.g. `0x1770`. */
   hex: string;
@@ -32,7 +32,7 @@ interface ErrorMeta {
 }
 
 const ERROR_TABLE: Record<number, ErrorMeta> = {
-  // ===== GraveScanner (6000-6034) =====
+  // ===== GraveScanner (6000-6037) =====
   6000: {
     program: "GraveScanner",
     name: "Unauthorized",
@@ -66,7 +66,8 @@ const ERROR_TABLE: Record<number, ErrorMeta> = {
   6006: {
     program: "GraveScanner",
     name: "InvariantViolation",
-    description: "ProtocolConfig update violates a locked invariant.",
+    description:
+      "ProtocolConfig init/update violates a locked invariant (Mainnet threshold floors, timelock bounds, non-zero authority/oracles, or no-op toggle/update).",
   },
   6007: {
     program: "GraveScanner",
@@ -116,7 +117,8 @@ const ERROR_TABLE: Record<number, ErrorMeta> = {
   6019: {
     program: "GraveScanner",
     name: "CertTtlBelowMinimum",
-    description: "update_protocol_config rejected a cert_ttl_seconds below 600s.",
+    description:
+      "initialize / queue_config_update / execute_config_update rejected a cert_ttl_seconds below 600s.",
   },
   6020: {
     program: "GraveScanner",
@@ -196,8 +198,24 @@ const ERROR_TABLE: Record<number, ErrorMeta> = {
     description:
       "Phase 2 re-run while EligibilityCert is still live — wait for TTL then reissue in place.",
   },
+  6035: {
+    program: "GraveScanner",
+    name: "TimelockNotElapsed",
+    description:
+      "Queued config update or pending authority transfer cannot execute before its 72h+ timelock ETA.",
+  },
+  6036: {
+    program: "GraveScanner",
+    name: "AuthorityTransferPending",
+    description: "A pending authority transfer is already active; cancel or accept it first.",
+  },
+  6037: {
+    program: "GraveScanner",
+    name: "NoPendingAuthorityTransfer",
+    description: "No pending authority transfer exists to accept or cancel.",
+  },
 
-  // ===== GraveVault (7000-7021) =====
+  // ===== GraveVault (7000-7033) =====
   7000: {
     program: "GraveVault",
     name: "Unauthorized",
@@ -236,7 +254,8 @@ const ERROR_TABLE: Record<number, ErrorMeta> = {
   7007: {
     program: "GraveVault",
     name: "SlippageExceeded",
-    description: "Slippage on the Jupiter swap leg exceeded the configured maximum.",
+    description:
+      "Slippage on the Jupiter swap leg exceeded the configured maximum, or max_slippage_bps outside 1..=1_000.",
   },
   7008: {
     program: "GraveVault",
@@ -271,7 +290,8 @@ const ERROR_TABLE: Record<number, ErrorMeta> = {
   7014: {
     program: "GraveVault",
     name: "TimelockNotElapsed",
-    description: "Timelock window has not yet elapsed for a queued parameter change (reserved).",
+    description:
+      "Timelock window (72h+ floor) has not yet elapsed for execute_config_update or accept_authority.",
   },
   7015: {
     program: "GraveVault",
@@ -308,14 +328,117 @@ const ERROR_TABLE: Record<number, ErrorMeta> = {
     name: "DustAlreadySwept",
     description: "sweep_dust already ran for this pool — one-shot by design.",
   },
+  7022: {
+    program: "GraveVault",
+    name: "InvariantViolation",
+    description:
+      "On-chain invariant violated (no-op pause/update, invalid timelock/min_lp_burn_bps, default authority/oracle, zero/self treasury withdraw).",
+  },
+  7023: {
+    program: "GraveVault",
+    name: "SnapshotAttestationMissing",
+    description: "salvage_pool was not immediately preceded by an ed25519_program verify ix.",
+  },
+  7024: {
+    program: "GraveVault",
+    name: "InvalidSnapshotAttestationOffsets",
+    description:
+      "Snapshot attestation precompile offsets malformed, CPI-wrapper detected, or embedded bytes mismatch.",
+  },
+  7025: {
+    program: "GraveVault",
+    name: "SnapshotOracleMismatch",
+    description: "Snapshot attestation signer does not match ProtocolConfig.snapshot_oracle.",
+  },
+  7026: {
+    program: "GraveVault",
+    name: "SnapshotAttestationBindingMismatch",
+    description:
+      "GY_SNAP1 snapshot attestation failed domain, pool, AMM, LP mint, root, supply, or burn-floor binding.",
+  },
+  7027: {
+    program: "GraveVault",
+    name: "SnapshotAttestationStale",
+    description: "Snapshot attestation issued_slot aged out of SlotHashes (~512-slot window).",
+  },
+  7028: {
+    program: "GraveVault",
+    name: "SnapshotAttestationSlotHashMismatch",
+    description: "Snapshot attestation slot_hash does not match SlotHashes for issued_slot.",
+  },
+  7029: {
+    program: "GraveVault",
+    name: "SnapshotAttestationSlotInvalid",
+    description: "Snapshot attestation issued_slot is zero or in the future.",
+  },
+  7030: {
+    program: "GraveVault",
+    name: "InsufficientLpBurn",
+    description:
+      "salvor_lp_amount is below max(ceil(supply * min_lp_burn_bps / 10_000).max(1), attested_min_lp_burn_amount).",
+  },
+  7031: {
+    program: "GraveVault",
+    name: "InsufficientTreasuryBalance",
+    description:
+      "withdraw_protocol_treasury would dip protocol_treasury below the 0-byte rent-exempt minimum.",
+  },
+  7032: {
+    program: "GraveVault",
+    name: "AuthorityTransferPending",
+    description: "A pending authority transfer is already active; cancel or accept it first.",
+  },
+  7033: {
+    program: "GraveVault",
+    name: "NoPendingAuthorityTransfer",
+    description: "No pending authority transfer exists to accept or cancel.",
+  },
 };
 
-/** Decode a program error from a thrown transaction/log object. Returns `undefined` if the input is not a recognized GraveYield custom error. */
-export function decodeGraveYieldError(err: unknown): DecodedGraveYieldError | undefined {
+/** Safe JSON stringifier that converts `bigint` values to decimal strings (web3.js v3 compatibility). */
+export function safeJsonStringify(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) => (typeof v === "bigint" ? v.toString() : v));
+}
+
+/**
+ * Extract a program custom error code from either a structured web3.js
+ * `InstructionError` object (`{ InstructionError: [index, { Custom: n }] }`,
+ * handling both `number` and `bigint` codes in `@solana/web3.js` 3.x) or a
+ * log/error message string containing `custom program error: 0x...`.
+ */
+export function extractCustomErrorCode(err: unknown): number | null {
+  if (typeof err === "object" && err !== null) {
+    const inner = (err as Record<string, unknown>)["InstructionError"];
+    if (Array.isArray(inner) && inner.length >= 2) {
+      let node: unknown = inner[1];
+      for (let depth = 0; depth < 4 && typeof node === "object" && node !== null; depth++) {
+        const rec = node as Record<string, unknown>;
+        const custom = rec["Custom"];
+        if (typeof custom === "number" && Number.isSafeInteger(custom)) return custom;
+        if (typeof custom === "bigint") {
+          const n = Number(custom);
+          if (Number.isSafeInteger(n)) return n;
+        }
+        const nested = rec["InstructionError"];
+        if (Array.isArray(nested) && nested.length >= 2) {
+          node = nested[1];
+          continue;
+        }
+        break;
+      }
+    }
+  }
   const s = String((err as { message?: string; stack?: string } | undefined)?.message ?? err);
   const m = /custom program error: 0x([0-9a-fA-F]+)/.exec(s);
-  if (!m || !m[1]) return undefined;
-  return decodeGraveYieldErrorCode(parseInt(m[1], 16));
+  if (!m || !m[1]) return null;
+  return parseInt(m[1], 16);
+}
+
+/** Decode a program error from a thrown transaction/log/structured RPC error object. Returns `undefined` if the input is not a recognized GraveYield custom error. */
+export function decodeGraveYieldError(err: unknown): DecodedGraveYieldError | undefined {
+  const code = extractCustomErrorCode(err);
+  if (code === null) return undefined;
+  return decodeGraveYieldErrorCode(code);
 }
 
 /** Decode a program error from a numeric code (e.g. 6000, 7007). */

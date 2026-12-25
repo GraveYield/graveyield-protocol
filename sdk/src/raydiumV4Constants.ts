@@ -40,3 +40,8 @@ export const SYSTEM_PROGRAM_ID = new PublicKey("11111111111111111111111111111111
 export const COMPUTE_BUDGET_PROGRAM_ID = new PublicKey(
   "ComputeBudget111111111111111111111111111111",
 );
+
+/** Mainnet UNCX Network Raydium AMM V4 LP locker program (mirrors grave-scanner locker.rs). */
+export const UNCX_RAYDIUM_V4_LOCKER_PROGRAM_ID = new PublicKey(
+  "GsSCS3vPWrtJ5Y9aEVVT65fmrex5P5RGHXdZvsdbWgfo",
+);

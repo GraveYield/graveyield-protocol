@@ -14,10 +14,12 @@
 import { PublicKey } from "@solana/web3.js";
 
 import { findProgramAddressSync } from "./web3compat.js";
+import { UNCX_RAYDIUM_V4_LOCKER_PROGRAM_ID } from "./raydiumV4Constants.js";
 
 // ----------------------------------------------------------------- scanner
 
 const SCANNER_PROTOCOL_CONFIG_SEED = Buffer.from("protocol_config", "utf8");
+const PENDING_CONFIG_UPDATE_SEED = Buffer.from("pending_config_update", "utf8");
 const ELIGIBILITY_ANCHOR_SEED = Buffer.from("eligibility_anchor", "utf8");
 const ELIGIBILITY_CERT_SEED = Buffer.from("eligibility_cert", "utf8");
 const LAUNCH_PRICE_SEED = Buffer.from("launch_price", "utf8");
@@ -156,5 +158,32 @@ export function vaultSolHoldingPda(vaultProgramId: PublicKey, poolAddress: Publi
 // on-chain adapter's job). We only expose the seed strings so the SDK
 // can call `getProgramAccounts` against UNCX if an operator wants a
 // preflight check.
+
+/** GraveScanner PendingConfigUpdate PDA — singleton under `["pending_config_update"]`. */
+export function scannerPendingConfigUpdatePda(scannerProgramId: PublicKey): PublicKey {
+  const [pda] = findProgramAddressSync([PENDING_CONFIG_UPDATE_SEED], scannerProgramId);
+  return pda;
+}
+
+/** GraveVault PendingConfigUpdate PDA — singleton under `["pending_config_update"]`. */
+export function vaultPendingConfigUpdatePda(vaultProgramId: PublicKey): PublicKey {
+  const [pda] = findProgramAddressSync([PENDING_CONFIG_UPDATE_SEED], vaultProgramId);
+  return pda;
+}
+
+/**
+ * UNCX Raydium AMM V4 per-pool lock marker PDA — `["global_lp_tracker", pool_address]`
+ * under the UNCX locker program (mirrors `grave-scanner/src/adapters/locker.rs`).
+ */
+export function uncxLpTrackerPda(
+  poolAddress: PublicKey,
+  uncxProgramId: PublicKey = UNCX_RAYDIUM_V4_LOCKER_PROGRAM_ID,
+): PublicKey {
+  const [pda] = findProgramAddressSync(
+    [UNCX_LP_TRACKER_SEED, poolAddress.toBytes()],
+    uncxProgramId,
+  );
+  return pda;
+}
 
 export const UNCX_LP_TRACKER_SEED = Buffer.from("global_lp_tracker", "utf8");

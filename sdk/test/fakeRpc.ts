@@ -7,7 +7,7 @@
 import { PublicKey, type AccountInfo, type Connection } from "@solana/web3.js";
 import { AccountDisc, RAYDIUM_V4_AMM_INFO_SIZE, writer } from "../src/index.js";
 
-/** Encode a GraveScanner ProtocolConfig account (layout: accountDecoders.ts). */
+/** Encode a GraveScanner ProtocolConfig account (exact 252B on-chain layout). */
 export function encodeScannerConfig(opts: {
   authority: PublicKey;
   inactivitySeconds?: bigint;
@@ -19,8 +19,9 @@ export function encodeScannerConfig(opts: {
   activityOracle: PublicKey;
   launchPriceOracle: PublicKey;
   paused?: boolean;
+  timelockSeconds?: bigint;
 }): Uint8Array {
-  return writer(8 + 32 + 32 + 8 + 8 + 2 + 8 + 8 + 8 + 8 + 1 + 32 + 32 + 1)
+  return writer(8 + 32 + 32 + 8 + 8 + 2 + 8 + 8 + 8 + 8 + 1 + 32 + 32 + 1 + 8 + 56)
     .bytes(AccountDisc.ProtocolConfig)
     .bytes(opts.authority.toBytes())
     .bytes(PublicKey.default.toBytes()) // pendingAuthority
@@ -35,16 +36,21 @@ export function encodeScannerConfig(opts: {
     .bytes(opts.activityOracle.toBytes())
     .bytes(opts.launchPriceOracle.toBytes())
     .u8(255) // bump
+    .i64(opts.timelockSeconds ?? 259_200n) // timelockSeconds (P1.7)
+    .bytes(new Uint8Array(56)) // _reserved
     .done();
 }
 
-/** Encode a GraveVault ProtocolConfig account (layout: accountDecoders.ts). */
+/** Encode a GraveVault ProtocolConfig account (exact 210B on-chain layout). */
 export function encodeVaultConfig(opts: {
   authority: PublicKey;
   maxPriorityFeeCeilingLamports?: bigint;
   paused?: boolean;
+  snapshotOracle?: PublicKey;
+  minLpBurnBps?: number;
+  timelockSeconds?: bigint;
 }): Uint8Array {
-  return writer(8 + 32 + 32 + 8 + 2 + 2 + 2 + 8 + 2 + 8 + 8 + 1 + 1)
+  return writer(8 + 32 + 32 + 8 + 2 + 2 + 2 + 8 + 2 + 8 + 8 + 1 + 1 + 32 + 2 + 62)
     .bytes(AccountDisc.ProtocolConfig)
     .bytes(opts.authority.toBytes())
     .bytes(PublicKey.default.toBytes()) // pendingAuthority
@@ -55,9 +61,12 @@ export function encodeVaultConfig(opts: {
     .u64(opts.maxPriorityFeeCeilingLamports ?? 1_000_000_000n)
     .u16(300) // maxSlippageBps
     .u64(666_666n) // jupiterDustThresholdLamports
-    .i64(259_200n) // timelockSeconds
+    .i64(opts.timelockSeconds ?? 259_200n) // timelockSeconds
     .bool(opts.paused ?? false)
     .u8(255) // bump
+    .bytes((opts.snapshotOracle ?? opts.authority).toBytes()) // snapshotOracle (P1.3)
+    .u16(opts.minLpBurnBps ?? 100) // minLpBurnBps (P1.3)
+    .bytes(new Uint8Array(62)) // _reserved
     .done();
 }
 
