@@ -45,8 +45,9 @@ pub const ALL_CRITERIA_MASK: u8 = CRITERION_INACTIVITY
 ///
 /// Price fields use Q64.64 fixed-point representation — `quote_per_base`
 /// = `(quote_reserve as u128) << 64 / (base_reserve as u128)`. The
-/// `current_tvl_lamports` is the residual quote-side value of the pool
-/// expressed in lamports (or USDC base units for stable-quote pools).
+/// `current_tvl_lamports` is the residual WSOL quote-side value of the pool
+/// expressed in lamports (v1.0 enforces WSOL quote; stable-quote pools are
+/// v1.1 scope).
 #[derive(Clone, Copy, Debug)]
 pub struct CriteriaInputs {
     /// Last on-chain swap timestamp (unix seconds).
@@ -57,7 +58,8 @@ pub struct CriteriaInputs {
     pub launch_price_q64x64: u128,
     /// Current pool price as quote-per-base in Q64.64.
     pub current_price_q64x64: u128,
-    /// Total residual TVL of the pool in lamports (or quote base units).
+    /// Total residual TVL of the pool in WSOL lamports (v1.0; non-WSOL quote
+    /// pools are v1.1 scope).
     pub current_tvl_lamports: u64,
     /// Outstanding LP token supply.
     pub lp_supply: u64,

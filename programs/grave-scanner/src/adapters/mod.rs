@@ -43,15 +43,16 @@ pub mod raydium_v4;
 /// instruction params.
 #[derive(Clone, Copy, Debug)]
 pub struct PoolData {
-    /// Base-side reserves (the memecoin / measured token).
+    /// Base-side reserves (the non-WSOL memecoin / measured token).
     pub base_reserve: u64,
-    /// Quote-side reserves (typically lamports of SOL or base units of USDC).
+    /// Quote-side reserves (WSOL lamports in v1.0, normalized across both
+    /// `coin=WSOL` and `pc=WSOL` Raydium V4 orientations for C2 and C3).
     pub quote_reserve: u64,
     /// Outstanding LP token supply. Used for Criterion 4.
     pub lp_supply: u64,
-    /// Mint of the base token.
+    /// Mint of the base (non-WSOL) token.
     pub base_mint: Pubkey,
-    /// Mint of the quote token.
+    /// Mint of the quote token (`WSOL_MINT` in v1.0).
     pub quote_mint: Pubkey,
     /// LP mint — needed for the Criterion 5 locker check.
     pub lp_mint: Pubkey,
@@ -59,7 +60,8 @@ pub struct PoolData {
 
 impl PoolData {
     /// Compute the current price as quote-per-base in Q64.64 fixed-point.
-    /// Returns `Err(MathOverflow)` on degenerate inputs (zero base reserves).
+    /// Returns `Err(PoolDataParseError)` on zero base reserves (and
+    /// `Err(MathOverflow)` on arithmetic overflow).
     pub fn current_price_q64x64(&self) -> Result<u128> {
         require!(self.base_reserve > 0, GraveScannerError::PoolDataParseError);
         let scaled = (self.quote_reserve as u128)

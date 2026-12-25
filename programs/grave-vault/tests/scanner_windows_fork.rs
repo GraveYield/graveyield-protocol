@@ -59,8 +59,9 @@
 
 use std::str::FromStr;
 
-use anchor_lang::AccountDeserialize;
-use grave_scanner::state::ProtocolConfig as ScannerProtocolConfig;
+use anchor_lang::{AccountDeserialize, AccountSerialize};
+use grave_scanner::constants::WSOL_MINT;
+use grave_scanner::state::{EligibilityCert, LaunchPrice, ProtocolConfig as ScannerProtocolConfig};
 use grave_vault::constants::RAYDIUM_V4_PROGRAM_ID;
 use solana_program_test::{
     processor, BanksClient, BanksClientError, ProgramTest, ProgramTestContext,
@@ -99,6 +100,8 @@ fn uncx_locker_id() -> Pubkey {
 
 // Error codes asserted by the tests (grave-scanner errors.rs).
 const ERR_UNAUTHORIZED: u32 = 6000;
+const ERR_POOL_NOT_ELIGIBLE: u32 = 6001;
+const ERR_UNSUPPORTED_AMM: u32 = 6003;
 const ERR_INVARIANT_VIOLATION: u32 = 6006;
 const ERR_PROTOCOL_PAUSED: u32 = 6010;
 const ERR_ANCHOR_NOT_STALE: u32 = 6018;
@@ -189,6 +192,10 @@ impl ScannerEnv {
         assert_eq!(read_pubkey(&pool_acct.data, AMM_COIN_VAULT_OFF), coin_vault);
         assert_eq!(read_pubkey(&pool_acct.data, AMM_PC_VAULT_OFF), pc_vault);
 
+        Self::from_parts(pool, coin_vault, pc_vault, lp_mint)
+    }
+
+    fn from_parts(pool: Pubkey, coin_vault: Pubkey, pc_vault: Pubkey, lp_mint: Pubkey) -> Self {
         let (cert_pda, _) = Pubkey::find_program_address(
             &[
                 b"eligibility_cert",
@@ -254,9 +261,21 @@ const SCANNER_POOL_ACCOUNTS: [&str; 7] = [
     "wsol_mint",
 ];
 
+const ORIENTATION_POOL_ACCOUNTS: [&str; 6] = [
+    "pool",
+    "coin_vault",
+    "pc_vault",
+    "lp_mint",
+    "coin_mint",
+    "pc_mint",
+];
+
 struct Boot {
     pt: Option<ProgramTest>,
     env: ScannerEnv,
+    /// Optional second mainnet pool with canonical `pc == WSOL` orientation
+    /// (loaded from `manifest["orientation_pool"]` when present).
+    env2: Option<ScannerEnv>,
     salvor: Keypair,
     /// The registered evidence authority (= config authority at boot).
     oracle: Keypair,
@@ -283,6 +302,15 @@ fn build_genesis(salvor: Keypair, oracle: Keypair) -> Option<Boot> {
         pt.add_account(k, a);
     }
 
+    let env2 = manifest.get("orientation_pool").map(|section| {
+        let env2 = ScannerEnv::load(section);
+        for name in ORIENTATION_POOL_ACCOUNTS {
+            let (k, a) = load_real_account(&section["accounts"], name);
+            pt.add_account(k, a);
+        }
+        env2
+    });
+
     pt.add_account(
         salvor.pubkey(),
         Account {
@@ -307,6 +335,7 @@ fn build_genesis(salvor: Keypair, oracle: Keypair) -> Option<Boot> {
     Some(Boot {
         pt: Some(pt),
         env,
+        env2,
         salvor,
         oracle,
     })
@@ -634,22 +663,48 @@ fn expect_custom(err: BanksClientError, want: u32, ctx: &str) {
     }
 }
 
-/// Reads the oracle-signed C2 baseline (pool facts + price) and records the
-/// LaunchPrice PDA — the preconditions every Phase 2 test needs.
-async fn record_c2(ctx: &mut ProgramTestContext, boot: &Boot) {
+/// Derives WSOL-normalized `(base_mint, quote_mint, base_reserve, quote_reserve)`
+/// matching `grave_scanner::adapters::raydium_v4::parse` (P1.2): `quote` is
+/// always WSOL, `base` is always the non-WSOL memecoin.
+async fn oriented_pool_facts(
+    client: &mut BanksClient,
+    env: &ScannerEnv,
+) -> (Pubkey, Pubkey, u64, u64) {
+    let pool_acct = acct(client, &env.pool).await;
+    let coin_mint = read_pubkey(&pool_acct.data, AMM_COIN_MINT_OFF);
+    let pc_mint = read_pubkey(&pool_acct.data, AMM_PC_MINT_OFF);
+    let coin_reserve = token_amount(&acct(client, &env.coin_vault).await);
+    let pc_reserve = token_amount(&acct(client, &env.pc_vault).await);
+    if coin_mint == WSOL_MINT && pc_mint != WSOL_MINT {
+        (pc_mint, coin_mint, pc_reserve, coin_reserve)
+    } else {
+        assert_eq!(pc_mint, WSOL_MINT, "fixture pool must have one WSOL side");
+        assert_ne!(
+            coin_mint, WSOL_MINT,
+            "fixture pool must not have two WSOL sides"
+        );
+        (coin_mint, pc_mint, coin_reserve, pc_reserve)
+    }
+}
+
+/// Reads the oracle-signed C2 baseline (WSOL-normalized pool facts + price)
+/// and records the `LaunchPrice` PDA for an arbitrary `ScannerEnv`.
+async fn record_c2_for_env(
+    ctx: &mut ProgramTestContext,
+    env: &ScannerEnv,
+    oracle: &Keypair,
+    salvor: &Keypair,
+) {
     let client = &mut ctx.banks_client;
-    let pool_acct = acct(client, &boot.env.pool).await;
-    let base_mint = read_pubkey(&pool_acct.data, AMM_COIN_MINT_OFF);
-    let quote_mint = read_pubkey(&pool_acct.data, AMM_PC_MINT_OFF);
-    let base_reserve = token_amount(&acct(client, &boot.env.coin_vault).await);
-    let quote_reserve = token_amount(&acct(client, &boot.env.pc_vault).await);
+    let (base_mint, quote_mint, base_reserve, quote_reserve) =
+        oriented_pool_facts(client, env).await;
     let current_price: u128 = ((quote_reserve as u128) << 64) / (base_reserve as u128);
     let launch_price = current_price * 200; // 99.5% collapse vs the baseline
 
     let (slot, _, ts) = read_clock(client).await;
     let c2 = c2_msg(
         &RAYDIUM_V4_PROGRAM_ID,
-        &boot.env.pool,
+        &env.pool,
         &base_mint,
         &quote_mint,
         slot,
@@ -658,17 +713,23 @@ async fn record_c2(ctx: &mut ProgramTestContext, boot: &Boot) {
         slot,
     );
     let c2_ix = record_launch_price_ix(
-        &boot.env,
+        env,
         &base_mint,
         &quote_mint,
         launch_price,
         &c2,
-        &boot.salvor.pubkey(),
+        &salvor.pubkey(),
     );
-    let c2_precompile = attestation_ix(&boot.oracle, &c2, 152, 1);
-    send(client, &boot.salvor, &[c2_precompile, c2_ix])
+    let c2_precompile = attestation_ix(oracle, &c2, 152, 1);
+    send(client, salvor, &[c2_precompile, c2_ix])
         .await
         .expect("record_launch_price failed");
+}
+
+/// Reads the oracle-signed C2 baseline (pool facts + price) and records the
+/// LaunchPrice PDA — the preconditions every Phase 2 test needs.
+async fn record_c2(ctx: &mut ProgramTestContext, boot: &Boot) {
+    record_c2_for_env(ctx, &boot.env, &boot.oracle, &boot.salvor).await;
 }
 
 // =====================================================================
@@ -1032,11 +1093,8 @@ async fn record_launch_price_is_oneshot() {
     // message — the init constraint rejects before the handler runs.
     {
         let client = &mut ctx.banks_client;
-        let pool_acct = acct(client, &boot.env.pool).await;
-        let base_mint = read_pubkey(&pool_acct.data, AMM_COIN_MINT_OFF);
-        let quote_mint = read_pubkey(&pool_acct.data, AMM_PC_MINT_OFF);
-        let base_reserve = token_amount(&acct(client, &boot.env.coin_vault).await);
-        let quote_reserve = token_amount(&acct(client, &boot.env.pc_vault).await);
+        let (base_mint, quote_mint, base_reserve, quote_reserve) =
+            oriented_pool_facts(client, &boot.env).await;
         let current_price: u128 = ((quote_reserve as u128) << 64) / (base_reserve as u128);
         let launch_price = current_price * 200;
         let (slot, _, ts) = read_clock(client).await;
@@ -1295,6 +1353,29 @@ fn scanner_update_collapse_bps_ix(bps: u16, authority: &Pubkey) -> Instruction {
     data.push(1); // price_collapse_bps: Some
     data.extend_from_slice(&bps.to_le_bytes());
     data.push(0); // min_tvl_lamports: None
+    data.push(0); // anchor_staleness_seconds: None
+    data.push(0); // lp_burn_dust_threshold: None
+    data.push(0); // cert_ttl_seconds: None
+    data.push(0); // activity_oracle: None
+    data.push(0); // launch_price_oracle: None
+    Instruction::new_with_bytes(
+        scanner_id(),
+        &data,
+        vec![
+            AccountMeta::new(scanner_config_pda(), false),
+            AccountMeta::new_readonly(*authority, true),
+        ],
+    )
+}
+
+/// `update_protocol_config` with ONLY `min_tvl_lamports` set (every other
+/// Option field = None). Wire order mirrors `UpdateProtocolConfigParams`.
+fn scanner_update_min_tvl_ix(min_tvl_lamports: u64, authority: &Pubkey) -> Instruction {
+    let mut data = anchor_disc("update_protocol_config").to_vec();
+    data.push(0); // inactivity_seconds: None
+    data.push(0); // price_collapse_bps: None
+    data.push(1); // min_tvl_lamports: Some
+    data.extend_from_slice(&min_tvl_lamports.to_le_bytes());
     data.push(0); // anchor_staleness_seconds: None
     data.push(0); // lp_burn_dust_threshold: None
     data.push(0); // cert_ttl_seconds: None
@@ -1827,12 +1908,9 @@ async fn p1_1_ed25519_cpi_spoof_wrapper_reverts_6025() {
     let slot0 = read_clock(&mut ctx.banks_client).await.0;
     ctx.warp_to_slot(slot0 + 1).expect("warp to usable slot");
 
-    // Read real pool mints/reserves to construct realistic forged payloads.
-    let pool_acct = acct(&mut ctx.banks_client, &boot.env.pool).await;
-    let base_mint = read_pubkey(&pool_acct.data, AMM_COIN_MINT_OFF);
-    let quote_mint = read_pubkey(&pool_acct.data, AMM_PC_MINT_OFF);
-    let base_reserve = token_amount(&acct(&mut ctx.banks_client, &boot.env.coin_vault).await);
-    let quote_reserve = token_amount(&acct(&mut ctx.banks_client, &boot.env.pc_vault).await);
+    // Read real pool mints/reserves (WSOL-normalized) to construct realistic forged payloads.
+    let (base_mint, quote_mint, base_reserve, quote_reserve) =
+        oriented_pool_facts(&mut ctx.banks_client, &boot.env).await;
     let current_price: u128 = ((quote_reserve as u128) << 64) / (base_reserve as u128);
     let (slot, _, ts) = read_clock(&mut ctx.banks_client).await;
 
@@ -2127,4 +2205,685 @@ async fn p1_6_uncx_marker_dust_lamports_does_not_dos_evaluation() {
     assert_eq!(marker_after.lamports, DUST_LAMPORTS);
     assert_eq!(marker_after.owner, system_program::ID);
     assert!(marker_after.data.is_empty());
+}
+
+/// P1.2 (HIGH — WSOL orientation symmetry): proves against the real compiled
+/// `grave_scanner.so` SBF binary that:
+///   1. `record_launch_price` rejects inverted (`base == WSOL, quote != WSOL`),
+///      non-WSOL, and both-WSOL validly-signed attestations with `6003`
+///      (`UnsupportedAmm`) without creating/bricking the init-once `LaunchPrice`
+///      PDA;
+///   2. On real mainnet `SOL/USDC` (`coin == WSOL`, inverted orientation), C3
+///      `min_tvl_lamports` gates on the WSOL `coin_vault` reserve to the single
+///      lamport (`coin_reserve + 1` reverts `6001`, `coin_reserve` passes) and
+///      Phase 1 -> Phase 2 certifies with `base = USDC, quote = WSOL`;
+///   3. When `manifest["orientation_pool"]` is present (real mainnet `RAY/WSOL`,
+///      `pc == WSOL`, canonical orientation), C3 gates on `pc_vault` to the
+///      single lamport (`pc_reserve + 1` reverts `6001`, `pc_reserve` passes)
+///      and Phase 1 -> Phase 2 certifies symmetrically with `base = RAY,
+///      quote = WSOL`.
+#[tokio::test]
+async fn p1_2_wsol_orientation_symmetry_both_sides_and_exact_c3_boundary() {
+    let Some(boot) = build_genesis(Keypair::new(), Keypair::new()) else {
+        skip_or_fail!(
+            "required fork fixture grave_scanner.so missing — run scripts/build_fork_harness.sh for the explicit fork workflow"
+        );
+    };
+    let (mut ctx, boot) = start(boot).await;
+    let slot0 = read_clock(&mut ctx.banks_client).await.0;
+    ctx.warp_to_slot(slot0 + 1).expect("warp to usable slot");
+
+    // Verify pool 1 is real mainnet SOL/USDC (`coin == WSOL`, `pc != WSOL`).
+    let pool1_acct = acct(&mut ctx.banks_client, &boot.env.pool).await;
+    let coin_mint_1 = read_pubkey(&pool1_acct.data, AMM_COIN_MINT_OFF);
+    let pc_mint_1 = read_pubkey(&pool1_acct.data, AMM_PC_MINT_OFF);
+    let coin_reserve_1 = token_amount(&acct(&mut ctx.banks_client, &boot.env.coin_vault).await);
+    let pc_reserve_1 = token_amount(&acct(&mut ctx.banks_client, &boot.env.pc_vault).await);
+    assert_eq!(coin_mint_1, WSOL_MINT, "pool 1 must have coin == WSOL");
+    assert_ne!(pc_mint_1, WSOL_MINT, "pool 1 must have pc != WSOL");
+    assert_ne!(
+        coin_reserve_1, pc_reserve_1,
+        "pool 1 coin and pc reserves must differ to distinguish WSOL vs USDC units"
+    );
+
+    // --- Vector 1: mis-oriented & non-WSOL record_launch_price reverts 6003 ---
+    let (slot, _, ts) = read_clock(&mut ctx.banks_client).await;
+    let fake_a = Pubkey::new_unique();
+    let fake_b = Pubkey::new_unique();
+    let sample_price: u128 = 1u128 << 64;
+    for (label, bad_base, bad_quote) in [
+        ("inverted (base=WSOL, quote=USDC)", WSOL_MINT, pc_mint_1),
+        ("non-WSOL pair", fake_a, fake_b),
+        ("both-WSOL pair", WSOL_MINT, WSOL_MINT),
+    ] {
+        let bad_c2 = c2_msg(
+            &RAYDIUM_V4_PROGRAM_ID,
+            &boot.env.pool,
+            &bad_base,
+            &bad_quote,
+            slot,
+            ts,
+            sample_price,
+            slot,
+        );
+        let bad_ix = record_launch_price_ix(
+            &boot.env,
+            &bad_base,
+            &bad_quote,
+            sample_price,
+            &bad_c2,
+            &boot.salvor.pubkey(),
+        );
+        let bad_pre = attestation_ix(&boot.oracle, &bad_c2, 152, 1);
+        let err = send(&mut ctx.banks_client, &boot.salvor, &[bad_pre, bad_ix])
+            .await
+            .expect_err("mis-oriented or non-WSOL record_launch_price must revert 6003");
+        expect_custom(err, ERR_UNSUPPORTED_AMM, label);
+    }
+    assert!(
+        maybe_acct(&mut ctx.banks_client, &boot.env.launch_price_pda)
+            .await
+            .is_none(),
+        "rejected record_launch_price calls must leave init-once LaunchPrice PDA uncreated"
+    );
+
+    // --- Vector 2: real mainnet SOL/USDC (coin == WSOL) exact C3 + Phase 1/2 ---
+    record_c2_for_env(&mut ctx, &boot.env, &boot.oracle, &boot.salvor).await;
+    let lp1 = LaunchPrice::try_deserialize(
+        &mut &acct(&mut ctx.banks_client, &boot.env.launch_price_pda)
+            .await
+            .data[..],
+    )
+    .expect("pool 1 LaunchPrice must deserialize");
+    assert_eq!(lp1.base_mint, pc_mint_1);
+    assert_eq!(lp1.quote_mint, WSOL_MINT);
+
+    // 1 lamport above WSOL coin_vault reserve must fail C3 (6001).
+    send_multi(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[&boot.oracle],
+        &[scanner_update_min_tvl_ix(
+            coin_reserve_1.checked_add(1).expect("coin_reserve_1 + 1"),
+            &boot.oracle.pubkey(),
+        )],
+    )
+    .await
+    .expect("update min_tvl_lamports to coin_reserve_1 + 1");
+    {
+        let client = &mut ctx.banks_client;
+        let (slot, _, ts) = read_clock(client).await;
+        let (hash_slot, hash) = newest_slot_hash(client, slot).await;
+        let msg = c1_msg(
+            &RAYDIUM_V4_PROGRAM_ID,
+            &boot.env.pool,
+            ts - INACTIVITY_MARGIN_SECONDS - 1,
+            hash_slot,
+            &hash,
+        );
+        let precompile = attestation_ix(&boot.oracle, &msg, 72, 1);
+        let eval = evaluate_pool_ix(&boot.env, &msg, false, &boot.salvor.pubkey());
+        let err = send(client, &boot.salvor, &[precompile, eval])
+            .await
+            .expect_err("min_tvl = wsol_reserve + 1 must revert 6001");
+        expect_custom(err, ERR_POOL_NOT_ELIGIBLE, "pool 1 C3 wsol_reserve + 1");
+    }
+    assert!(
+        maybe_acct(&mut ctx.banks_client, &boot.env.anchor_pda)
+            .await
+            .is_none(),
+        "failed C3 check must not create EligibilityAnchor"
+    );
+
+    // Exact WSOL coin_vault reserve must pass C3 (`>=`) in Phase 1 and Phase 2.
+    send_multi(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[&boot.oracle],
+        &[scanner_update_min_tvl_ix(
+            coin_reserve_1,
+            &boot.oracle.pubkey(),
+        )],
+    )
+    .await
+    .expect("update min_tvl_lamports to exact coin_reserve_1");
+    let anchor_epoch_1 = {
+        let client = &mut ctx.banks_client;
+        let (slot, epoch, ts) = read_clock(client).await;
+        let (hash_slot, hash) = newest_slot_hash(client, slot).await;
+        let msg = c1_msg(
+            &RAYDIUM_V4_PROGRAM_ID,
+            &boot.env.pool,
+            ts - INACTIVITY_MARGIN_SECONDS,
+            hash_slot,
+            &hash,
+        );
+        let precompile = attestation_ix(&boot.oracle, &msg, 72, 1);
+        let eval = evaluate_pool_ix(&boot.env, &msg, false, &boot.salvor.pubkey());
+        send(client, &boot.salvor, &[precompile, eval])
+            .await
+            .expect("pool 1 Phase 1 must pass at exact WSOL coin_vault reserve");
+        epoch
+    };
+
+    ctx.warp_to_epoch(anchor_epoch_1 + 2)
+        .expect("warp past epoch confirmation for pool 1");
+    {
+        let client = &mut ctx.banks_client;
+        let (slot, _, ts) = read_clock(client).await;
+        let (hash_slot, hash) = newest_slot_hash(client, slot).await;
+        let msg = c1_msg(
+            &RAYDIUM_V4_PROGRAM_ID,
+            &boot.env.pool,
+            ts - INACTIVITY_MARGIN_SECONDS,
+            hash_slot,
+            &hash,
+        );
+        let precompile = attestation_ix(&boot.oracle, &msg, 72, 1);
+        let eval = evaluate_pool_ix(&boot.env, &msg, true, &boot.salvor.pubkey());
+        send(client, &boot.salvor, &[precompile, eval])
+            .await
+            .expect("pool 1 Phase 2 must certify at exact WSOL coin_vault reserve");
+    }
+    let cert1 = EligibilityCert::try_deserialize(
+        &mut &acct(&mut ctx.banks_client, &boot.env.cert_pda).await.data[..],
+    )
+    .expect("pool 1 EligibilityCert must deserialize");
+    assert_eq!(cert1.pool_address, boot.env.pool);
+    assert_eq!(cert1.criteria_bitmap, 0x3F);
+
+    // --- Vector 3: real mainnet RAY/WSOL (pc == WSOL) when orientation_pool present ---
+    if let Some(ref env2) = boot.env2 {
+        let pool2_acct = acct(&mut ctx.banks_client, &env2.pool).await;
+        let coin_mint_2 = read_pubkey(&pool2_acct.data, AMM_COIN_MINT_OFF);
+        let pc_mint_2 = read_pubkey(&pool2_acct.data, AMM_PC_MINT_OFF);
+        let coin_reserve_2 = token_amount(&acct(&mut ctx.banks_client, &env2.coin_vault).await);
+        let pc_reserve_2 = token_amount(&acct(&mut ctx.banks_client, &env2.pc_vault).await);
+        assert_eq!(pc_mint_2, WSOL_MINT, "pool 2 must have pc == WSOL");
+        assert_ne!(coin_mint_2, WSOL_MINT, "pool 2 must have coin != WSOL");
+        assert_ne!(
+            coin_reserve_2, pc_reserve_2,
+            "pool 2 coin and pc reserves must differ to distinguish base vs WSOL units"
+        );
+
+        record_c2_for_env(&mut ctx, env2, &boot.oracle, &boot.salvor).await;
+        let lp2 = LaunchPrice::try_deserialize(
+            &mut &acct(&mut ctx.banks_client, &env2.launch_price_pda)
+                .await
+                .data[..],
+        )
+        .expect("pool 2 LaunchPrice must deserialize");
+        assert_eq!(lp2.base_mint, coin_mint_2);
+        assert_eq!(lp2.quote_mint, WSOL_MINT);
+
+        // 1 lamport above WSOL pc_vault reserve must fail C3 (6001).
+        send_multi(
+            &mut ctx.banks_client,
+            &boot.salvor,
+            &[&boot.oracle],
+            &[scanner_update_min_tvl_ix(
+                pc_reserve_2.checked_add(1).expect("pc_reserve_2 + 1"),
+                &boot.oracle.pubkey(),
+            )],
+        )
+        .await
+        .expect("update min_tvl_lamports to pc_reserve_2 + 1");
+        {
+            let client = &mut ctx.banks_client;
+            let (slot, _, ts) = read_clock(client).await;
+            let (hash_slot, hash) = newest_slot_hash(client, slot).await;
+            let msg = c1_msg(
+                &RAYDIUM_V4_PROGRAM_ID,
+                &env2.pool,
+                ts - INACTIVITY_MARGIN_SECONDS - 1,
+                hash_slot,
+                &hash,
+            );
+            let precompile = attestation_ix(&boot.oracle, &msg, 72, 1);
+            let eval = evaluate_pool_ix(env2, &msg, false, &boot.salvor.pubkey());
+            let err = send(client, &boot.salvor, &[precompile, eval])
+                .await
+                .expect_err("pool 2 min_tvl = wsol_reserve + 1 must revert 6001");
+            expect_custom(err, ERR_POOL_NOT_ELIGIBLE, "pool 2 C3 wsol_reserve + 1");
+        }
+        assert!(
+            maybe_acct(&mut ctx.banks_client, &env2.anchor_pda)
+                .await
+                .is_none(),
+            "failed pool 2 C3 check must not create EligibilityAnchor"
+        );
+
+        // Exact WSOL pc_vault reserve must pass Phase 1 and Phase 2.
+        send_multi(
+            &mut ctx.banks_client,
+            &boot.salvor,
+            &[&boot.oracle],
+            &[scanner_update_min_tvl_ix(
+                pc_reserve_2,
+                &boot.oracle.pubkey(),
+            )],
+        )
+        .await
+        .expect("update min_tvl_lamports to exact pc_reserve_2");
+        let anchor_epoch_2 = {
+            let client = &mut ctx.banks_client;
+            let (slot, epoch, ts) = read_clock(client).await;
+            let (hash_slot, hash) = newest_slot_hash(client, slot).await;
+            let msg = c1_msg(
+                &RAYDIUM_V4_PROGRAM_ID,
+                &env2.pool,
+                ts - INACTIVITY_MARGIN_SECONDS,
+                hash_slot,
+                &hash,
+            );
+            let precompile = attestation_ix(&boot.oracle, &msg, 72, 1);
+            let eval = evaluate_pool_ix(env2, &msg, false, &boot.salvor.pubkey());
+            send(client, &boot.salvor, &[precompile, eval])
+                .await
+                .expect("pool 2 Phase 1 must pass at exact WSOL pc_vault reserve");
+            epoch
+        };
+
+        ctx.warp_to_epoch(anchor_epoch_2 + 2)
+            .expect("warp past epoch confirmation for pool 2");
+        {
+            let client = &mut ctx.banks_client;
+            let (slot, _, ts) = read_clock(client).await;
+            let (hash_slot, hash) = newest_slot_hash(client, slot).await;
+            let msg = c1_msg(
+                &RAYDIUM_V4_PROGRAM_ID,
+                &env2.pool,
+                ts - INACTIVITY_MARGIN_SECONDS,
+                hash_slot,
+                &hash,
+            );
+            let precompile = attestation_ix(&boot.oracle, &msg, 72, 1);
+            let eval = evaluate_pool_ix(env2, &msg, true, &boot.salvor.pubkey());
+            send(client, &boot.salvor, &[precompile, eval])
+                .await
+                .expect("pool 2 Phase 2 must certify at exact WSOL pc_vault reserve");
+        }
+        let cert2 = EligibilityCert::try_deserialize(
+            &mut &acct(&mut ctx.banks_client, &env2.cert_pda).await.data[..],
+        )
+        .expect("pool 2 EligibilityCert must deserialize");
+        assert_eq!(cert2.pool_address, env2.pool);
+        assert_eq!(cert2.criteria_bitmap, 0x3F);
+    } else {
+        eprintln!(
+            "SKIP (optional): orientation_pool absent from manifest — real mainnet pc==WSOL Vector 3 NOT exercised this run"
+        );
+    }
+}
+
+/// P1.2 (HIGH — non-WSOL, both-WSOL, mirrored `pc == WSOL`, and C2 pump
+/// direction): proves unconditionally against the real compiled
+/// `grave_scanner.so` SBF binary (without relying on optional `orientation_pool`)
+/// that:
+///   1. A non-WSOL Raydium V4 pool (with valid SPL token vaults and a seeded
+///      `LaunchPrice` PDA) reverts `6003` (`UnsupportedAmm`) in
+///      `evaluate_pool_phase_1`;
+///   2. A both-WSOL Raydium V4 pool reverts `6003` (`UnsupportedAmm`) in
+///      `evaluate_pool_phase_1`;
+///   3. A mirrored canonical `pc == WSOL` pool (cloned `SOL/USDC` with swapped
+///      coin/pc vault & mint offsets) enforces the exact single-lamport C3
+///      boundary on WSOL and certifies Phase 1 -> Phase 2;
+///   4. On an inverted `coin == WSOL` pool whose memecoin PUMPED 2x since
+///      launch (`current_price > launch_price`), `evaluate_pool_phase_1`
+///      reverts `6001` (`PoolNotEligible`) instead of falsely passing C2.
+#[tokio::test]
+async fn p1_2_non_wsol_both_wsol_and_mirrored_orientation_live_sbf() {
+    let Some(manifest) = load_manifest() else {
+        skip_or_fail!(
+            "required fork fixture manifest.json missing — run scripts/fetch_v4_fork_fixtures.mjs"
+        );
+    };
+    let Some(mut boot) = build_genesis(Keypair::new(), Keypair::new()) else {
+        skip_or_fail!(
+            "required fork fixture grave_scanner.so missing — run scripts/build_fork_harness.sh for the explicit fork workflow"
+        );
+    };
+
+    let (_, real_pool_acct) = load_real_account(&manifest["accounts"], "pool");
+    let lp_mint = boot.env.lp_mint;
+
+    let make_spl_token_acct = |mint: &Pubkey, amount: u64| -> Account {
+        let mut data = vec![0u8; 165];
+        data[0..32].copy_from_slice(mint.as_ref());
+        data[64..72].copy_from_slice(&amount.to_le_bytes());
+        data[108] = 1; // AccountState::Initialized
+        Account {
+            lamports: 2_039_280,
+            data,
+            owner: anchor_spl::token::ID,
+            executable: false,
+            rent_epoch: u64::MAX,
+        }
+    };
+
+    let make_seeded_launch_price = |pool: Pubkey, base_mint: Pubkey, quote_mint: Pubkey| {
+        let (pda, bump) = Pubkey::find_program_address(
+            &[
+                b"launch_price",
+                RAYDIUM_V4_PROGRAM_ID.as_ref(),
+                pool.as_ref(),
+            ],
+            &scanner_id(),
+        );
+        let lp = LaunchPrice {
+            amm_program_id: RAYDIUM_V4_PROGRAM_ID,
+            pool_address: pool,
+            base_mint,
+            quote_mint,
+            launch_price_q64x64: 1u128 << 64,
+            first_swap_slot: 1,
+            first_swap_unix_ts: 1,
+            recorded_slot: 1,
+            recorded_at: 1,
+            bump,
+            _reserved: [0u8; 16],
+        };
+        let mut data = Vec::new();
+        lp.try_serialize(&mut data)
+            .expect("serialize LaunchPrice fixture");
+        (
+            pda,
+            Account {
+                lamports: 10_000_000,
+                data,
+                owner: scanner_id(),
+                executable: false,
+                rent_epoch: u64::MAX,
+            },
+        )
+    };
+
+    // 1. Non-WSOL pool (neither coin nor pc is WSOL), with valid SPL vaults.
+    let non_wsol_pool = Pubkey::new_unique();
+    let non_wsol_coin_vault = Pubkey::new_unique();
+    let non_wsol_pc_vault = Pubkey::new_unique();
+    let non_wsol_coin_mint = Pubkey::new_unique();
+    let non_wsol_pc_mint = Pubkey::new_unique();
+    let mut non_wsol_acct = real_pool_acct.clone();
+    non_wsol_acct.data[AMM_COIN_VAULT_OFF..AMM_COIN_VAULT_OFF + 32]
+        .copy_from_slice(non_wsol_coin_vault.as_ref());
+    non_wsol_acct.data[AMM_PC_VAULT_OFF..AMM_PC_VAULT_OFF + 32]
+        .copy_from_slice(non_wsol_pc_vault.as_ref());
+    non_wsol_acct.data[AMM_COIN_MINT_OFF..AMM_COIN_MINT_OFF + 32]
+        .copy_from_slice(non_wsol_coin_mint.as_ref());
+    non_wsol_acct.data[AMM_PC_MINT_OFF..AMM_PC_MINT_OFF + 32]
+        .copy_from_slice(non_wsol_pc_mint.as_ref());
+    let non_wsol_env = ScannerEnv::from_parts(
+        non_wsol_pool,
+        non_wsol_coin_vault,
+        non_wsol_pc_vault,
+        lp_mint,
+    );
+    let (non_wsol_lp_pda, non_wsol_lp_acct) =
+        make_seeded_launch_price(non_wsol_pool, non_wsol_coin_mint, non_wsol_pc_mint);
+
+    // 2. Both-WSOL pool (`coin_mint == WSOL && pc_mint == WSOL`) with valid
+    //    WSOL SPL token accounts on BOTH sides so rejection is isolated to
+    //    `derive_wsol_side` regardless of check ordering.
+    let both_wsol_pool = Pubkey::new_unique();
+    let both_wsol_pc_vault = Pubkey::new_unique();
+    let mut both_wsol_acct = real_pool_acct.clone();
+    both_wsol_acct.data[AMM_PC_VAULT_OFF..AMM_PC_VAULT_OFF + 32]
+        .copy_from_slice(both_wsol_pc_vault.as_ref());
+    both_wsol_acct.data[AMM_COIN_MINT_OFF..AMM_COIN_MINT_OFF + 32]
+        .copy_from_slice(WSOL_MINT.as_ref());
+    both_wsol_acct.data[AMM_PC_MINT_OFF..AMM_PC_MINT_OFF + 32].copy_from_slice(WSOL_MINT.as_ref());
+    let both_wsol_env = ScannerEnv::from_parts(
+        both_wsol_pool,
+        boot.env.coin_vault,
+        both_wsol_pc_vault,
+        lp_mint,
+    );
+    let (both_wsol_lp_pda, both_wsol_lp_acct) =
+        make_seeded_launch_price(both_wsol_pool, WSOL_MINT, WSOL_MINT);
+
+    // 3. Mirrored canonical `pc == WSOL` pool (swaps SOL/USDC coin <-> pc).
+    let mirrored_pool = Pubkey::new_unique();
+    let mut mirrored_acct = real_pool_acct.clone();
+    let orig_coin_vault = read_pubkey(&real_pool_acct.data, AMM_COIN_VAULT_OFF);
+    let orig_pc_vault = read_pubkey(&real_pool_acct.data, AMM_PC_VAULT_OFF);
+    let orig_coin_mint = read_pubkey(&real_pool_acct.data, AMM_COIN_MINT_OFF);
+    let orig_pc_mint = read_pubkey(&real_pool_acct.data, AMM_PC_MINT_OFF);
+    mirrored_acct.data[AMM_COIN_VAULT_OFF..AMM_COIN_VAULT_OFF + 32]
+        .copy_from_slice(orig_pc_vault.as_ref());
+    mirrored_acct.data[AMM_PC_VAULT_OFF..AMM_PC_VAULT_OFF + 32]
+        .copy_from_slice(orig_coin_vault.as_ref());
+    mirrored_acct.data[AMM_COIN_MINT_OFF..AMM_COIN_MINT_OFF + 32]
+        .copy_from_slice(orig_pc_mint.as_ref());
+    mirrored_acct.data[AMM_PC_MINT_OFF..AMM_PC_MINT_OFF + 32]
+        .copy_from_slice(orig_coin_mint.as_ref());
+    let mirrored_env =
+        ScannerEnv::from_parts(mirrored_pool, orig_pc_vault, orig_coin_vault, lp_mint);
+
+    // 4. Cloned inverted `coin == WSOL` pool for C2 pumped-memecoin direction check.
+    let pumped_pool = Pubkey::new_unique();
+    let pumped_env = ScannerEnv::from_parts(pumped_pool, orig_coin_vault, orig_pc_vault, lp_mint);
+
+    {
+        let pt = boot.pt.as_mut().unwrap();
+        pt.add_account(non_wsol_pool, non_wsol_acct);
+        pt.add_account(
+            non_wsol_coin_vault,
+            make_spl_token_acct(&non_wsol_coin_mint, 1_000_000_000),
+        );
+        pt.add_account(
+            non_wsol_pc_vault,
+            make_spl_token_acct(&non_wsol_pc_mint, 1_000_000_000),
+        );
+        pt.add_account(non_wsol_lp_pda, non_wsol_lp_acct);
+
+        pt.add_account(both_wsol_pool, both_wsol_acct);
+        pt.add_account(
+            both_wsol_pc_vault,
+            make_spl_token_acct(&WSOL_MINT, 1_000_000_000),
+        );
+        pt.add_account(both_wsol_lp_pda, both_wsol_lp_acct);
+
+        pt.add_account(mirrored_pool, mirrored_acct);
+        pt.add_account(pumped_pool, real_pool_acct);
+    }
+
+    let (mut ctx, boot) = start(boot).await;
+    let slot0 = read_clock(&mut ctx.banks_client).await.0;
+    ctx.warp_to_slot(slot0 + 1).expect("warp to usable slot");
+
+    // --- Vector 1: non-WSOL pool reverts 6003 (UnsupportedAmm) ---
+    {
+        let client = &mut ctx.banks_client;
+        let (slot, _, ts) = read_clock(client).await;
+        let (hash_slot, hash) = newest_slot_hash(client, slot).await;
+        let msg = c1_msg(
+            &RAYDIUM_V4_PROGRAM_ID,
+            &non_wsol_env.pool,
+            ts - INACTIVITY_MARGIN_SECONDS,
+            hash_slot,
+            &hash,
+        );
+        let pre = attestation_ix(&boot.oracle, &msg, 72, 1);
+        let eval = evaluate_pool_ix(&non_wsol_env, &msg, false, &boot.salvor.pubkey());
+        let err = send(client, &boot.salvor, &[pre, eval])
+            .await
+            .expect_err("non-WSOL pool must revert 6003");
+        expect_custom(err, ERR_UNSUPPORTED_AMM, "non-WSOL pool evaluate_phase_1");
+    }
+
+    // --- Vector 2: both-WSOL pool reverts 6003 (UnsupportedAmm) ---
+    {
+        let client = &mut ctx.banks_client;
+        let (slot, _, ts) = read_clock(client).await;
+        let (hash_slot, hash) = newest_slot_hash(client, slot).await;
+        let msg = c1_msg(
+            &RAYDIUM_V4_PROGRAM_ID,
+            &both_wsol_env.pool,
+            ts - INACTIVITY_MARGIN_SECONDS,
+            hash_slot,
+            &hash,
+        );
+        let pre = attestation_ix(&boot.oracle, &msg, 72, 1);
+        let eval = evaluate_pool_ix(&both_wsol_env, &msg, false, &boot.salvor.pubkey());
+        let err = send(client, &boot.salvor, &[pre, eval])
+            .await
+            .expect_err("both-WSOL pool must revert 6003");
+        expect_custom(err, ERR_UNSUPPORTED_AMM, "both-WSOL pool evaluate_phase_1");
+    }
+
+    // --- Vector 3: mirrored canonical `pc == WSOL` pool exact C3 + Phase 1/2 ---
+    let (mir_base, mir_quote, _, mir_wsol_reserve) =
+        oriented_pool_facts(&mut ctx.banks_client, &mirrored_env).await;
+    assert_eq!(mir_quote, WSOL_MINT);
+    assert_eq!(mir_base, orig_pc_mint);
+    record_c2_for_env(&mut ctx, &mirrored_env, &boot.oracle, &boot.salvor).await;
+
+    send_multi(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[&boot.oracle],
+        &[scanner_update_min_tvl_ix(
+            mir_wsol_reserve.checked_add(1).expect("wsol + 1"),
+            &boot.oracle.pubkey(),
+        )],
+    )
+    .await
+    .expect("set min_tvl = wsol + 1");
+    {
+        let client = &mut ctx.banks_client;
+        let (slot, _, ts) = read_clock(client).await;
+        let (hash_slot, hash) = newest_slot_hash(client, slot).await;
+        let msg = c1_msg(
+            &RAYDIUM_V4_PROGRAM_ID,
+            &mirrored_env.pool,
+            ts - INACTIVITY_MARGIN_SECONDS - 1,
+            hash_slot,
+            &hash,
+        );
+        let pre = attestation_ix(&boot.oracle, &msg, 72, 1);
+        let eval = evaluate_pool_ix(&mirrored_env, &msg, false, &boot.salvor.pubkey());
+        let err = send(client, &boot.salvor, &[pre, eval])
+            .await
+            .expect_err("mirrored pc==WSOL pool must fail C3 at wsol + 1");
+        expect_custom(err, ERR_POOL_NOT_ELIGIBLE, "mirrored C3 wsol + 1");
+    }
+
+    send_multi(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[&boot.oracle],
+        &[scanner_update_min_tvl_ix(
+            mir_wsol_reserve,
+            &boot.oracle.pubkey(),
+        )],
+    )
+    .await
+    .expect("set min_tvl = exact wsol");
+    let mirrored_anchor_epoch = {
+        let client = &mut ctx.banks_client;
+        let (slot, epoch, ts) = read_clock(client).await;
+        let (hash_slot, hash) = newest_slot_hash(client, slot).await;
+        let msg = c1_msg(
+            &RAYDIUM_V4_PROGRAM_ID,
+            &mirrored_env.pool,
+            ts - INACTIVITY_MARGIN_SECONDS,
+            hash_slot,
+            &hash,
+        );
+        let pre = attestation_ix(&boot.oracle, &msg, 72, 1);
+        let eval = evaluate_pool_ix(&mirrored_env, &msg, false, &boot.salvor.pubkey());
+        send(client, &boot.salvor, &[pre, eval])
+            .await
+            .expect("mirrored pc==WSOL Phase 1 must pass at exact WSOL reserve");
+        epoch
+    };
+
+    ctx.warp_to_epoch(mirrored_anchor_epoch + 2)
+        .expect("warp past epoch confirmation for mirrored pool");
+    {
+        let client = &mut ctx.banks_client;
+        let (slot, _, ts) = read_clock(client).await;
+        let (hash_slot, hash) = newest_slot_hash(client, slot).await;
+        let msg = c1_msg(
+            &RAYDIUM_V4_PROGRAM_ID,
+            &mirrored_env.pool,
+            ts - INACTIVITY_MARGIN_SECONDS,
+            hash_slot,
+            &hash,
+        );
+        let pre = attestation_ix(&boot.oracle, &msg, 72, 1);
+        let eval = evaluate_pool_ix(&mirrored_env, &msg, true, &boot.salvor.pubkey());
+        send(client, &boot.salvor, &[pre, eval])
+            .await
+            .expect("mirrored pc==WSOL Phase 2 must certify");
+    }
+    let mir_cert = EligibilityCert::try_deserialize(
+        &mut &acct(&mut ctx.banks_client, &mirrored_env.cert_pda)
+            .await
+            .data[..],
+    )
+    .expect("mirrored EligibilityCert must deserialize");
+    assert_eq!(mir_cert.criteria_bitmap, 0x3F);
+
+    // --- Vector 4: pumped memecoin on inverted `coin == WSOL` reverts 6001 ---
+    send_multi(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[&boot.oracle],
+        &[scanner_update_min_tvl_ix(1, &boot.oracle.pubkey())],
+    )
+    .await
+    .expect("reset min_tvl_lamports to 1");
+    {
+        let client = &mut ctx.banks_client;
+        let (base_mint, quote_mint, base_reserve, quote_reserve) =
+            oriented_pool_facts(client, &pumped_env).await;
+        let current_price: u128 = ((quote_reserve as u128) << 64) / (base_reserve as u128);
+        // Launch price was HALF of current WSOL/memecoin price -> memecoin pumped 2x.
+        let pumped_launch_price = (current_price / 2).max(1);
+        assert!(current_price >= pumped_launch_price);
+        let (slot, _, ts) = read_clock(client).await;
+        let c2 = c2_msg(
+            &RAYDIUM_V4_PROGRAM_ID,
+            &pumped_env.pool,
+            &base_mint,
+            &quote_mint,
+            slot,
+            ts,
+            pumped_launch_price,
+            slot,
+        );
+        let c2_ix = record_launch_price_ix(
+            &pumped_env,
+            &base_mint,
+            &quote_mint,
+            pumped_launch_price,
+            &c2,
+            &boot.salvor.pubkey(),
+        );
+        let c2_pre = attestation_ix(&boot.oracle, &c2, 152, 1);
+        send(client, &boot.salvor, &[c2_pre, c2_ix])
+            .await
+            .expect("record pumped launch price");
+
+        let (hash_slot, hash) = newest_slot_hash(client, slot).await;
+        let c1 = c1_msg(
+            &RAYDIUM_V4_PROGRAM_ID,
+            &pumped_env.pool,
+            ts - INACTIVITY_MARGIN_SECONDS,
+            hash_slot,
+            &hash,
+        );
+        let c1_pre = attestation_ix(&boot.oracle, &c1, 72, 1);
+        let eval = evaluate_pool_ix(&pumped_env, &c1, false, &boot.salvor.pubkey());
+        let err = send(client, &boot.salvor, &[c1_pre, eval])
+            .await
+            .expect_err("2x pumped memecoin on coin==WSOL must fail C2 (6001)");
+        expect_custom(err, ERR_POOL_NOT_ELIGIBLE, "pumped memecoin C2 direction");
+        assert!(
+            maybe_acct(client, &pumped_env.anchor_pda).await.is_none(),
+            "failed C2 pump check must not create EligibilityAnchor"
+        );
+    }
 }

@@ -34,7 +34,7 @@ future v4.x additions to the pre-anchor error space.
 | 6000 | `Unauthorized` | Caller lacks the configured governance authority. |
 | 6001 | `PoolNotEligible` | Pool does not satisfy all six derelict-pool criteria. |
 | 6002 | `LaunchPriceNotFound` | `LaunchPrice` PDA missing for this pool. |
-| 6003 | `UnsupportedAmm` | AMM program mismatch or unsupported pool layout. |
+| 6003 | `UnsupportedAmm` | AMM program mismatch, unsupported pool layout, non-WSOL / both-WSOL pool pair (v1.0 requires exactly one WSOL side, mirroring GraveVault `7019`), or mis-oriented `record_launch_price` pair (`quote_mint != WSOL` or `base_mint == WSOL`). |
 | 6004 | `MathOverflow` | Arithmetic overflow during eligibility computation. |
 | 6005 | `InvalidClock` | Clock sysvar unavailable or returned invalid data. |
 | 6006 | `InvariantViolation` | `ProtocolConfig` update violates a locked invariant (collapse-bps ceiling, staleness-window floor). `emergency_pause` also reverts with it on a no-op toggle (requested state equals current state). |

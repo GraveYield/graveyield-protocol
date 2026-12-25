@@ -25,13 +25,16 @@
 //     record) — same signature gate.
 //   * zero baseline — reverts 6032 (`InvalidLaunchPrice`).
 //   * wrong token pair — the attestation binds (base_mint, quote_mint);
-//     the evaluate_pool handlers additionally re-check the recorded pair
-//     against the live pool's parsed mints (6033) before C2 can use it.
+//     v1.0 additionally enforces `quote_mint == WSOL_MINT && base_mint !=
+//     WSOL_MINT` (6003 `UnsupportedAmm`, P1.2) so a mis-oriented or non-WSOL
+//     attestation can never brick the init-once PDA, and the evaluate_pool
+//     handlers re-check the recorded pair against the live pool's parsed
+//     mints (6033) before C2 can use it.
 
 use anchor_lang::prelude::*;
 
 use crate::attestation::{self, LAUNCH_PRICE_MSG_LEN};
-use crate::constants::{LAUNCH_PRICE_SEED, PROTOCOL_CONFIG_SEED};
+use crate::constants::{LAUNCH_PRICE_SEED, PROTOCOL_CONFIG_SEED, WSOL_MINT};
 use crate::errors::GraveScannerError;
 use crate::state::LaunchPrice;
 
@@ -87,6 +90,17 @@ pub struct RecordLaunchPrice<'info> {
     pub system_program: Program<'info, System>,
 }
 
+/// Enforce v1.0 canonical WSOL quote orientation (`quote_mint == WSOL_MINT`
+/// and `base_mint != WSOL_MINT`) on the init-once `LaunchPrice` baseline
+/// (P1.2), matching `adapters::raydium_v4::derive_wsol_side`.
+pub(crate) fn validate_launch_price_mints(base_mint: &Pubkey, quote_mint: &Pubkey) -> Result<()> {
+    require!(
+        *quote_mint == WSOL_MINT && *base_mint != WSOL_MINT,
+        GraveScannerError::UnsupportedAmm
+    );
+    Ok(())
+}
+
 pub fn handler(ctx: Context<RecordLaunchPrice>, params: RecordLaunchPriceParams) -> Result<()> {
     let cfg = &ctx.accounts.protocol_config;
     require!(!cfg.paused, GraveScannerError::ProtocolPaused);
@@ -116,6 +130,12 @@ pub fn handler(ctx: Context<RecordLaunchPrice>, params: RecordLaunchPriceParams)
             clock.slot,
         )?;
 
+    // P1.2: enforce WSOL quote orientation AFTER attestation verification so
+    // attestation error precedence (6024..=6032) is preserved while a
+    // mis-oriented (`base == WSOL`) or non-WSOL signed message can never
+    // permanently brick this init-once PDA.
+    validate_launch_price_mints(&params.base_mint, &params.quote_mint)?;
+
     let lp = &mut ctx.accounts.launch_price;
 
     lp.amm_program_id = params.amm_program_id;
@@ -134,4 +154,36 @@ pub fn handler(ctx: Context<RecordLaunchPrice>, params: RecordLaunchPriceParams)
     lp._reserved = [0u8; 16];
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn p1_2_launch_price_mints_accepts_memecoin_base_wsol_quote() {
+        let memecoin = Pubkey::new_unique();
+        assert!(validate_launch_price_mints(&memecoin, &WSOL_MINT).is_ok());
+    }
+
+    #[test]
+    fn p1_2_launch_price_mints_rejects_inverted_wsol_base() {
+        let memecoin = Pubkey::new_unique();
+        let err = validate_launch_price_mints(&WSOL_MINT, &memecoin).unwrap_err();
+        assert_eq!(err, GraveScannerError::UnsupportedAmm.into());
+    }
+
+    #[test]
+    fn p1_2_launch_price_mints_rejects_non_wsol_and_both_wsol() {
+        let a = Pubkey::new_unique();
+        let b = Pubkey::new_unique();
+        assert_eq!(
+            validate_launch_price_mints(&a, &b).unwrap_err(),
+            GraveScannerError::UnsupportedAmm.into()
+        );
+        assert_eq!(
+            validate_launch_price_mints(&WSOL_MINT, &WSOL_MINT).unwrap_err(),
+            GraveScannerError::UnsupportedAmm.into()
+        );
+    }
 }
