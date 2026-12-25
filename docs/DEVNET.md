@@ -167,8 +167,8 @@ script and CI (PR #82 provenance, values recorded verbatim):
 
 | Artifact | SHA-256 |
 |---|---|
-| `target/deploy/grave_scanner.so` *(PR `#196` Phase 1 `P1.2` WSOL-orientation security rebuild; 2026-11-12 live NS-3 Devnet deployment remains `e24ddc5ea3fbfe13f5732166a6a3c68d91fdc6de98b4046e05d35f4483cd6c98` until owner-executed redeploy)* | `80adae258c070ffb7f59c659abe15671a541bf2c8c8483abeb83bbf4678f0cb6` |
-| `target/deploy/grave_vault.so` *(PR `#197` Phase 1 `P1.3` security rebuild; 2026-11-12 live NS-3 Devnet deployment remains `8c71fe9d8d02c0adc8006f3616b984fc57b4a6c01f37f371b850bfd2ec033e83` until owner-executed redeploy)* | `983200c73945f6581b9621e0fd4fdcea8f90c8421fe1801c8aa7d939b14686ca` |
+| `target/deploy/grave_scanner.so` *(PR `#198` Phase 1 `P1.7` governance/floors security rebuild; 2026-11-12 live NS-3 Devnet deployment remains `e24ddc5ea3fbfe13f5732166a6a3c68d91fdc6de98b4046e05d35f4483cd6c98` until owner-executed redeploy)* | `11558ca23c7d754f9ae211552852b440410204f76e17ae880c85eb503d985194` |
+| `target/deploy/grave_vault.so` *(PR `#198` Phase 1 `P1.7` governance/treasury/floors security rebuild; 2026-11-12 live NS-3 Devnet deployment remains `8c71fe9d8d02c0adc8006f3616b984fc57b4a6c01f37f371b850bfd2ec033e83` until owner-executed redeploy)* | `1588b5f7ca8f095075ed7c94603af1ce6426f04d89495f92141f3530e1dac54e` |
 | platform-tools v1.54 tarball (linux-x86_64) | `fcc41631c7f77561bf5412218bf297501dccf0305ea280f338f0ace2aab9f31e` |
 
 > **Deferred Rust-source comment corrections (PR #111 revision, owner

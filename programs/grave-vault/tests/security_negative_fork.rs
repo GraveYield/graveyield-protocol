@@ -2638,11 +2638,13 @@ async fn p1_7_obs04_treasury_preseeded_and_withdraw_7031() {
     .expect_err("non-authority treasury withdraw must fail");
     expect_custom_at(err, 0, ERR_UNAUTHORIZED, "treasury withdraw wrong signer");
 
-    // Zero amount, default dest, self dest -> 7022.
-    for (label, d, amt) in [
-        ("zero amount", dest, 0),
-        ("default dest", Pubkey::default(), 1),
-        ("self dest", treasury, 1),
+    // Zero amount and self dest -> 7022; default dest (SystemProgram ID,
+    // NativeLoader-owned) is rejected even earlier by Anchor's SystemAccount
+    // constraint with AccountNotSystemOwned (3011).
+    for (label, d, amt, want) in [
+        ("zero amount", dest, 0, ERR_INVARIANT_VIOLATION),
+        ("default dest", Pubkey::default(), 1, 3011),
+        ("self dest", treasury, 1, ERR_INVARIANT_VIOLATION),
     ] {
         let err = send(
             &mut client,
@@ -2656,7 +2658,7 @@ async fn p1_7_obs04_treasury_preseeded_and_withdraw_7031() {
         )
         .await
         .expect_err(label);
-        expect_custom_at(err, 0, ERR_INVARIANT_VIOLATION, label);
+        expect_custom_at(err, 0, want, label);
     }
 
     // 1 lamport above max_withdrawable (would dip below rent0) -> 7031.
