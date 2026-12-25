@@ -86,6 +86,8 @@ use solana_sdk_ids::sysvar::instructions;
 #[macro_use]
 #[path = "common/fork_support.rs"]
 mod fork_support;
+#[path = "common/snapshot_attestation_support.rs"]
+mod snap_support;
 use fork_support::{fixtures_dir, load_manifest};
 
 fn scanner_id() -> Pubkey {
@@ -128,7 +130,7 @@ const FEE: u64 = 5_000;
 // The C1 message's last-swap timestamp is anchored IN THE PAST so the
 // inactivity criterion (threshold 1s in this harness) is comfortably met
 // — same margin the Phase 6 suite uses.
-const INACTIVITY_MARGIN_SECONDS: i64 = 3_600;
+const INACTIVITY_MARGIN_SECONDS: i64 = 7_776_000 + 3_600;
 
 // =====================================================================
 // Fixture loading (shared plumbing in common/fork_support.rs)
@@ -503,11 +505,11 @@ fn scanner_config_pda() -> Pubkey {
 fn scanner_init_ix(authority: &Pubkey, payer: &Pubkey) -> Instruction {
     let mut data = anchor_disc("initialize").to_vec();
     data.extend_from_slice(authority.as_ref());
-    data.extend_from_slice(&1u64.to_le_bytes()); // inactivity_seconds
-    data.extend_from_slice(&5_000u16.to_le_bytes()); // price_collapse_bps
-    data.extend_from_slice(&1u64.to_le_bytes()); // min_tvl_lamports
+    data.extend_from_slice(&0u64.to_le_bytes()); // inactivity_seconds (default 90d)
+    data.extend_from_slice(&0u16.to_le_bytes()); // price_collapse_bps (default 9_900)
+    data.extend_from_slice(&0u64.to_le_bytes()); // min_tvl_lamports (default 0.5 SOL)
     data.extend_from_slice(&0u64.to_le_bytes()); // anchor staleness (default)
-    data.extend_from_slice(&1_000u64.to_le_bytes()); // lp burn dust threshold
+    data.extend_from_slice(&0u64.to_le_bytes()); // lp burn dust threshold (default 1_000)
     data.extend_from_slice(&0i64.to_le_bytes()); // cert ttl (default 3600)
     Instruction::new_with_bytes(
         scanner_id(),
@@ -572,14 +574,8 @@ fn c2_msg(
     m
 }
 
-/// GraveScanner `update_protocol_config`: 8 Option fields; the rotation
-/// helper sets the two oracle keys, everything else None.
-fn scanner_update_config_ix(
-    oracles: Option<(&Pubkey, &Pubkey)>,
-    authority: &Pubkey,
-) -> Instruction {
-    let mut data = anchor_disc("update_protocol_config").to_vec();
-    data.extend_from_slice(&[0u8; 6]); // Option::None for the six scalar fields
+fn scanner_oracles_params(oracles: Option<(&Pubkey, &Pubkey)>) -> Vec<u8> {
+    let mut data = vec![0u8; 6]; // six scalar fields: None
     match oracles {
         None => {
             data.push(0);
@@ -592,14 +588,34 @@ fn scanner_update_config_ix(
             data.extend_from_slice(launch_price.as_ref());
         }
     }
-    Instruction::new_with_bytes(
-        scanner_id(),
-        &data,
-        vec![
-            AccountMeta::new(scanner_config_pda(), false),
-            AccountMeta::new_readonly(*authority, true),
-        ],
-    )
+    data.push(0); // timelock_seconds: None
+    data
+}
+
+fn scanner_cert_ttl_params(ttl: i64) -> Vec<u8> {
+    let mut data = vec![0u8; 5];
+    data.push(1);
+    data.extend_from_slice(&ttl.to_le_bytes());
+    data.extend_from_slice(&[0u8; 3]); // activity, launch_price, timelock
+    data
+}
+
+async fn scanner_timelocked_update(
+    ctx: &mut ProgramTestContext,
+    payer: &Keypair,
+    authority: &Keypair,
+    params: &[u8],
+) {
+    let q_ix =
+        snap_support::scanner_queue_config_update_ix(scanner_id(), &authority.pubkey(), params);
+    send_multi(&mut ctx.banks_client, payer, &[authority], &[q_ix])
+        .await
+        .expect("scanner queue_config_update failed");
+    snap_support::advance_clock_seconds(ctx, snap_support::TIMELOCK_72H_SECONDS).await;
+    let e_ix = snap_support::scanner_execute_config_update_ix(scanner_id(), &authority.pubkey());
+    send_multi(&mut ctx.banks_client, payer, &[authority], &[e_ix])
+        .await
+        .expect("scanner execute_config_update failed");
 }
 
 /// GraveScanner `emergency_pause`: bool + (protocol_config, authority).
@@ -749,7 +765,7 @@ async fn attestation_oracle_rotation_enforced() {
         );
     };
     let (mut ctx, boot) = start(boot).await;
-    let old_oracle = boot.oracle.pubkey();
+    let _old_oracle = boot.oracle.pubkey();
     let new_oracle = Keypair::new();
 
     // Make SlotHashes usable (boot has only slot 0; issued_slot must > 0).
@@ -784,17 +800,13 @@ async fn attestation_oracle_rotation_enforced() {
 
     // Rotate BOTH oracles to the new key (the config authority co-signs —
     // the multisig stand-in; salvor pays the fee).
-    send_multi(
-        &mut ctx.banks_client,
+    scanner_timelocked_update(
+        &mut ctx,
         &boot.salvor,
-        &[&boot.oracle],
-        &[scanner_update_config_ix(
-            Some((&new_oracle.pubkey(), &new_oracle.pubkey())),
-            &old_oracle,
-        )],
+        &boot.oracle,
+        &scanner_oracles_params(Some((&new_oracle.pubkey(), &new_oracle.pubkey()))),
     )
-    .await
-    .expect("oracle rotation must succeed");
+    .await;
     {
         let cfg = ScannerProtocolConfig::try_deserialize(
             &mut &acct(&mut ctx.banks_client, &scanner_config_pda())
@@ -1182,15 +1194,14 @@ async fn scanner_pause_gates_evaluation_not_governance() {
         expect_custom(err, ERR_PROTOCOL_PAUSED, "phase 1 while paused");
     }
 
-    // Governance stays live: config update + pause itself.
-    send_multi(
-        &mut ctx.banks_client,
+    // Governance stays live during pause: queue, wait 72h, execute a non-noop update.
+    scanner_timelocked_update(
+        &mut ctx,
         &boot.salvor,
-        &[&boot.oracle],
-        &[scanner_update_config_ix(None, &boot.oracle.pubkey())],
+        &boot.oracle,
+        &scanner_cert_ttl_params(3_600),
     )
-    .await
-    .expect("governance must stay live during pause");
+    .await;
 
     // A wrong signer cannot flip the pause.
     let err = send_multi(
@@ -1345,49 +1356,35 @@ async fn phase2_epoch_confirmation_boundary() {
 // programs/grave-scanner/src/instructions/{update_protocol_config,sweep_stale_anchor}.rs.
 // =====================================================================
 
-/// `update_protocol_config` with ONLY `price_collapse_bps` set (every other
-/// Option field = None). Wire order mirrors `UpdateProtocolConfigParams`.
-fn scanner_update_collapse_bps_ix(bps: u16, authority: &Pubkey) -> Instruction {
-    let mut data = anchor_disc("update_protocol_config").to_vec();
-    data.push(0); // inactivity_seconds: None
-    data.push(1); // price_collapse_bps: Some
+fn scanner_collapse_bps_params(bps: u16) -> Vec<u8> {
+    let mut data = vec![0u8]; // inactivity_seconds: None
+    data.push(1);
     data.extend_from_slice(&bps.to_le_bytes());
-    data.push(0); // min_tvl_lamports: None
-    data.push(0); // anchor_staleness_seconds: None
-    data.push(0); // lp_burn_dust_threshold: None
-    data.push(0); // cert_ttl_seconds: None
-    data.push(0); // activity_oracle: None
-    data.push(0); // launch_price_oracle: None
-    Instruction::new_with_bytes(
-        scanner_id(),
-        &data,
-        vec![
-            AccountMeta::new(scanner_config_pda(), false),
-            AccountMeta::new_readonly(*authority, true),
-        ],
-    )
+    data.extend_from_slice(&[0u8; 7]); // remaining 7 Option fields
+    data
 }
 
-/// `update_protocol_config` with ONLY `min_tvl_lamports` set (every other
-/// Option field = None). Wire order mirrors `UpdateProtocolConfigParams`.
-fn scanner_update_min_tvl_ix(min_tvl_lamports: u64, authority: &Pubkey) -> Instruction {
-    let mut data = anchor_disc("update_protocol_config").to_vec();
-    data.push(0); // inactivity_seconds: None
-    data.push(0); // price_collapse_bps: None
-    data.push(1); // min_tvl_lamports: Some
+fn scanner_min_tvl_params(min_tvl_lamports: u64) -> Vec<u8> {
+    let mut data = vec![0u8, 0u8]; // inactivity, price_collapse
+    data.push(1);
     data.extend_from_slice(&min_tvl_lamports.to_le_bytes());
-    data.push(0); // anchor_staleness_seconds: None
-    data.push(0); // lp_burn_dust_threshold: None
-    data.push(0); // cert_ttl_seconds: None
-    data.push(0); // activity_oracle: None
-    data.push(0); // launch_price_oracle: None
-    Instruction::new_with_bytes(
+    data.extend_from_slice(&[0u8; 6]); // remaining 6 Option fields
+    data
+}
+
+fn scanner_staleness_params(staleness: u64) -> Vec<u8> {
+    let mut data = vec![0u8, 0u8, 0u8];
+    data.push(1);
+    data.extend_from_slice(&staleness.to_le_bytes());
+    data.extend_from_slice(&[0u8; 5]);
+    data
+}
+
+fn scanner_update_collapse_bps_ix(bps: u16, authority: &Pubkey) -> Instruction {
+    snap_support::scanner_queue_config_update_ix(
         scanner_id(),
-        &data,
-        vec![
-            AccountMeta::new(scanner_config_pda(), false),
-            AccountMeta::new_readonly(*authority, true),
-        ],
+        authority,
+        &scanner_collapse_bps_params(bps),
     )
 }
 
@@ -1471,7 +1468,7 @@ async fn scanner_config_bounds_reject_and_preserve_state() {
     ctx.warp_to_slot(slot0 + 1).expect("warp to usable slot");
 
     let before = scanner_config(&mut ctx.banks_client).await;
-    assert_eq!(before.price_collapse_bps, 5_000, "harness boots 5_000");
+    assert_eq!(before.price_collapse_bps, 9_900, "harness boots 9_900");
 
     // Above the bound: the constraint layer passes (right PDA, right
     // authority signer), so 6006 comes from the HANDLER.
@@ -1492,7 +1489,7 @@ async fn scanner_config_bounds_reject_and_preserve_state() {
     // same authority, every other field byte-for-byte the same.
     let after = scanner_config(&mut ctx.banks_client).await;
     assert_eq!(
-        after.price_collapse_bps, 5_000,
+        after.price_collapse_bps, 9_900,
         "rejected write must not land"
     );
     assert_eq!(after.authority, before.authority);
@@ -1510,17 +1507,13 @@ async fn scanner_config_bounds_reject_and_preserve_state() {
     assert_eq!(after.pending_authority, before.pending_authority);
 
     // The inclusive 10_000 boundary is accepted and applied.
-    send_multi(
-        &mut ctx.banks_client,
+    scanner_timelocked_update(
+        &mut ctx,
         &boot.salvor,
-        &[&boot.oracle],
-        &[scanner_update_collapse_bps_ix(
-            10_000,
-            &boot.oracle.pubkey(),
-        )],
+        &boot.oracle,
+        &scanner_collapse_bps_params(10_000),
     )
-    .await
-    .expect("the 10_000 boundary value must be accepted");
+    .await;
     assert_eq!(
         scanner_config(&mut ctx.banks_client)
             .await
@@ -1567,33 +1560,13 @@ async fn sweep_stale_anchor_window_writer_and_pdas_enforced() {
     // to the 6-day governance floor (3 epochs) so the exact boundary is
     // warpable — this same update path is bound-tested in
     // scanner_config_bounds_reject_and_preserve_state.
-    send_multi(
-        &mut ctx.banks_client,
+    scanner_timelocked_update(
+        &mut ctx,
         &boot.salvor,
-        &[&boot.oracle],
-        &[{
-            let mut data = anchor_disc("update_protocol_config").to_vec();
-            data.push(0); // inactivity_seconds: None
-            data.push(0); // price_collapse_bps: None
-            data.push(0); // min_tvl_lamports: None
-            data.push(1); // anchor_staleness_seconds: Some
-            data.extend_from_slice(&518_400u64.to_le_bytes()); // = MIN floor
-            data.push(0); // lp_burn_dust_threshold: None
-            data.push(0); // cert_ttl_seconds: None
-            data.push(0); // activity_oracle: None
-            data.push(0); // launch_price_oracle: None
-            Instruction::new_with_bytes(
-                scanner_id(),
-                &data,
-                vec![
-                    AccountMeta::new(scanner_config_pda(), false),
-                    AccountMeta::new_readonly(boot.oracle.pubkey(), true),
-                ],
-            )
-        }],
+        &boot.oracle,
+        &scanner_staleness_params(518_400),
     )
-    .await
-    .expect("narrowing the window to the floor must be accepted");
+    .await;
 
     // (a) Window not elapsed (+1 epoch): right writer, right PDA, right
     // ownership — the HANDLER rejects 6018; the anchor survives and the
@@ -2299,17 +2272,13 @@ async fn p1_2_wsol_orientation_symmetry_both_sides_and_exact_c3_boundary() {
     assert_eq!(lp1.quote_mint, WSOL_MINT);
 
     // 1 lamport above WSOL coin_vault reserve must fail C3 (6001).
-    send_multi(
-        &mut ctx.banks_client,
+    scanner_timelocked_update(
+        &mut ctx,
         &boot.salvor,
-        &[&boot.oracle],
-        &[scanner_update_min_tvl_ix(
-            coin_reserve_1.checked_add(1).expect("coin_reserve_1 + 1"),
-            &boot.oracle.pubkey(),
-        )],
+        &boot.oracle,
+        &scanner_min_tvl_params(coin_reserve_1.checked_add(1).expect("coin_reserve_1 + 1")),
     )
-    .await
-    .expect("update min_tvl_lamports to coin_reserve_1 + 1");
+    .await;
     {
         let client = &mut ctx.banks_client;
         let (slot, _, ts) = read_clock(client).await;
@@ -2336,17 +2305,13 @@ async fn p1_2_wsol_orientation_symmetry_both_sides_and_exact_c3_boundary() {
     );
 
     // Exact WSOL coin_vault reserve must pass C3 (`>=`) in Phase 1 and Phase 2.
-    send_multi(
-        &mut ctx.banks_client,
+    scanner_timelocked_update(
+        &mut ctx,
         &boot.salvor,
-        &[&boot.oracle],
-        &[scanner_update_min_tvl_ix(
-            coin_reserve_1,
-            &boot.oracle.pubkey(),
-        )],
+        &boot.oracle,
+        &scanner_min_tvl_params(coin_reserve_1),
     )
-    .await
-    .expect("update min_tvl_lamports to exact coin_reserve_1");
+    .await;
     let anchor_epoch_1 = {
         let client = &mut ctx.banks_client;
         let (slot, epoch, ts) = read_clock(client).await;
@@ -2417,17 +2382,13 @@ async fn p1_2_wsol_orientation_symmetry_both_sides_and_exact_c3_boundary() {
         assert_eq!(lp2.quote_mint, WSOL_MINT);
 
         // 1 lamport above WSOL pc_vault reserve must fail C3 (6001).
-        send_multi(
-            &mut ctx.banks_client,
+        scanner_timelocked_update(
+            &mut ctx,
             &boot.salvor,
-            &[&boot.oracle],
-            &[scanner_update_min_tvl_ix(
-                pc_reserve_2.checked_add(1).expect("pc_reserve_2 + 1"),
-                &boot.oracle.pubkey(),
-            )],
+            &boot.oracle,
+            &scanner_min_tvl_params(pc_reserve_2.checked_add(1).expect("pc_reserve_2 + 1")),
         )
-        .await
-        .expect("update min_tvl_lamports to pc_reserve_2 + 1");
+        .await;
         {
             let client = &mut ctx.banks_client;
             let (slot, _, ts) = read_clock(client).await;
@@ -2454,17 +2415,13 @@ async fn p1_2_wsol_orientation_symmetry_both_sides_and_exact_c3_boundary() {
         );
 
         // Exact WSOL pc_vault reserve must pass Phase 1 and Phase 2.
-        send_multi(
-            &mut ctx.banks_client,
+        scanner_timelocked_update(
+            &mut ctx,
             &boot.salvor,
-            &[&boot.oracle],
-            &[scanner_update_min_tvl_ix(
-                pc_reserve_2,
-                &boot.oracle.pubkey(),
-            )],
+            &boot.oracle,
+            &scanner_min_tvl_params(pc_reserve_2),
         )
-        .await
-        .expect("update min_tvl_lamports to exact pc_reserve_2");
+        .await;
         let anchor_epoch_2 = {
             let client = &mut ctx.banks_client;
             let (slot, epoch, ts) = read_clock(client).await;
@@ -2739,17 +2696,13 @@ async fn p1_2_non_wsol_both_wsol_and_mirrored_orientation_live_sbf() {
     assert_eq!(mir_base, orig_pc_mint);
     record_c2_for_env(&mut ctx, &mirrored_env, &boot.oracle, &boot.salvor).await;
 
-    send_multi(
-        &mut ctx.banks_client,
+    scanner_timelocked_update(
+        &mut ctx,
         &boot.salvor,
-        &[&boot.oracle],
-        &[scanner_update_min_tvl_ix(
-            mir_wsol_reserve.checked_add(1).expect("wsol + 1"),
-            &boot.oracle.pubkey(),
-        )],
+        &boot.oracle,
+        &scanner_min_tvl_params(mir_wsol_reserve.checked_add(1).expect("wsol + 1")),
     )
-    .await
-    .expect("set min_tvl = wsol + 1");
+    .await;
     {
         let client = &mut ctx.banks_client;
         let (slot, _, ts) = read_clock(client).await;
@@ -2769,17 +2722,13 @@ async fn p1_2_non_wsol_both_wsol_and_mirrored_orientation_live_sbf() {
         expect_custom(err, ERR_POOL_NOT_ELIGIBLE, "mirrored C3 wsol + 1");
     }
 
-    send_multi(
-        &mut ctx.banks_client,
+    scanner_timelocked_update(
+        &mut ctx,
         &boot.salvor,
-        &[&boot.oracle],
-        &[scanner_update_min_tvl_ix(
-            mir_wsol_reserve,
-            &boot.oracle.pubkey(),
-        )],
+        &boot.oracle,
+        &scanner_min_tvl_params(mir_wsol_reserve),
     )
-    .await
-    .expect("set min_tvl = exact wsol");
+    .await;
     let mirrored_anchor_epoch = {
         let client = &mut ctx.banks_client;
         let (slot, epoch, ts) = read_clock(client).await;
@@ -2827,14 +2776,13 @@ async fn p1_2_non_wsol_both_wsol_and_mirrored_orientation_live_sbf() {
     assert_eq!(mir_cert.criteria_bitmap, 0x3F);
 
     // --- Vector 4: pumped memecoin on inverted `coin == WSOL` reverts 6001 ---
-    send_multi(
-        &mut ctx.banks_client,
+    scanner_timelocked_update(
+        &mut ctx,
         &boot.salvor,
-        &[&boot.oracle],
-        &[scanner_update_min_tvl_ix(1, &boot.oracle.pubkey())],
+        &boot.oracle,
+        &scanner_min_tvl_params(500_000_000),
     )
-    .await
-    .expect("reset min_tvl_lamports to 1");
+    .await;
     {
         let client = &mut ctx.banks_client;
         let (base_mint, quote_mint, base_reserve, quote_reserve) =
@@ -2886,4 +2834,349 @@ async fn p1_2_non_wsol_both_wsol_and_mirrored_orientation_live_sbf() {
             "failed C2 pump check must not create EligibilityAnchor"
         );
     }
+}
+
+// =====================================================================
+// P1.7 (OD-4 Option A / DR-015): GraveScanner Mainnet Threshold Floors,
+// 72h Timelock Queue/Execute/Cancel & 2-Step Authority Transfer
+// =====================================================================
+
+#[tokio::test]
+async fn p1_7_scanner_mainnet_floors_and_timelock_6035_6036_6037() {
+    const ERR_UNAUTH: u32 = 6000;
+    const ERR_INV: u32 = 6006;
+    const ERR_TTL_MIN: u32 = 6019;
+    const ERR_TL_PENDING: u32 = 6035;
+    const ERR_AUTH_PENDING: u32 = 6036;
+    const ERR_NO_AUTH_PENDING: u32 = 6037;
+
+    let new_auth = Keypair::new();
+    let stranger = Keypair::new();
+    let Some(mut boot) = build_genesis(Keypair::new(), Keypair::new()) else {
+        skip_or_fail!(
+            "required fork fixture grave_scanner.so missing — run scripts/build_fork_harness.sh for the explicit fork workflow"
+        );
+    };
+    let mut ctx = boot.pt.take().unwrap().start_with_context().await;
+    let slot0 = read_clock(&mut ctx.banks_client).await.0;
+    ctx.warp_to_slot(slot0 + 1).expect("warp to usable slot");
+
+    let init_custom = |authority: Pubkey,
+                       inactivity: u64,
+                       collapse: u16,
+                       min_tvl: u64,
+                       lp_dust: u64,
+                       ttl: i64| {
+        let mut data = anchor_disc("initialize").to_vec();
+        data.extend_from_slice(authority.as_ref());
+        data.extend_from_slice(&inactivity.to_le_bytes());
+        data.extend_from_slice(&collapse.to_le_bytes());
+        data.extend_from_slice(&min_tvl.to_le_bytes());
+        data.extend_from_slice(&0u64.to_le_bytes()); // staleness (default)
+        data.extend_from_slice(&lp_dust.to_le_bytes());
+        data.extend_from_slice(&ttl.to_le_bytes());
+        Instruction::new_with_bytes(
+            scanner_id(),
+            &data,
+            vec![
+                AccountMeta::new(scanner_config_pda(), false),
+                AccountMeta::new(boot.salvor.pubkey(), true),
+                AccountMeta::new_readonly(system_program::ID, false),
+            ],
+        )
+    };
+
+    // Initialize floor rejections (all revert 6006, PDA stays unborn).
+    for (label, auth, inact, coll, tvl, dust) in [
+        ("default authority", Pubkey::default(), 0, 0, 0, 0),
+        (
+            "inactivity below 90d",
+            boot.oracle.pubkey(),
+            7_775_999,
+            0,
+            0,
+            0,
+        ),
+        ("collapse below 9_900", boot.oracle.pubkey(), 0, 9_899, 0, 0),
+        (
+            "collapse above 10_000",
+            boot.oracle.pubkey(),
+            0,
+            10_001,
+            0,
+            0,
+        ),
+        (
+            "min_tvl below 0.5 SOL",
+            boot.oracle.pubkey(),
+            0,
+            0,
+            499_999_999,
+            0,
+        ),
+        ("lp_dust below 1_000", boot.oracle.pubkey(), 0, 0, 0, 999),
+    ] {
+        let err = send(
+            &mut ctx.banks_client,
+            &boot.salvor,
+            &[init_custom(auth, inact, coll, tvl, dust, 0)],
+        )
+        .await
+        .expect_err(label);
+        expect_custom(err, ERR_INV, label);
+    }
+
+    // Valid init with defaults (0).
+    send(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[init_custom(boot.oracle.pubkey(), 0, 0, 0, 0, 0)],
+    )
+    .await
+    .expect("valid scanner init must succeed");
+    let cfg = scanner_config(&mut ctx.banks_client).await;
+    assert_eq!(cfg.inactivity_seconds, 7_776_000);
+    assert_eq!(cfg.price_collapse_bps, 9_900);
+    assert_eq!(cfg.min_tvl_lamports, 500_000_000);
+    assert_eq!(cfg.lp_burn_dust_threshold, 1_000);
+    assert_eq!(cfg.timelock_seconds, 259_200);
+
+    // Queue rejections: noop, sub-floor C1/C2/C3/C4/timelock, over-max timelock, default oracles, cert_ttl < 600.
+    let err = send_multi(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[&boot.oracle],
+        &[snap_support::scanner_queue_config_update_ix(
+            scanner_id(),
+            &boot.oracle.pubkey(),
+            &[0u8; 9],
+        )],
+    )
+    .await
+    .expect_err("noop queue must fail");
+    expect_custom(err, ERR_INV, "scanner noop queue");
+
+    let mut inact_bad = vec![1u8];
+    inact_bad.extend_from_slice(&7_775_999u64.to_le_bytes());
+    inact_bad.extend_from_slice(&[0u8; 8]);
+    let mut dust_bad = vec![0u8; 4];
+    dust_bad.push(1);
+    dust_bad.extend_from_slice(&999u64.to_le_bytes());
+    dust_bad.extend_from_slice(&[0u8; 4]);
+    let mut tl_low = vec![0u8; 8];
+    tl_low.push(1);
+    tl_low.extend_from_slice(&259_199i64.to_le_bytes());
+    let mut tl_high = vec![0u8; 8];
+    tl_high.push(1);
+    tl_high.extend_from_slice(&2_592_001i64.to_le_bytes());
+    let mut act_zero = vec![0u8; 6];
+    act_zero.push(1);
+    act_zero.extend_from_slice(Pubkey::default().as_ref());
+    act_zero.extend_from_slice(&[0u8; 2]);
+    let mut lp_zero = vec![0u8; 7];
+    lp_zero.push(1);
+    lp_zero.extend_from_slice(Pubkey::default().as_ref());
+    lp_zero.push(0);
+
+    for (label, params, want) in [
+        ("inactivity sub-floor", inact_bad, ERR_INV),
+        (
+            "collapse sub-floor",
+            scanner_collapse_bps_params(9_899),
+            ERR_INV,
+        ),
+        (
+            "min_tvl sub-floor",
+            scanner_min_tvl_params(499_999_999),
+            ERR_INV,
+        ),
+        ("lp_dust sub-floor", dust_bad, ERR_INV),
+        ("timelock sub-floor", tl_low, ERR_INV),
+        ("timelock over max", tl_high, ERR_INV),
+        ("activity_oracle zero", act_zero, ERR_INV),
+        ("launch_price_oracle zero", lp_zero, ERR_INV),
+        ("cert_ttl < 600", scanner_cert_ttl_params(599), ERR_TTL_MIN),
+    ] {
+        let err = send_multi(
+            &mut ctx.banks_client,
+            &boot.salvor,
+            &[&boot.oracle],
+            &[snap_support::scanner_queue_config_update_ix(
+                scanner_id(),
+                &boot.oracle.pubkey(),
+                &params,
+            )],
+        )
+        .await
+        .expect_err(label);
+        expect_custom(err, want, label);
+    }
+
+    // Queue -> early execute (6035) -> cancel -> re-queue -> execute at eta.
+    let pending = snap_support::pending_config_update_pda(scanner_id());
+    send_multi(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[&boot.oracle],
+        &[snap_support::scanner_queue_config_update_ix(
+            scanner_id(),
+            &boot.oracle.pubkey(),
+            &scanner_cert_ttl_params(1_800),
+        )],
+    )
+    .await
+    .expect("queue cert_ttl 1_800 must succeed");
+    assert!(maybe_acct(&mut ctx.banks_client, &pending).await.is_some());
+
+    snap_support::advance_clock_seconds(&mut ctx, snap_support::TIMELOCK_72H_SECONDS - 1).await;
+    let err = send_multi(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[&boot.oracle],
+        &[snap_support::scanner_execute_config_update_ix(
+            scanner_id(),
+            &boot.oracle.pubkey(),
+        )],
+    )
+    .await
+    .expect_err("early execute must fail 6035");
+    expect_custom(err, ERR_TL_PENDING, "scanner execute eta - 1");
+
+    send_multi(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[&boot.oracle],
+        &[snap_support::scanner_cancel_config_update_ix(
+            scanner_id(),
+            &boot.oracle.pubkey(),
+        )],
+    )
+    .await
+    .expect("cancel must succeed");
+    assert!(maybe_acct(&mut ctx.banks_client, &pending).await.is_none());
+
+    scanner_timelocked_update(
+        &mut ctx,
+        &boot.salvor,
+        &boot.oracle,
+        &scanner_cert_ttl_params(1_800),
+    )
+    .await;
+    assert_eq!(
+        scanner_config(&mut ctx.banks_client).await.cert_ttl_seconds,
+        1_800
+    );
+
+    // 2-step authority transfer + stale queued config update invalidation.
+    let err = send_multi(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[&boot.oracle],
+        &[snap_support::cancel_authority_transfer_ix(
+            scanner_id(),
+            &boot.oracle.pubkey(),
+        )],
+    )
+    .await
+    .expect_err("cancel with none pending must fail 6037");
+    expect_custom(err, ERR_NO_AUTH_PENDING, "scanner cancel none pending");
+
+    send_multi(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[&boot.oracle],
+        &[
+            snap_support::scanner_queue_config_update_ix(
+                scanner_id(),
+                &boot.oracle.pubkey(),
+                &scanner_cert_ttl_params(2_400),
+            ),
+            snap_support::propose_authority_ix(
+                scanner_id(),
+                &boot.oracle.pubkey(),
+                &new_auth.pubkey(),
+            ),
+        ],
+    )
+    .await
+    .expect("queue + propose must succeed");
+
+    let err = send_multi(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[&boot.oracle],
+        &[snap_support::propose_authority_ix(
+            scanner_id(),
+            &boot.oracle.pubkey(),
+            &stranger.pubkey(),
+        )],
+    )
+    .await
+    .expect_err("duplicate propose must fail 6036");
+    expect_custom(err, ERR_AUTH_PENDING, "scanner duplicate propose");
+
+    let err = send_multi(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[&new_auth],
+        &[snap_support::accept_authority_ix(
+            scanner_id(),
+            &new_auth.pubkey(),
+        )],
+    )
+    .await
+    .expect_err("early accept must fail 6035");
+    expect_custom(err, ERR_TL_PENDING, "scanner early accept");
+
+    snap_support::advance_clock_seconds(&mut ctx, snap_support::TIMELOCK_72H_SECONDS).await;
+    send_multi(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[&new_auth],
+        &[snap_support::accept_authority_ix(
+            scanner_id(),
+            &new_auth.pubkey(),
+        )],
+    )
+    .await
+    .expect("accept at eta must succeed");
+    assert_eq!(
+        scanner_config(&mut ctx.banks_client).await.authority,
+        new_auth.pubkey()
+    );
+
+    // Stale queued update from old authority blocked (6000), cancellable by new authority.
+    let err = send_multi(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[&new_auth],
+        &[snap_support::scanner_execute_config_update_ix(
+            scanner_id(),
+            &new_auth.pubkey(),
+        )],
+    )
+    .await
+    .expect_err("stale proposal execute must fail 6000");
+    expect_custom(err, ERR_UNAUTH, "scanner stale proposal execute");
+    send_multi(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[&new_auth],
+        &[snap_support::scanner_cancel_config_update_ix(
+            scanner_id(),
+            &new_auth.pubkey(),
+        )],
+    )
+    .await
+    .expect("new authority must cancel stale proposal");
+
+    // emergency_pause remains immediate for new authority.
+    send_multi(
+        &mut ctx.banks_client,
+        &boot.salvor,
+        &[&new_auth],
+        &[scanner_pause_ix(&new_auth.pubkey(), true)],
+    )
+    .await
+    .expect("new authority emergency_pause must succeed immediately");
 }

@@ -53,6 +53,14 @@ pub const DEFAULT_JUPITER_DUST_THRESHOLD_LAMPORTS: u64 = 666_666;
 /// Default timelock for parameter changes (72 hours, expressed in seconds).
 pub const DEFAULT_TIMELOCK_SECONDS: i64 = 72 * 60 * 60;
 
+/// Minimum on-chain timelock delay (72 hours = 259,200 seconds; Charter #7).
+/// Governance cannot shorten the timelock below this floor (`InvariantViolation`).
+pub const MIN_TIMELOCK_SECONDS: i64 = DEFAULT_TIMELOCK_SECONDS;
+
+/// Maximum on-chain timelock delay (30 days = 2,592,000 seconds). Prevents
+/// accidental governance bricking via extreme delay values.
+pub const MAX_TIMELOCK_SECONDS: i64 = 30 * 24 * 60 * 60;
+
 /// Default minimum LP burn floor in basis points (1.00% of live `lp_mint.supply`).
 /// Closes the 1-LP-unit griefing vector (P1.3 / OD-3 Option A / DR-014): a
 /// salvor must burn at least `max(ceil(lp_supply * min_lp_burn_bps / 10_000),
@@ -61,7 +69,8 @@ pub const DEFAULT_MIN_LP_BURN_BPS: u16 = 100;
 
 /// Hardcoded floor on `min_lp_burn_bps` (0.01% = 1 bp). Governance can tune
 /// `min_lp_burn_bps` within `[MIN_LP_BURN_BPS_FLOOR, BPS_DENOMINATOR]` via
-/// `update_protocol_config`, but cannot set it to `0` (`InvariantViolation`).
+/// `queue_config_update` / `execute_config_update`, but cannot set it to `0`
+/// (`InvariantViolation`).
 pub const MIN_LP_BURN_BPS_FLOOR: u16 = 1;
 
 // =====================================================================
@@ -69,6 +78,7 @@ pub const MIN_LP_BURN_BPS_FLOOR: u16 = 1;
 // =====================================================================
 
 pub const PROTOCOL_CONFIG_SEED: &[u8] = b"protocol_config";
+pub const PENDING_CONFIG_UPDATE_SEED: &[u8] = b"pending_config_update";
 pub const POOL_REGISTRY_SEED: &[u8] = b"pool_registry";
 pub const LP_HOLDER_POOL_SEED: &[u8] = b"lp_holder_pool";
 pub const SALVAGE_RECEIPT_SEED: &[u8] = b"salvage_receipt";

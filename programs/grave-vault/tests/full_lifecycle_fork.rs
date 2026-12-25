@@ -120,7 +120,7 @@ fn uncx_locker_id() -> Pubkey {
 /// Anchored wall-clock reference: the VM's genesis clock is "now", so any
 /// attestation timestamp of `now - 3600` is comfortably in the past while
 /// staying positive.
-const INACTIVITY_MARGIN_SECONDS: i64 = 3_600;
+const INACTIVITY_MARGIN_SECONDS: i64 = 7_776_000 + 3_600;
 
 // AmmInfo offset of `lp_amount` (the pool's tracked LP balance).
 const AMM_LP_AMOUNT_OFF: usize = 720;
@@ -636,12 +636,14 @@ async fn start(mut boot: Boot) -> (ProgramTestContext, Boot) {
             ),
             AccountMeta::new(payer, true),
             AccountMeta::new_readonly(system_program::ID, false),
+            AccountMeta::new(snap_support::protocol_treasury_pda(vault_id()), false),
         ],
     );
-    let set_min_burn = snap_support::vault_update_min_lp_burn_bps_ix(vault_id(), 1, &payer);
-    send(&mut ctx.banks_client, &boot.salvor, &[init, set_min_burn])
+    send(&mut ctx.banks_client, &boot.salvor, &[init])
         .await
         .expect("vault initialize failed");
+    snap_support::vault_timelocked_update_min_lp_burn_bps(&mut ctx, vault_id(), 1, &boot.salvor)
+        .await;
     (ctx, boot)
 }
 
@@ -794,11 +796,11 @@ fn scanner_config_pda() -> Pubkey {
 fn scanner_init_ix(authority: &Pubkey, payer: &Pubkey) -> Instruction {
     let mut data = anchor_disc("initialize").to_vec();
     data.extend_from_slice(authority.as_ref());
-    data.extend_from_slice(&1u64.to_le_bytes()); // inactivity_seconds
-    data.extend_from_slice(&5_000u16.to_le_bytes()); // price_collapse_bps
-    data.extend_from_slice(&1u64.to_le_bytes()); // min_tvl_lamports
+    data.extend_from_slice(&0u64.to_le_bytes()); // inactivity_seconds (default 90d)
+    data.extend_from_slice(&0u16.to_le_bytes()); // price_collapse_bps (default 9_900)
+    data.extend_from_slice(&0u64.to_le_bytes()); // min_tvl_lamports (default 0.5 SOL)
     data.extend_from_slice(&0u64.to_le_bytes()); // anchor staleness (default)
-    data.extend_from_slice(&1_000u64.to_le_bytes()); // lp burn dust threshold
+    data.extend_from_slice(&0u64.to_le_bytes()); // lp burn dust threshold (default 1_000)
     data.extend_from_slice(&0i64.to_le_bytes()); // cert ttl (default 3600)
     Instruction::new_with_bytes(
         scanner_id(),
@@ -1210,9 +1212,9 @@ async fn run_scanner_pipeline(
         assert_eq!(cfg.authority, oracle.pubkey());
         assert_eq!(cfg.activity_oracle, oracle.pubkey());
         assert_eq!(cfg.launch_price_oracle, oracle.pubkey());
-        assert_eq!(cfg.inactivity_seconds, 1);
-        assert_eq!(cfg.price_collapse_bps, 5_000);
-        assert_eq!(cfg.min_tvl_lamports, 1);
+        assert_eq!(cfg.inactivity_seconds, 7_776_000);
+        assert_eq!(cfg.price_collapse_bps, 9_900);
+        assert_eq!(cfg.min_tvl_lamports, 500_000_000);
         assert_eq!(cfg.cert_ttl_seconds, 3_600);
         assert!(!cfg.paused);
 

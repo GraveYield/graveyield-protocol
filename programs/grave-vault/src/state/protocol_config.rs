@@ -34,10 +34,13 @@ pub struct ProtocolConfig {
     /// Governance authority gating every privileged instruction (from init).
     pub authority: Pubkey,
 
-    /// RESERVED (write-only; no instruction reads it). Zeroed when unused.
+    /// Pending governance authority proposed by `propose_authority`. Zeroed
+    /// when no transfer is active. Must sign `accept_authority` after
+    /// `pending_authority_eta` (`GOV-001` / P1.7 / DR-015).
     pub pending_authority: Pubkey,
 
-    /// RESERVED write-only ETA field; no timelock logic consumes it.
+    /// Earliest Unix timestamp at which `accept_authority` may execute for
+    /// `pending_authority` (`proposed_at + timelock_seconds.max(72h)`).
     pub pending_authority_eta: i64,
 
     /// Original LP holder share in basis points (default 4_000 = 40%).
@@ -49,7 +52,7 @@ pub struct ProtocolConfig {
     /// Protocol share in basis points. Capped at PROTOCOL_SHARE_BPS_CEILING
     /// (2_000 = 20%) — governance can lower but cannot raise above ceiling.
     /// Re-asserted at every write path (`initialize`,
-    /// `update_protocol_config`).
+    /// `queue_config_update` / `execute_config_update`).
     pub protocol_share_bps: u16,
 
     /// Charter-level priority fee ceiling (lamports per CU).
@@ -61,7 +64,9 @@ pub struct ProtocolConfig {
     /// Jupiter dust threshold in lamports.
     pub jupiter_dust_threshold_lamports: u64,
 
-    /// RESERVED write-only timelock window (default 72h); nothing reads it.
+    /// On-chain timelock window in seconds (`72h..=30d`; default 72h).
+    /// Enforced by `queue_config_update` / `execute_config_update` and
+    /// `propose_authority` / `accept_authority` (`GOV-001` / P1.7 / DR-015).
     pub timelock_seconds: i64,
 
     /// True if the protocol is currently paused. New salvages are rejected

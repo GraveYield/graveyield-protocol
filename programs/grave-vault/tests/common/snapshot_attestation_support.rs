@@ -188,3 +188,288 @@ pub fn vault_update_snapshot_oracle_ix(
         ],
     )
 }
+
+// =====================================================================
+// P1.7 (OD-4 Option A / DR-015): timelock, governance, and treasury helpers
+// =====================================================================
+
+use solana_program_test::ProgramTestContext;
+use solana_sdk::{clock::Clock, transaction::Transaction};
+use solana_sdk_ids::system_program;
+
+pub const TIMELOCK_72H_SECONDS: i64 = 72 * 60 * 60;
+
+pub fn protocol_treasury_pda(vault_id: Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[b"protocol_treasury"], &vault_id).0
+}
+
+pub fn pending_config_update_pda(program_id: Pubkey) -> Pubkey {
+    Pubkey::find_program_address(&[b"pending_config_update"], &program_id).0
+}
+
+/// Advances `Clock::unix_timestamp` by `delta_secs` safely in `solana-program-test`:
+/// reads current `Clock`, warps slot by `+1` FIRST (so `SlotHashes` stays usable
+/// and blockhash rotates), then sets the updated `Clock` sysvar.
+pub async fn advance_clock_seconds(ctx: &mut ProgramTestContext, delta_secs: i64) {
+    let mut clock: Clock = ctx.banks_client.get_sysvar().await.expect("Clock sysvar");
+    let target_slot = clock.slot + 1;
+    let target_ts = clock.unix_timestamp + delta_secs;
+    ctx.warp_to_slot(target_slot).expect("warp slot forward");
+    clock = ctx.banks_client.get_sysvar().await.expect("Clock sysvar");
+    clock.unix_timestamp = target_ts;
+    ctx.set_sysvar(&clock);
+}
+
+pub async fn read_clock_ts(ctx: &mut ProgramTestContext) -> i64 {
+    let clock: Clock = ctx.banks_client.get_sysvar().await.expect("Clock sysvar");
+    clock.unix_timestamp
+}
+
+pub fn vault_queue_config_update_ix(
+    vault_id: Pubkey,
+    authority: &Pubkey,
+    params_bytes: &[u8],
+) -> Instruction {
+    let mut data = anchor_disc("queue_config_update").to_vec();
+    data.extend_from_slice(params_bytes);
+    Instruction::new_with_bytes(
+        vault_id,
+        &data,
+        vec![
+            AccountMeta::new_readonly(
+                Pubkey::find_program_address(&[b"protocol_config"], &vault_id).0,
+                false,
+            ),
+            AccountMeta::new(pending_config_update_pda(vault_id), false),
+            AccountMeta::new(*authority, true),
+            AccountMeta::new_readonly(system_program::ID, false),
+        ],
+    )
+}
+
+pub fn vault_execute_config_update_ix(vault_id: Pubkey, authority: &Pubkey) -> Instruction {
+    Instruction::new_with_bytes(
+        vault_id,
+        &anchor_disc("execute_config_update"),
+        vec![
+            AccountMeta::new(
+                Pubkey::find_program_address(&[b"protocol_config"], &vault_id).0,
+                false,
+            ),
+            AccountMeta::new(pending_config_update_pda(vault_id), false),
+            AccountMeta::new(*authority, true),
+        ],
+    )
+}
+
+pub fn vault_cancel_config_update_ix(vault_id: Pubkey, authority: &Pubkey) -> Instruction {
+    Instruction::new_with_bytes(
+        vault_id,
+        &anchor_disc("cancel_config_update"),
+        vec![
+            AccountMeta::new_readonly(
+                Pubkey::find_program_address(&[b"protocol_config"], &vault_id).0,
+                false,
+            ),
+            AccountMeta::new(pending_config_update_pda(vault_id), false),
+            AccountMeta::new(*authority, true),
+        ],
+    )
+}
+
+pub fn vault_min_lp_burn_params(min_lp_burn_bps: u16) -> Vec<u8> {
+    let mut b = vec![0u8; 8]; // 7 legacy + snapshot_oracle: None
+    b.push(1);
+    b.extend_from_slice(&min_lp_burn_bps.to_le_bytes());
+    b
+}
+
+pub fn vault_snapshot_oracle_params(snapshot_oracle: &Pubkey) -> Vec<u8> {
+    let mut b = vec![0u8; 7]; // 7 legacy: None
+    b.push(1);
+    b.extend_from_slice(snapshot_oracle.as_ref());
+    b.push(0); // min_lp_burn_bps: None
+    b
+}
+
+pub async fn vault_timelocked_update_min_lp_burn_bps(
+    ctx: &mut ProgramTestContext,
+    vault_id: Pubkey,
+    min_lp_burn_bps: u16,
+    authority: &Keypair,
+) {
+    let q_ix = vault_queue_config_update_ix(
+        vault_id,
+        &authority.pubkey(),
+        &vault_min_lp_burn_params(min_lp_burn_bps),
+    );
+    let bh = ctx.banks_client.get_latest_blockhash().await.unwrap();
+    let tx =
+        Transaction::new_signed_with_payer(&[q_ix], Some(&authority.pubkey()), &[authority], bh);
+    ctx.banks_client
+        .process_transaction(tx)
+        .await
+        .expect("queue min_lp_burn_bps failed");
+    advance_clock_seconds(ctx, TIMELOCK_72H_SECONDS).await;
+    let e_ix = vault_execute_config_update_ix(vault_id, &authority.pubkey());
+    let bh = ctx.banks_client.get_latest_blockhash().await.unwrap();
+    let tx =
+        Transaction::new_signed_with_payer(&[e_ix], Some(&authority.pubkey()), &[authority], bh);
+    ctx.banks_client
+        .process_transaction(tx)
+        .await
+        .expect("execute min_lp_burn_bps failed");
+}
+
+pub async fn vault_timelocked_update_snapshot_oracle(
+    ctx: &mut ProgramTestContext,
+    vault_id: Pubkey,
+    snapshot_oracle: &Pubkey,
+    authority: &Keypair,
+) {
+    let q_ix = vault_queue_config_update_ix(
+        vault_id,
+        &authority.pubkey(),
+        &vault_snapshot_oracle_params(snapshot_oracle),
+    );
+    let bh = ctx.banks_client.get_latest_blockhash().await.unwrap();
+    let tx =
+        Transaction::new_signed_with_payer(&[q_ix], Some(&authority.pubkey()), &[authority], bh);
+    ctx.banks_client
+        .process_transaction(tx)
+        .await
+        .expect("queue snapshot_oracle failed");
+    advance_clock_seconds(ctx, TIMELOCK_72H_SECONDS).await;
+    let e_ix = vault_execute_config_update_ix(vault_id, &authority.pubkey());
+    let bh = ctx.banks_client.get_latest_blockhash().await.unwrap();
+    let tx =
+        Transaction::new_signed_with_payer(&[e_ix], Some(&authority.pubkey()), &[authority], bh);
+    ctx.banks_client
+        .process_transaction(tx)
+        .await
+        .expect("execute snapshot_oracle failed");
+}
+
+pub fn propose_authority_ix(
+    program_id: Pubkey,
+    authority: &Pubkey,
+    new_authority: &Pubkey,
+) -> Instruction {
+    let mut data = anchor_disc("propose_authority").to_vec();
+    data.extend_from_slice(new_authority.as_ref());
+    Instruction::new_with_bytes(
+        program_id,
+        &data,
+        vec![
+            AccountMeta::new(
+                Pubkey::find_program_address(&[b"protocol_config"], &program_id).0,
+                false,
+            ),
+            AccountMeta::new_readonly(*authority, true),
+        ],
+    )
+}
+
+pub fn accept_authority_ix(program_id: Pubkey, pending_authority: &Pubkey) -> Instruction {
+    Instruction::new_with_bytes(
+        program_id,
+        &anchor_disc("accept_authority"),
+        vec![
+            AccountMeta::new(
+                Pubkey::find_program_address(&[b"protocol_config"], &program_id).0,
+                false,
+            ),
+            AccountMeta::new_readonly(*pending_authority, true),
+        ],
+    )
+}
+
+pub fn cancel_authority_transfer_ix(program_id: Pubkey, authority: &Pubkey) -> Instruction {
+    Instruction::new_with_bytes(
+        program_id,
+        &anchor_disc("cancel_authority_transfer"),
+        vec![
+            AccountMeta::new(
+                Pubkey::find_program_address(&[b"protocol_config"], &program_id).0,
+                false,
+            ),
+            AccountMeta::new_readonly(*authority, true),
+        ],
+    )
+}
+
+pub fn vault_withdraw_protocol_treasury_ix(
+    vault_id: Pubkey,
+    authority: &Pubkey,
+    destination: &Pubkey,
+    amount_lamports: u64,
+) -> Instruction {
+    let mut data = anchor_disc("withdraw_protocol_treasury").to_vec();
+    data.extend_from_slice(&amount_lamports.to_le_bytes());
+    Instruction::new_with_bytes(
+        vault_id,
+        &data,
+        vec![
+            AccountMeta::new_readonly(
+                Pubkey::find_program_address(&[b"protocol_config"], &vault_id).0,
+                false,
+            ),
+            AccountMeta::new(protocol_treasury_pda(vault_id), false),
+            AccountMeta::new(*destination, false),
+            AccountMeta::new_readonly(*authority, true),
+            AccountMeta::new_readonly(system_program::ID, false),
+        ],
+    )
+}
+
+pub fn scanner_queue_config_update_ix(
+    scanner_id: Pubkey,
+    authority: &Pubkey,
+    params_bytes: &[u8],
+) -> Instruction {
+    let mut data = anchor_disc("queue_config_update").to_vec();
+    data.extend_from_slice(params_bytes);
+    Instruction::new_with_bytes(
+        scanner_id,
+        &data,
+        vec![
+            AccountMeta::new_readonly(
+                Pubkey::find_program_address(&[b"protocol_config"], &scanner_id).0,
+                false,
+            ),
+            AccountMeta::new(pending_config_update_pda(scanner_id), false),
+            AccountMeta::new(*authority, true),
+            AccountMeta::new_readonly(system_program::ID, false),
+        ],
+    )
+}
+
+pub fn scanner_execute_config_update_ix(scanner_id: Pubkey, authority: &Pubkey) -> Instruction {
+    Instruction::new_with_bytes(
+        scanner_id,
+        &anchor_disc("execute_config_update"),
+        vec![
+            AccountMeta::new(
+                Pubkey::find_program_address(&[b"protocol_config"], &scanner_id).0,
+                false,
+            ),
+            AccountMeta::new(pending_config_update_pda(scanner_id), false),
+            AccountMeta::new(*authority, true),
+        ],
+    )
+}
+
+pub fn scanner_cancel_config_update_ix(scanner_id: Pubkey, authority: &Pubkey) -> Instruction {
+    Instruction::new_with_bytes(
+        scanner_id,
+        &anchor_disc("cancel_config_update"),
+        vec![
+            AccountMeta::new_readonly(
+                Pubkey::find_program_address(&[b"protocol_config"], &scanner_id).0,
+                false,
+            ),
+            AccountMeta::new(pending_config_update_pda(scanner_id), false),
+            AccountMeta::new(*authority, true),
+        ],
+    )
+}

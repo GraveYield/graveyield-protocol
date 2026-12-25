@@ -175,17 +175,20 @@ revision is out of scope.
 | `evaluate_pool_phase_2` | Re-evaluates all six criteria after the epoch gap; requires bitmap equality with the anchor; issues the `EligibilityCert` — or reissues it in place once expired (`CertStillValid` on a live cert; D10). |
 | `invalidate_anchor` | Configured-authority-gated: marks an anchor `invalidated` (censors a wrong Phase 1 pass). Pre-certification control — an already-issued cert is unaffected (its own TTL bounds it). |
 | `sweep_stale_anchor` | Permissionless rent reclaim for any anchor older than `anchor_staleness_seconds` (default 14 days, floored at 3 epochs / 6 days). By then any cert minted from the anchor has expired (TTL default 1h); rent returns to the original writer. |
-| `update_protocol_config` | Configured-authority-gated threshold updates, bounded (cert TTL floor 600s; collapse bps ≤ 10_000; staleness window floor 6 days). |
+| `queue_config_update` / `execute_config_update` / `cancel_config_update` | Configured-authority-gated timelocked threshold & oracle updates (`PendingConfigUpdate` PDA, `timelock_seconds` in `72h..=30d`; Mainnet floors: inactivity ≥ 90d, collapse bps `9_900..=10_000`, min TVL ≥ 0.5 SOL, dust ≥ 1_000, staleness ≥ 6d, cert TTL ≥ 600s; replaces immediate `update_protocol_config`, `DR-015`). |
+| `propose_authority` / `accept_authority` / `cancel_authority_transfer` | 2-step `pending_authority` handover gated by the `>= 72h` on-chain timelock (`6035..=6037`, `DR-015`). |
 | `emergency_pause` | Configured-authority-gated pause flag; gates `evaluate_pool_*` only. A no-op toggle reverts (6006). |
 
 **GraveVault** (`programs/grave-vault`) — settlement.
 
 | Instruction | Effect |
 |---|---|
-| `initialize` | Creates `ProtocolConfig` (40/40/20 shares, fee/slippage/dust params, pause flag) — permissionless and init-once (Anchor `init` constraint): the payer is the only signer and funds the account, and the configured authority is supplied as a public-key parameter (it does not sign); the first successful initializer establishes the ProtocolConfig authority. |
+| `initialize` | Creates `ProtocolConfig` (40/40/20 shares, fee/slippage/dust params, `timelock_seconds` in `72h..=30d`, `max_slippage_bps` in `1..=1_000`, pause flag) and pre-seeds `protocol_treasury` with the 0-byte rent-exempt minimum (`890,880` lamports, `OBS-04`) — permissionless and init-once (Anchor `init` constraint): the payer is the only signer and funds the accounts, and the configured authority is supplied as a public-key parameter (it does not sign); the first successful initializer establishes the ProtocolConfig authority. |
 | `salvage_pool` | The settlement instruction (§3). One salvage per pool, ever (init-on-PDA defenses). |
 | `claim_lp_proceeds` | Merkle-verified pro-rata withdrawal from `lp_holder_pool_vault`. Live during pause. |
-| `update_protocol_config` | Configured-authority-gated share/parameter updates (protocol share ceiling 20% enforced on-chain). |
+| `queue_config_update` / `execute_config_update` / `cancel_config_update` | Configured-authority-gated timelocked share/parameter updates (`PendingConfigUpdate` PDA, `timelock_seconds` in `72h..=30d`, `protocol_share_bps <= 2_000`, `max_slippage_bps` in `1..=1_000`, `min_lp_burn_bps` in `1..=10_000`, non-zero `snapshot_oracle`; replaces immediate `update_protocol_config`, `DR-015`). |
+| `propose_authority` / `accept_authority` / `cancel_authority_transfer` | 2-step `pending_authority` handover gated by the `>= 72h` on-chain timelock (`7014`, `7032..=7033`, `DR-015`). |
+| `withdraw_protocol_treasury` | Configured-authority-gated withdrawal from `protocol_treasury` preserving the 0-byte rent-exempt floor (`7031`); strictly isolated from unsweepable `lp_holder_pool_vault` (`DR-015`). |
 | `emergency_pause` | Configured-authority-gated pause flag; gates `salvage_pool` only. |
 
 "Configured-authority-gated" is the exact enforcement shape of every
@@ -430,7 +433,7 @@ path; the residual risk is griefing, accepted for v1.0.
   "never a signer-supplied integer" is implemented as an Ed25519
   attestation whose signing key is protocol-registered
   (`ProtocolConfig.activity_oracle`, rotatable via
-  `update_protocol_config`, initialised to the protocol authority).
+  `queue_config_update`/`execute_config_update`, initialised to the protocol authority).
   The on-chain check binds the signature to exactly the 112-byte
   message embedded in the instruction data (canonical offsets — the
   runtime `ed25519_program` wire format, byte-locked in the module
@@ -448,7 +451,7 @@ path; the residual risk is griefing, accepted for v1.0.
   "no writer class may set the baseline without an on-chain check" is
   implemented as an Ed25519 attestation whose signing key is
   protocol-registered (`ProtocolConfig.launch_price_oracle`, rotatable
-  via `update_protocol_config`, initialised to the protocol authority,
+  via `queue_config_update`/`execute_config_update`, initialised to the protocol authority,
   deliberately separate from the hotter `activity_oracle` key). The
   on-chain check binds the signature to exactly the 168-byte message
   embedded at the end of the `record_launch_price` instruction data
@@ -518,7 +521,7 @@ violate it).
 | Raydium V4 withdraw wire format is correct | 22-account ordering + 9-byte data proven against the deployed mainnet V4 bytecode: the fork harness executes a real LP burn and real reserve transfers end-to-end, and scrambled/malicious account submissions are rejected by the real program (CPI-009 retired). |
 | WSOL-only base token | `wsol_mint` address-pinned to the network constant. |
 | Snapshot consistency | `lp_total_supply_at_snapshot` must equal the live LP mint supply (`InvalidSnapshotData`). |
-| 40/40/20 shares sum to 10_000 bps; protocol share ≤ 20% | Re-checked in `salvage_pool` and in `update_protocol_config`; ceiling is a `const`. |
+| 40/40/20 shares sum to 10_000 bps; protocol share ≤ 20% | Re-checked in `salvage_pool` and in `queue_config_update`/`execute_config_update`; ceiling is a `const`. |
 | Settlement conservation | Protocol share is computed as the remainder (`total − salvor − lp`), so the three transfers exactly exhaust the recovered lamports; no dust or remainder is dropped from accounting. |
 | D7 invariant proven on real fixtures | `settlement_economics_fork.rs` (Phase 4): exact conservation for the default 40/40/20 AND a custom asymmetric config (4001/4000/1999); floor roundings accrue to the protocol share; host unit tests pin `split_proceeds` for the rounding edges the fixtures cannot reach. |
 | Retained memecoin is recorded, never silently lost | The receipt carries `memecoin_mint` + `dust_memecoin_lamports` (below-threshold dust and route residual alike); the settlement splits only the WSOL side. |
@@ -528,7 +531,10 @@ violate it).
 | One claim per (pool, holder); no overclaim | `ClaimRecord` init-on-PDA + Merkle proof + cumulative-claimed cap (`ClaimAlreadyProcessed`, `InvalidClaimProof`). |
 | Claims survive pause | `claim_lp_proceeds` does not read the pause flag. |
 | Pause halts new activity | Scanner pause gates `evaluate_pool_*`; vault pause gates `salvage_pool`; neither gates governance or rent-reclaim paths. |
-| Cert TTL cannot be configured below 10 minutes | `MIN_CERT_TTL_SECONDS` floor in `initialize` and `update_protocol_config`. |
+| Cert TTL cannot be configured below 10 minutes | `MIN_CERT_TTL_SECONDS` floor in `initialize` and `queue_config_update`/`execute_config_update`. |
+| 72h timelock & 2-step authority transfer (`P1.7` / `DR-015`, `GOV-001` retired) | Both programs enforce `timelock_seconds` in `72h..=30d` via `PendingConfigUpdate` PDA (`queue_config_update`/`execute_config_update`/`cancel_config_update`) and 2-step `pending_authority` (`propose_authority`/`accept_authority`/`cancel_authority_transfer`), raising `TimelockNotElapsed` (`7014`/`6035`). `emergency_pause` and `invalidate_anchor` remain immediate. |
+| Mainnet threshold floors (`P1.7` / `DR-015`) | Enforced on-chain in `initialize` and `queue_config_update`/`execute_config_update` (`inactivity >= 7_776_000`, `price_collapse_bps` in `9_900..=10_000`, `min_tvl_lamports >= 500_000_000`, `lp_burn_dust_threshold >= 1_000`, `staleness >= 6d`, `cert_ttl >= 600s`, `max_slippage_bps` in `1..=1_000`, `min_lp_burn_bps` in `1..=10_000`, non-zero authority/oracles). |
+| `protocol_treasury` rent floor & isolation (`P1.7` / `DR-015`, `OBS-04`) | `grave-vault::initialize` pre-seeds `protocol_treasury` to `Rent::minimum_balance(0)` (`890,880` lamports); `withdraw_protocol_treasury` enforces that floor (`7031`) and never touches unsweepable `lp_holder_pool_vault`. |
 | C1 inactivity evidence is oracle-signed | 112-byte Ed25519 attestation verified in-transaction via the `ed25519_program` precompile: signature bound to exactly the embedded message, oracle key = `ProtocolConfig.activity_oracle`, pool/AMM binding, non-future timestamp, `issued_slot` re-anchored in `SlotHashes` (errors 6024–6031). A caller-supplied timestamp is no longer an accepted input. |
 | C2 launch-price baseline is oracle-signed | 168-byte Ed25519 attestation verified in-transaction at `record_launch_price`: signature bound to exactly the embedded message, oracle key = `ProtocolConfig.launch_price_oracle`, pool/mint/price echo binding, positive price, first-swap timestamp/slot sanity (errors 6024–6027, 6032). Both evaluation handlers additionally reject a baseline whose recorded mint pair differs from the live pool's parsed mints (6033). A caller-supplied price is no longer an accepted input. |
 | Locker evidence is sound (UNCX v4) | Every supplied TokenLock is ownership-, discriminator-, size-, PDA-re-derivation- and binding-checked before its amount is summed; marker gate forbids silent omission (errors 6020–6023). |
@@ -538,11 +544,11 @@ violate it).
 
 | Guarantee | Mechanism | Notes |
 |---|---|---|
-| 72h timelock on parameter changes | Squads v4 transaction-buffer scheduling | **Not program-enforced.** On-chain `timelock_seconds` / `pending_authority` fields exist but are currently write-only reserved state (D2). |
+| 72h timelock on *program upgrades* | Squads v4 transaction-buffer scheduling | Program upgrades remain multisig-process enforced. Config parameter changes and authority transfers are now **bytecode-enforced** (`DR-015`, `GOV-001` retired). |
 | 7-day public notice on standard upgrades; 24h timelock + 5-day post-mortem on emergency upgrades | Charter process | Pure process commitments; no code artifact. |
 | Multisig membership and threshold | Squads 3-of-5 at launch → 4-of-7 post-audit | Off-chain. |
 | Program upgrade authority custody | Intended Mainnet: upgrade key held by the multisig; verified NS-3 devnet: upgrade authority is the deployer key | Separate authority domain from the ProtocolConfig authority — controlling the config authority does not confer upgrade rights, and vice versa. All "unsweepable / cannot change" guarantees are ultimately bounded by upgrade authority governance. |
-| Threshold tuning within spirit | `update_protocol_config` bounds | The programs bound individual values; the multisig is trusted to choose sane values within them (e.g. inactivity cannot be tuned to 0 — there is no lower bound; accepted and documented here). |
+| Threshold tuning above Mainnet floors | `queue_config_update` / `execute_config_update` bounds | Mainnet floors (`inactivity >= 90d`, `price_collapse_bps >= 9_900`, `min_tvl >= 0.5 SOL`, `dust >= 1_000`, `staleness >= 6d`, `max_slippage_bps <= 1_000`) are now enforced on-chain (`DR-015`); governance tunes only within those bounds. |
 
 ### 6.3 SDK/operator enforced (cannot be on-chain enforced)
 
@@ -615,16 +621,18 @@ glossary's "low TVL" were **inverted** and are corrected alongside this
 spec. The code (`criteria.rs`, `min_tvl_lamports`) was authoritative and
 is unchanged.
 
-**D2 — Timelock model.** The 72h parameter-change delay is **a
-governance-process commitment** (Squads v4 transaction-buffer scheduling
-in the intended Mainnet governance arrangement), not a GraveYield
-bytecode control: v1.0 enforces no on-chain timelock. The on-chain
-`pending_authority`, `pending_authority_eta`, and `timelock_seconds`
-fields are **reserved and non-functional** — declared,
-written, never read; storing `timelock_seconds = 259200` does not delay
-anything. Docs claiming program-level enforcement are
-corrected. Wiring an on-chain timelock (and consuming the dead fields or
-removing them) is an explicit future decision, not a silent assumption.
+**D2 — Timelock model (*superseded by [`DR-015`](DECISIONS.md)*).**
+As of Phase 1 `P1.7` (`DR-015`, `GOV-001` retired), the 72h
+parameter-change delay and 2-step authority transfer are **bytecode-enforced**
+in both programs using `timelock_seconds` (bounded `72h..=30d`,
+default `259_200`s), `pending_authority` / `pending_authority_eta`, and
+the singleton `PendingConfigUpdate` PDA (`queue_config_update` /
+`execute_config_update` / `cancel_config_update`, plus
+`propose_authority` / `accept_authority` / `cancel_authority_transfer`).
+`TimelockNotElapsed` (`7014` / `6035`) is live on-chain.
+`emergency_pause` and `invalidate_anchor` remain intentionally
+immediate circuit breakers. Program upgrades and Squads M-of-N custody
+remain governance-process commitments.
 
 **D3 — Priority-fee model.** The ceiling is **SDK/operator-enforced**.
 On-chain config stores an advisory Charter ceiling
@@ -714,7 +722,7 @@ zero/future timestamps and zero/future slots, and re-anchors
 `issued_slot` against `SlotHashes` so a replayed attestation fails
 closed once the slot ages out. The oracle key
 (`ProtocolConfig.activity_oracle`) is initialised to the protocol
-authority and rotatable by `update_protocol_config`. What remains
+authority and rotatable by `queue_config_update`/`execute_config_update`. What remains
 operator-enforced is documented in §6.3 (oracle honesty + availability).
 This is a **breaking change** to the `evaluate_pool_phase_1` /
 `evaluate_pool_phase_2` instruction data (`last_swap_unix_ts: i64` →

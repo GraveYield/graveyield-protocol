@@ -207,6 +207,22 @@ pub enum GraveScannerError {
     /// what makes two live certs for one pool structurally impossible.
     #[msg("CertStillValid: eligibility cert is still live; reissue only after expiry.")]
     CertStillValid = 34,
+
+    // ----- P1.7 (OD-4 Option A / DR-015): governance & timelock codes (6035..=6037) -----
+    /// On-chain code 6035. Queued config update or pending authority transfer
+    /// cannot execute before its 72h+ timelock ETA has elapsed.
+    #[msg("TimelockNotElapsed: timelock window has not yet elapsed.")]
+    TimelockNotElapsed = 35,
+
+    /// On-chain code 6036. `propose_authority` called while a
+    /// `pending_authority` transfer is already active; cancel it first.
+    #[msg("AuthorityTransferPending: an authority transfer is already pending.")]
+    AuthorityTransferPending = 36,
+
+    /// On-chain code 6037. `accept_authority` or `cancel_authority_transfer`
+    /// called when no authority transfer is pending.
+    #[msg("NoPendingAuthorityTransfer: no authority transfer is currently pending.")]
+    NoPendingAuthorityTransfer = 37,
 }
 
 #[cfg(test)]
@@ -216,7 +232,7 @@ mod tests {
     /// Locks down the on-chain error code numbering against accidental drift.
     ///
     /// Anchor's `#[error_code]` macro adds the default 6000 offset to every
-    /// Rust discriminant. We rely on the discriminants below being 0..=34
+    /// Rust discriminant. We rely on the discriminants below being 0..=37
     /// (with the 12..=14 gap) so the on-chain codes match the documented
     /// range in `docs/error_codes.md`. A future contributor who
     /// switches to explicit `= 6000`-style discriminants would unknowingly
@@ -256,6 +272,9 @@ mod tests {
             (GraveScannerError::InvalidLaunchPrice, 6032),
             (GraveScannerError::LaunchPriceMintMismatch, 6033),
             (GraveScannerError::CertStillValid, 6034),
+            (GraveScannerError::TimelockNotElapsed, 6035),
+            (GraveScannerError::AuthorityTransferPending, 6036),
+            (GraveScannerError::NoPendingAuthorityTransfer, 6037),
         ];
         for (variant, expected) in cases {
             let actual: u32 = u32::from(*variant);

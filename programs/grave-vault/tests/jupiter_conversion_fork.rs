@@ -608,16 +608,18 @@ async fn start(boot: Boot) -> (BanksClient, Boot) {
             ),
             AccountMeta::new(payer, true),
             AccountMeta::new_readonly(system_program::ID, false),
+            AccountMeta::new(snap_support::protocol_treasury_pda(vault_id()), false),
         ],
     );
     let mut ctx = boot.pt.take().unwrap().start_with_context().await;
     let slot = snap_support::read_clock_slot(&mut ctx.banks_client).await;
     ctx.warp_to_slot(slot + 1).expect("warp to usable slot");
-    let mut client = ctx.banks_client.clone();
-    let set_min_burn = snap_support::vault_update_min_lp_burn_bps_ix(vault_id(), 1, &payer);
-    send(&mut client, &boot.salvor, &[init, set_min_burn])
+    send(&mut ctx.banks_client, &boot.salvor, &[init])
         .await
         .unwrap();
+    snap_support::vault_timelocked_update_min_lp_burn_bps(&mut ctx, vault_id(), 1, &boot.salvor)
+        .await;
+    let client = ctx.banks_client.clone();
     boot._ctx = Some(ctx);
     (client, boot)
 }
@@ -1062,7 +1064,7 @@ async fn run_full_pipeline(env_sel: &PoolEnv) {
     assert_eq!(protocol_amount, exp_protocol);
 
     let treasury = acct(&mut client, &env.protocol_treasury).await;
-    assert_eq!(treasury.lamports, exp_protocol);
+    assert_eq!(treasury.lamports, rent0 + exp_protocol);
     let lp_pool = acct(&mut client, &env.lp_holder_pool_vault).await;
     assert_eq!(lp_pool.lamports, rent0 + exp_lp);
 }
@@ -2251,7 +2253,7 @@ async fn p1_4a_unsynced_native_sol_on_wsol_ata_cannot_bypass_floor_or_leak_to_sa
 
     assert_eq!(
         acct(&mut client2, &env2.protocol_treasury).await.lamports,
-        exp_protocol
+        rent0 + exp_protocol
     );
     assert_eq!(
         acct(&mut client2, &env2.lp_holder_pool_vault)
