@@ -167,7 +167,7 @@ script and CI (PR #82 provenance, values recorded verbatim):
 
 | Artifact | SHA-256 |
 |---|---|
-| `target/deploy/grave_scanner.so` *(PR `#194` Phase 1 `P1.1`+`P1.6` security rebuild; 2026-11-12 live NS-3 Devnet deployment remains `e24ddc5ea3fbfe13f5732166a6a3c68d91fdc6de98b4046e05d35f4483cd6c98` until owner-executed redeploy)* | `6af988b6682b6cabfbf0845b8a6e45674ba150204764c911cd38ab74a70df817` |
+| `target/deploy/grave_scanner.so` *(PR `#196` Phase 1 `P1.2` WSOL-orientation security rebuild; 2026-11-12 live NS-3 Devnet deployment remains `e24ddc5ea3fbfe13f5732166a6a3c68d91fdc6de98b4046e05d35f4483cd6c98` until owner-executed redeploy)* | `80adae258c070ffb7f59c659abe15671a541bf2c8c8483abeb83bbf4678f0cb6` |
 | `target/deploy/grave_vault.so` *(PR `#195` Phase 1 `P1.4`+`P1.5` security rebuild; 2026-11-12 live NS-3 Devnet deployment remains `8c71fe9d8d02c0adc8006f3616b984fc57b4a6c01f37f371b850bfd2ec033e83` until owner-executed redeploy)* | `ce9f880e43c86eb1a4404b3dd6d739d96ad86e6db329c6e64108f8db9905c8ce` |
 | platform-tools v1.54 tarball (linux-x86_64) | `fcc41631c7f77561bf5412218bf297501dccf0305ea280f338f0ace2aab9f31e` |
 
