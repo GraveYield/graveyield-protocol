@@ -55,10 +55,40 @@ describe("instruction discriminators (IDL-free pattern)", () => {
       Buffer.from(sha256("global:sweep_stale_anchor")),
     );
   });
-  test("ScannerIx.updateProtocolConfig matches sha256('global:update_protocol_config')[0..8]", () => {
+  test("ScannerIx.queueConfigUpdate matches sha256('global:queue_config_update')[0..8]", () => {
     assert.deepEqual(
-      Buffer.from(ScannerIx.updateProtocolConfig),
-      Buffer.from(sha256("global:update_protocol_config")),
+      Buffer.from(ScannerIx.queueConfigUpdate),
+      Buffer.from(sha256("global:queue_config_update")),
+    );
+  });
+  test("ScannerIx.executeConfigUpdate matches sha256('global:execute_config_update')[0..8]", () => {
+    assert.deepEqual(
+      Buffer.from(ScannerIx.executeConfigUpdate),
+      Buffer.from(sha256("global:execute_config_update")),
+    );
+  });
+  test("ScannerIx.cancelConfigUpdate matches sha256('global:cancel_config_update')[0..8]", () => {
+    assert.deepEqual(
+      Buffer.from(ScannerIx.cancelConfigUpdate),
+      Buffer.from(sha256("global:cancel_config_update")),
+    );
+  });
+  test("ScannerIx.proposeAuthority matches sha256('global:propose_authority')[0..8]", () => {
+    assert.deepEqual(
+      Buffer.from(ScannerIx.proposeAuthority),
+      Buffer.from(sha256("global:propose_authority")),
+    );
+  });
+  test("ScannerIx.acceptAuthority matches sha256('global:accept_authority')[0..8]", () => {
+    assert.deepEqual(
+      Buffer.from(ScannerIx.acceptAuthority),
+      Buffer.from(sha256("global:accept_authority")),
+    );
+  });
+  test("ScannerIx.cancelAuthorityTransfer matches sha256('global:cancel_authority_transfer')[0..8]", () => {
+    assert.deepEqual(
+      Buffer.from(ScannerIx.cancelAuthorityTransfer),
+      Buffer.from(sha256("global:cancel_authority_transfer")),
     );
   });
   test("ScannerIx.emergencyPause matches sha256('global:emergency_pause')[0..8]", () => {
@@ -68,6 +98,9 @@ describe("instruction discriminators (IDL-free pattern)", () => {
     );
   });
 
+  test("VaultIx.initialize matches sha256('global:initialize')[0..8]", () => {
+    assert.deepEqual(Buffer.from(VaultIx.initialize), Buffer.from(sha256("global:initialize")));
+  });
   test("VaultIx.salvagePool matches sha256('global:salvage_pool')[0..8]", () => {
     assert.deepEqual(Buffer.from(VaultIx.salvagePool), Buffer.from(sha256("global:salvage_pool")));
   });
@@ -80,16 +113,52 @@ describe("instruction discriminators (IDL-free pattern)", () => {
   test("VaultIx.sweepDust matches sha256('global:sweep_dust')[0..8]", () => {
     assert.deepEqual(Buffer.from(VaultIx.sweepDust), Buffer.from(sha256("global:sweep_dust")));
   });
+  test("VaultIx.withdrawProtocolTreasury matches sha256('global:withdraw_protocol_treasury')[0..8]", () => {
+    assert.deepEqual(
+      Buffer.from(VaultIx.withdrawProtocolTreasury),
+      Buffer.from(sha256("global:withdraw_protocol_treasury")),
+    );
+  });
   test("VaultIx.emergencyPause matches sha256('global:emergency_pause')[0..8]", () => {
     assert.deepEqual(
       Buffer.from(VaultIx.emergencyPause),
       Buffer.from(sha256("global:emergency_pause")),
     );
   });
-  test("VaultIx.updateProtocolConfig matches sha256('global:update_protocol_config')[0..8]", () => {
+  test("VaultIx.queueConfigUpdate matches sha256('global:queue_config_update')[0..8]", () => {
     assert.deepEqual(
-      Buffer.from(VaultIx.updateProtocolConfig),
-      Buffer.from(sha256("global:update_protocol_config")),
+      Buffer.from(VaultIx.queueConfigUpdate),
+      Buffer.from(sha256("global:queue_config_update")),
+    );
+  });
+  test("VaultIx.executeConfigUpdate matches sha256('global:execute_config_update')[0..8]", () => {
+    assert.deepEqual(
+      Buffer.from(VaultIx.executeConfigUpdate),
+      Buffer.from(sha256("global:execute_config_update")),
+    );
+  });
+  test("VaultIx.cancelConfigUpdate matches sha256('global:cancel_config_update')[0..8]", () => {
+    assert.deepEqual(
+      Buffer.from(VaultIx.cancelConfigUpdate),
+      Buffer.from(sha256("global:cancel_config_update")),
+    );
+  });
+  test("VaultIx.proposeAuthority matches sha256('global:propose_authority')[0..8]", () => {
+    assert.deepEqual(
+      Buffer.from(VaultIx.proposeAuthority),
+      Buffer.from(sha256("global:propose_authority")),
+    );
+  });
+  test("VaultIx.acceptAuthority matches sha256('global:accept_authority')[0..8]", () => {
+    assert.deepEqual(
+      Buffer.from(VaultIx.acceptAuthority),
+      Buffer.from(sha256("global:accept_authority")),
+    );
+  });
+  test("VaultIx.cancelAuthorityTransfer matches sha256('global:cancel_authority_transfer')[0..8]", () => {
+    assert.deepEqual(
+      Buffer.from(VaultIx.cancelAuthorityTransfer),
+      Buffer.from(sha256("global:cancel_authority_transfer")),
     );
   });
 });
@@ -99,6 +168,12 @@ describe("account discriminators", () => {
     assert.deepEqual(
       Buffer.from(AccountDisc.ProtocolConfig),
       Buffer.from(sha256("account:ProtocolConfig")),
+    );
+  });
+  test("AccountDisc.PendingConfigUpdate matches sha256('account:PendingConfigUpdate')[0..8]", () => {
+    assert.deepEqual(
+      Buffer.from(AccountDisc.PendingConfigUpdate),
+      Buffer.from(sha256("account:PendingConfigUpdate")),
     );
   });
   test("AccountDisc.EligibilityAnchor matches sha256('account:EligibilityAnchor')[0..8]", () => {

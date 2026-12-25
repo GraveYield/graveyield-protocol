@@ -29,6 +29,8 @@
 import {
   PublicKey,
   SystemProgram,
+  SYSVAR_INSTRUCTIONS_PUBKEY,
+  SYSVAR_SLOT_HASHES_PUBKEY,
   TransactionInstruction,
   type AccountMeta,
 } from "@solana/web3.js";
@@ -54,6 +56,7 @@ import {
   RAYDIUM_V4_AMM_AUTHORITY,
   JUPITER_V6_PROGRAM_ID,
 } from "./raydiumV4Constants.js";
+import { SNAPSHOT_ATTESTATION_MSG_LEN } from "./snapshotAttestation.js";
 
 /**
  * Inputs to `buildSalvagePoolIx`. The salvor computes these off-chain:
@@ -62,6 +65,7 @@ import {
  *   - `lpTotalSupplyAtSnapshot` from the same snapshot's `totalSupply`
  *   - `minQuoteOutputLamports` from Jupiter's quote ± slippage tolerance
  *   - `salvorLpAmount` from the salvor's LP token account balance
+ *   - `snapshotMsg` 192-byte `GY_SNAP1` attestation signed by `snapshot_oracle`
  *   - `jupiterRouteData` from Jupiter v6's quote API (verbatim route bytes)
  *   - `jupiterRouteAccounts` (the N accounts the route references)
  *   - `raydiumV4RemainingAccounts` (13 OpenBook market + pool internals)
@@ -89,6 +93,8 @@ export interface SalvagePoolIxInput {
   salvorLpAmount: number | bigint;
   /** Slippage floor on the Jupiter swap leg (lamports of WSOL). */
   minQuoteOutputLamports: number | bigint;
+  /** 192-byte `GY_SNAP1` snapshot attestation (P1.3 / OD-3 Option A / DR-014). */
+  snapshotMsg: Uint8Array;
   /** Optional per-tx slippage override (in bps). Tightens below config default. */
   maxSlippageBpsOverride?: number | null;
 
@@ -104,8 +110,8 @@ export interface SalvagePoolIxInput {
 
 /**
  * Build the salvage_pool instruction. The salvor assembles this with the
- * (phase_2 evaluate) instruction for the certify-and-salvage bundle —
- * see `certifyAndSalvage.ts`.
+ * adjacent `ed25519_program` `GY_SNAP1` verify instruction (and optional
+ * phase_2 certify) — see `certifyAndSalvage.ts`.
  *
  * The `eligibility_cert` PDA is the GraveScanner cert PDA (derived under
  * the SCANNER program ID, not the vault — `seeds::program = grave_scanner::ID`
@@ -117,13 +123,19 @@ export function buildSalvagePoolIx(opts: SalvagePoolIxInput): TransactionInstruc
       `lpSnapshotMerkleRoot must be 32 bytes (got ${opts.lpSnapshotMerkleRoot.length})`,
     );
   }
+  if (opts.snapshotMsg.length !== SNAPSHOT_ATTESTATION_MSG_LEN) {
+    throw new Error(
+      `snapshotMsg must be ${SNAPSHOT_ATTESTATION_MSG_LEN} bytes (got ${opts.snapshotMsg.length})`,
+    );
+  }
   if (opts.raydiumV4RemainingAccounts.length !== 13) {
     throw new Error(
       `raydiumV4RemainingAccounts must have exactly 13 entries (got ${opts.raydiumV4RemainingAccounts.length})`,
     );
   }
   // borsh payload: disc(8) + amm(32) + pool(32) + root(32) + supply(8) + min_out(8) +
-  // salvor_lp_amount(8) + vec<u8>(4 + n) + option<u16>(1 + 2) + jupiter_route_accounts_len(1)
+  // salvor_lp_amount(8) + snapshot_msg(192 @ 128..320) + vec<u8>(4 + n) +
+  // option<u16>(1 + 2) + jupiter_route_accounts_len(1)
   const routeDataLen = opts.jupiterRouteData.length;
   const dataSize =
     8 +
@@ -133,6 +145,7 @@ export function buildSalvagePoolIx(opts: SalvagePoolIxInput): TransactionInstruc
     8 +
     8 +
     8 +
+    SNAPSHOT_ATTESTATION_MSG_LEN +
     (4 + routeDataLen) +
     (opts.maxSlippageBpsOverride != null ? 3 : 1) +
     1;
@@ -144,6 +157,7 @@ export function buildSalvagePoolIx(opts: SalvagePoolIxInput): TransactionInstruc
     .u64(opts.lpTotalSupplyAtSnapshot)
     .u64(opts.minQuoteOutputLamports)
     .u64(opts.salvorLpAmount)
+    .bytes(opts.snapshotMsg)
     .vec(Array.from(opts.jupiterRouteData), (ww, b) => ww.u8(b))
     .option(opts.maxSlippageBpsOverride ?? null, (ww, v) => ww.u16(v))
     .u8(opts.jupiterRouteAccountsLen);
@@ -203,6 +217,8 @@ export function buildSalvagePoolIx(opts: SalvagePoolIxInput): TransactionInstruc
     { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
     { pubkey: ASSOCIATED_TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
     { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+    { pubkey: SYSVAR_INSTRUCTIONS_PUBKEY, isSigner: false, isWritable: false },
+    { pubkey: SYSVAR_SLOT_HASHES_PUBKEY, isSigner: false, isWritable: false },
   ];
 
   // --- remaining_accounts: 13 Raydium V4 accounts + N Jupiter route accounts ---

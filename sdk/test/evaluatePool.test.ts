@@ -87,8 +87,11 @@ function buildPool(opts: { coinMint: PublicKey; pcMint: PublicKey; currentPriceI
   const coinVault = uniquePublicKey();
   const pcVault = uniquePublicKey();
   const lpMint = uniquePublicKey();
-  const coinReserve = 1_000_000n;
-  const pcReserve = BigInt(opts.currentPriceInt) * 1_000_000n;
+  const coinIsWsol = opts.coinMint.equals(WSOL_MINT);
+  const coinReserve = coinIsWsol ? BigInt(opts.currentPriceInt) * 1_000_000n : 1_000_000n;
+  const pcReserve = coinIsWsol ? 1_000_000n : BigInt(opts.currentPriceInt) * 1_000_000n;
+  const baseMint = coinIsWsol ? opts.pcMint : opts.coinMint;
+  const quoteMint = coinIsWsol ? opts.coinMint : opts.pcMint;
 
   rpc.setAccount(
     poolAddress,
@@ -123,9 +126,9 @@ function buildPool(opts: { coinMint: PublicKey; pcMint: PublicKey; currentPriceI
     encodeLaunchPriceAccount({
       ammProgramId: RAYDIUM_V4_PROGRAM_ID,
       poolAddress,
-      baseMint: opts.coinMint, // the derivation records the coin-side mint
-      quoteMint: opts.pcMint,
-      launchPriceQ64x64: 1000n << 64n, // launch = 1000 pc-per-coin
+      baseMint, // canonical memecoin mint (P1.2)
+      quoteMint, // canonical WSOL quote mint (P1.2)
+      launchPriceQ64x64: 1000n << 64n, // launch = 1000 WSOL-per-memecoin
     }),
     SCANNER_ID,
   );
@@ -160,12 +163,9 @@ describe("evaluatePool C2 orientation (F5 regression)", () => {
     assert.equal(outcome.criteria.c2PriceCollapse, true);
   });
 
-  test("mirror orientation (WSOL on the coin side) compares the same coin/pc ratio", async () => {
-    // NON-M1 behavior pin: the C2 math handles either single-WSOL
-    // orientation. Under D-01 the default `evaluatePool` mode enforces
-    // the M1 quote-side sourcing predicate (a coin-side-WSOL pool throws
-    // M1SourcingError), so this regression leg opts out explicitly —
-    // non-M1 operation keeps the legacy either-orientation evaluation.
+  test("mirror orientation (WSOL on the coin side) normalizes to canonical WSOL/memecoin ratio (P1.2)", async () => {
+    // NON-M1 behavior pin: under P1.2 both `coin=WSOL` and `pc=WSOL` compare
+    // WSOL/memecoin consistently. D-01 M1 sourcing still defaults to pc=WSOL.
     const { client, poolAddress } = buildPool({
       coinMint: WSOL_MINT,
       pcMint: memecoinSortedAfterWsol(),

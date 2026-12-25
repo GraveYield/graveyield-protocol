@@ -39,13 +39,24 @@ export const ScannerIx = {
   evaluatePoolPhase2: globalDiscriminator("evaluate_pool_phase_2"),
   invalidateAnchor: globalDiscriminator("invalidate_anchor"),
   sweepStaleAnchor: globalDiscriminator("sweep_stale_anchor"),
-  updateProtocolConfig: globalDiscriminator("update_protocol_config"),
+  queueConfigUpdate: globalDiscriminator("queue_config_update"),
+  executeConfigUpdate: globalDiscriminator("execute_config_update"),
+  cancelConfigUpdate: globalDiscriminator("cancel_config_update"),
+  proposeAuthority: globalDiscriminator("propose_authority"),
+  acceptAuthority: globalDiscriminator("accept_authority"),
+  cancelAuthorityTransfer: globalDiscriminator("cancel_authority_transfer"),
   emergencyPause: globalDiscriminator("emergency_pause"),
 } as const;
 
 export const VaultIx = {
   initialize: globalDiscriminator("initialize"),
-  updateProtocolConfig: globalDiscriminator("update_protocol_config"),
+  queueConfigUpdate: globalDiscriminator("queue_config_update"),
+  executeConfigUpdate: globalDiscriminator("execute_config_update"),
+  cancelConfigUpdate: globalDiscriminator("cancel_config_update"),
+  proposeAuthority: globalDiscriminator("propose_authority"),
+  acceptAuthority: globalDiscriminator("accept_authority"),
+  cancelAuthorityTransfer: globalDiscriminator("cancel_authority_transfer"),
+  withdrawProtocolTreasury: globalDiscriminator("withdraw_protocol_treasury"),
   emergencyPause: globalDiscriminator("emergency_pause"),
   salvagePool: globalDiscriminator("salvage_pool"),
   claimLpProceeds: globalDiscriminator("claim_lp_proceeds"),
@@ -54,6 +65,7 @@ export const VaultIx = {
 
 export const AccountDisc = {
   ProtocolConfig: accountDiscriminator("ProtocolConfig"),
+  PendingConfigUpdate: accountDiscriminator("PendingConfigUpdate"),
   EligibilityAnchor: accountDiscriminator("EligibilityAnchor"),
   EligibilityCert: accountDiscriminator("EligibilityCert"),
   LaunchPrice: accountDiscriminator("LaunchPrice"),

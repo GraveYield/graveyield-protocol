@@ -10,55 +10,64 @@
 // Transaction shape (instructions in order):
 //   0: ed25519_program verify  (C1 last-swap attestation)
 //   1: GraveScanner::evaluate_pool_phase_2
-//   2: GraveVault::salvage_pool
+//   2: ed25519_program verify  (GY_SNAP1 snapshot attestation, when provided)
+//   3: GraveVault::salvage_pool
 //
-// The precompile's `scannerInstructionIndex` is 1 (the phase 2 ix is
-// instruction index 1, immediately after the precompile). The
-// salvage_pool instruction is a separate program and does NOT carry the
-// attestation — the on-chain scanner verifies the signature is fresh
-// (SlotHashes window) before issuing the cert, and the cert is then
-// consumed by salvage_pool in the same atomic transaction.
+// The C1 precompile's `scannerInstructionIndex` is 1, and the optional
+// snapshot precompile's `salvageInstructionIndex` defaults to 3.
 
-import type { TransactionInstruction } from "@solana/web3.js";
+import type { PublicKey, TransactionInstruction } from "@solana/web3.js";
 import type { GraveYieldClient, Phase2Input } from "./client.js";
 import type { SalvagePoolIxInput } from "./salvagePool.js";
+import { buildSnapshotEd25519VerifyInstruction } from "./snapshotAttestation.js";
 
 /** Inputs to `buildCertifyAndSalvage`. */
 export interface CertifyAndSalvageInput {
   client: GraveYieldClient;
   /** The phase-2 certify inputs (C1 precompile + evaluate_pool_phase_2). */
   phase2: Phase2Input;
-  /** The salvage_pool inputs (Merkle root, Jupiter route, etc.). */
+  /** The salvage_pool inputs (Merkle root, snapshotMsg, Jupiter route, etc.). */
   salvage: SalvagePoolIxInput;
+  /** Optional P1.3 snapshot oracle signature bundle to emit `snapshotPrecompileIx`. */
+  snapshotAttestation?: {
+    signature: Uint8Array;
+    oraclePublicKey: PublicKey;
+    salvageInstructionIndex?: number;
+  };
 }
 
-/** The bundle: phase-2 certify + salvage_pool instructions, plus the C1 precompile. */
+/** The bundle: C1 precompile + phase-2 certify + optional snapshot precompile + salvage_pool. */
 export interface CertifyAndSalvageOutput {
-  /** Ed25519 precompile ix — MUST be the FIRST instruction in the bundle. */
+  /** Ed25519 precompile ix for C1 — precedes `certifyIx`. */
   precompileIx: TransactionInstruction;
   /** Phase-2 evaluate_pool instruction. */
   certifyIx: TransactionInstruction;
+  /** Optional Ed25519 precompile ix for `GY_SNAP1` — precedes `salvageIx`. */
+  snapshotPrecompileIx?: TransactionInstruction;
   /** salvage_pool instruction. */
   salvageIx: TransactionInstruction;
 }
 
 /**
- * Build the (precompile, certify, salvage) instruction triple. The
- * caller assembles them into a single transaction with appropriate
- * priority fee + compute budget — the SDK's `GraveYieldClient.
- * computeBudgetIxs` enforces the Charter ceiling on the priority fee.
- *
- * The certify-and-salvage bundle is the salvor's atomic exit point: the
- * cert is issued and consumed in the same atomic transaction, so the
- * 1h TTL cannot race network congestion.
+ * Build the `(precompileIx, certifyIx, [snapshotPrecompileIx], salvageIx)`
+ * instruction bundle. The caller assembles them into a single atomic
+ * transaction with appropriate priority fee + compute budget.
  */
 export async function buildCertifyAndSalvage(
   input: CertifyAndSalvageInput,
 ): Promise<CertifyAndSalvageOutput> {
   const { precompileIx, phase2Ix } = input.client.buildPhase2Ix(input.phase2);
-  // Re-use the salvage_pool builder directly. The cert TTL is 1h; the
-  // bundle makes this a non-issue.
   const { buildSalvagePoolIx } = await import("./salvagePool.js");
   const salvageIx = buildSalvagePoolIx(input.salvage);
-  return { precompileIx, certifyIx: phase2Ix, salvageIx };
+  const out: CertifyAndSalvageOutput = { precompileIx, certifyIx: phase2Ix, salvageIx };
+  if (input.snapshotAttestation) {
+    out.snapshotPrecompileIx = buildSnapshotEd25519VerifyInstruction({
+      signature: input.snapshotAttestation.signature,
+      oraclePublicKey: input.snapshotAttestation.oraclePublicKey,
+      salvageInstructionIndex:
+        input.snapshotAttestation.salvageInstructionIndex ??
+        (input.phase2.scannerInstructionIndex ?? 1) + 2,
+    });
+  }
+  return out;
 }

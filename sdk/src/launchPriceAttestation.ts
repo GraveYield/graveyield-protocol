@@ -34,6 +34,7 @@
 import { Connection, PublicKey, TransactionInstruction, type TokenBalance } from "@solana/web3.js";
 
 import { buildEd25519VerifyInstruction } from "./lastSwapAttestation.js";
+import { WSOL_MINT } from "./raydiumV4Constants.js";
 
 /** Canonical launch-price attestation message length in bytes. */
 export const LAUNCH_PRICE_MSG_LEN = 168;
@@ -194,6 +195,20 @@ export async function readV4PoolPair(
   };
 }
 
+/** Fetch a transaction preferring version 1 (`SIMD-0385`), falling back to 0. */
+async function fetchTxV1WithFallback(connection: Connection, signature: string) {
+  try {
+    return await connection.getTransaction(signature, {
+      maxSupportedTransactionVersion: 1,
+    });
+  } catch (err) {
+    if (!String(err).includes("version")) throw err;
+  }
+  return await connection.getTransaction(signature, {
+    maxSupportedTransactionVersion: 0,
+  });
+}
+
 /**
  * Derive a Raydium V4 pool's launch price from RPC transaction history
  * (indexer/operator tooling — the authoritative input for C2 attestations).
@@ -204,18 +219,19 @@ export async function readV4PoolPair(
  * the AMM program on this pool and moves the two vault balances in
  * OPPOSITE directions is the first swap (deposits move both vaults in the
  * same direction; initialization sets both from zero). The launch price is
- * computed from that transaction's PRE token balances:
+ * computed in canonical WSOL-per-memecoin orientation from that
+ * transaction's PRE token balances (P1.2):
  *
- *   launch_price_q64x64 = (pc_vault_pre << 64) / coin_vault_pre
+ *   launch_price_q64x64 = (wsol_vault_pre << 64) / memecoin_vault_pre
  *
  * — byte-identical to the on-chain `PoolData::current_price_q64x64` math.
  *
  * Operational requirements (spec §6.3, ORACLE-003 runbook): run against a
  * full-archive trusted RPC endpoint. `getTransaction` returning null for a
- * pre-first-swap transaction, a missing block time, or a first swap whose
- * pre-swap base balance is zero all throw — the derivation refuses to
- * guess. Returns `null` when the pool has never swapped (such pools are
- * outside the v1.0 C1/C2 eligibility domain).
+ * pre-first-swap transaction, a missing block time, non-WSOL / both-WSOL
+ * pairs, or a first swap whose pre-swap memecoin balance is zero all throw
+ * — the derivation refuses to guess. Returns `null` when the pool has
+ * never swapped (such pools are outside the v1.0 C1/C2 eligibility domain).
  */
 export async function deriveLaunchPriceV4(
   connection: Connection,
@@ -227,6 +243,17 @@ export async function deriveLaunchPriceV4(
   const maxPages = opts?.maxPages ?? 50;
 
   const { coinVault, pcVault, baseMint, quoteMint } = await readV4PoolPair(connection, poolAddress);
+  const coinIsWsol = baseMint.equals(WSOL_MINT);
+  const pcIsWsol = quoteMint.equals(WSOL_MINT);
+  if (coinIsWsol === pcIsWsol) {
+    throw new Error(
+      `UnsupportedAmm (6003): pool ${poolAddress.toBase58()} must have exactly one WSOL side`,
+    );
+  }
+  const memecoinMint = coinIsWsol ? quoteMint : baseMint;
+  const wsolMint = WSOL_MINT;
+  const memecoinVault = coinIsWsol ? pcVault : coinVault;
+  const wsolVault = coinIsWsol ? coinVault : pcVault;
 
   // --- Phase 1: paginate signatures back to genesis -------------------
   const pages: Awaited<ReturnType<Connection["getSignaturesForAddress"]>>[] = [];
@@ -268,9 +295,7 @@ export async function deriveLaunchPriceV4(
     if (blockTime === null || blockTime === undefined) {
       throw new Error("launch-price history incomplete: first-swap candidate has no block time");
     }
-    const tx = await connection.getTransaction(info.signature, {
-      maxSupportedTransactionVersion: 0,
-    });
+    const tx = await fetchTxV1WithFallback(connection, info.signature);
     if (!tx) {
       throw new Error(
         "launch-price history incomplete: transaction unavailable from the " +
@@ -317,18 +342,20 @@ export async function deriveLaunchPriceV4(
     const opposite = coinDelta !== 0n && pcDelta !== 0n && coinDelta > 0n !== pcDelta > 0n;
     if (!opposite) continue; // initialize / deposit / withdraw / single-sided
 
-    // First swap found — launch price is the PRE-swap reserve ratio.
-    const coinPre = amountOf(coinVault, pre);
-    const pcPre = amountOf(pcVault, pre);
-    if (coinPre <= 0n) {
-      throw new Error("launch-price derivation failed: first swap has no pre-swap base liquidity");
+    // First swap found — launch price is the canonical PRE-swap WSOL/memecoin ratio.
+    const memecoinPre = amountOf(memecoinVault, pre);
+    const wsolPre = amountOf(wsolVault, pre);
+    if (memecoinPre <= 0n) {
+      throw new Error(
+        "launch-price derivation failed: first swap has no pre-swap memecoin liquidity",
+      );
     }
     return {
-      launchPriceQ64x64: (pcPre << 64n) / coinPre,
+      launchPriceQ64x64: (wsolPre << 64n) / memecoinPre,
       firstSwapSlot: Number(info.slot),
       firstSwapUnixTs: Number(blockTime),
-      baseMint,
-      quoteMint,
+      baseMint: memecoinMint,
+      quoteMint: wsolMint,
       signature: info.signature,
     };
   }

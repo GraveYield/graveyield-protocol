@@ -53,6 +53,8 @@ export interface ScannerProtocolConfig {
   activityOracle: PublicKey;
   launchPriceOracle: PublicKey;
   bump: number;
+  /** On-chain timelock window in seconds (`72h..=30d`; P1.7 / DR-015). */
+  timelockSeconds: bigint;
 }
 
 /** Spec defaults for GraveScanner ProtocolConfig (Charter-locked at launch). */
@@ -63,6 +65,7 @@ export const SCANNER_PROTOCOL_CONFIG_DEFAULTS = {
   anchorStalenessSeconds: 1_209_600n, // 14 d
   lpBurnDustThreshold: 1_000n,
   certTtlSeconds: 3_600n, // 1 h
+  timelockSeconds: 259_200n, // 72 h
 } as const;
 
 /** Decode a GraveScanner ProtocolConfig account. */
@@ -83,6 +86,7 @@ export function decodeScannerProtocolConfig(data: Uint8Array): ScannerProtocolCo
   const activityOracle = new PublicKey(r.bytes(32));
   const launchPriceOracle = new PublicKey(r.bytes(32));
   const bump = r.u8();
+  const timelockSeconds = r.i64();
   return {
     program: "scanner",
     accountDiscriminator: data.slice(0, 8),
@@ -99,6 +103,7 @@ export function decodeScannerProtocolConfig(data: Uint8Array): ScannerProtocolCo
     activityOracle,
     launchPriceOracle,
     bump,
+    timelockSeconds,
   };
 }
 
@@ -243,6 +248,10 @@ export interface VaultProtocolConfig {
   timelockSeconds: bigint;
   emergencyPaused: boolean;
   bump: number;
+  /** P1.3 snapshot attestation oracle key (`ProtocolConfig.snapshot_oracle`). */
+  snapshotOracle: PublicKey;
+  /** P1.3 minimum LP burn floor in basis points (`1..=10_000`, default `100`). */
+  minLpBurnBps: number;
 }
 
 /** Spec defaults for GraveVault ProtocolConfig (Charter-locked at launch). */
@@ -254,6 +263,7 @@ export const VAULT_PROTOCOL_CONFIG_DEFAULTS = {
   maxSlippageBps: 300,
   jupiterDustThresholdLamports: 666_666n,
   timelockSeconds: 259_200n, // 72 h
+  minLpBurnBps: 100, // 1.00%
 } as const;
 
 /** Decode a GraveVault ProtocolConfig account. */
@@ -273,6 +283,8 @@ export function decodeVaultProtocolConfig(data: Uint8Array): VaultProtocolConfig
   const timelockSeconds = r.i64();
   const emergencyPaused = r.bool();
   const bump = r.u8();
+  const snapshotOracle = new PublicKey(r.bytes(32));
+  const minLpBurnBps = r.u16();
   return {
     program: "vault",
     accountDiscriminator: data.slice(0, 8),
@@ -288,6 +300,8 @@ export function decodeVaultProtocolConfig(data: Uint8Array): VaultProtocolConfig
     timelockSeconds,
     emergencyPaused,
     bump,
+    snapshotOracle,
+    minLpBurnBps,
   };
 }
 

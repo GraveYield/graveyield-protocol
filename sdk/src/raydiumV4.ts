@@ -19,10 +19,11 @@
 // those accounts via `remaining_accounts`; the SDK fetches them via
 // `getAccountInfo` and parses the SPL layouts.
 
-import { Connection, PublicKey } from "@solana/web3.js";
+import { Connection, PublicKey, type AccountMeta } from "@solana/web3.js";
 import { unpackAccount, unpackMint } from "@solana/spl-token";
 
 import { asBufferAccount } from "./web3compat.js";
+import { uncxLpTrackerPda } from "./pdas.js";
 
 // Re-export the network constants so SDK consumers can import everything
 // from a single module if they prefer.
@@ -33,6 +34,7 @@ export {
   SPL_TOKEN_PROGRAM_ID,
   JUPITER_V6_PROGRAM_ID,
   ASSOCIATED_TOKEN_PROGRAM_ID,
+  UNCX_RAYDIUM_V4_LOCKER_PROGRAM_ID,
 } from "./raydiumV4Constants.js";
 import {
   WSOL_MINT as _WSOL,
@@ -42,6 +44,10 @@ import {
 
 /** Canonical AmmInfo account size on Raydium V4. */
 export const RAYDIUM_V4_AMM_INFO_SIZE = 752;
+
+/** Byte offset and length of the contiguous AmmInfo fields the SDK reads (`coin_vault..=lp_mint`). */
+export const RAYDIUM_V4_AMM_SLICE_OFFSET = 336;
+export const RAYDIUM_V4_AMM_SLICE_LENGTH = 160;
 
 const OFF = {
   COIN_VAULT: 336,
@@ -154,6 +160,64 @@ export function identifyBaseToken(pool: V4PoolAccount): {
   }
   const memecoinMint = coinIsWsol ? pool.quoteMint : pool.baseMint;
   return { memecoinMint, coinIsWsol };
+}
+
+/** Parse the canonical AmmInfo fields from a 160-byte RPC `dataSlice` (`offset: 336, length: 160`). */
+export function parseV4AmmInfoSlice(poolAddress: PublicKey, sliceData: Uint8Array): V4PoolAccount {
+  if (sliceData.length !== RAYDIUM_V4_AMM_SLICE_LENGTH) {
+    throw new Error(
+      `pool account slice must be ${RAYDIUM_V4_AMM_SLICE_LENGTH} bytes (got ${sliceData.length})`,
+    );
+  }
+  return {
+    poolAddress,
+    coinVault: new PublicKey(sliceData.slice(0, 32)),
+    pcVault: new PublicKey(sliceData.slice(32, 64)),
+    baseMint: new PublicKey(sliceData.slice(64, 96)),
+    quoteMint: new PublicKey(sliceData.slice(96, 128)),
+    lpMint: new PublicKey(sliceData.slice(128, 160)),
+  };
+}
+
+/** Normalize a Raydium V4 pool into canonical `(memecoin, WSOL)` mint/vault orientation (P1.2). */
+export function normalizeV4WsolPair(pool: V4PoolAccount): {
+  memecoinMint: PublicKey;
+  wsolMint: PublicKey;
+  memecoinVault: PublicKey;
+  wsolVault: PublicKey;
+  coinIsWsol: boolean;
+} {
+  const { memecoinMint, coinIsWsol } = identifyBaseToken(pool);
+  return {
+    memecoinMint,
+    wsolMint: _WSOL,
+    memecoinVault: coinIsWsol ? pool.pcVault : pool.coinVault,
+    wsolVault: coinIsWsol ? pool.coinVault : pool.pcVault,
+    coinIsWsol,
+  };
+}
+
+/**
+ * Build the `remaining_accounts` list required by `grave-scanner`
+ * `evaluate_pool_phase_1` / `evaluate_pool_phase_2`:
+ * `[coin_vault, pc_vault, lp_mint, uncx_marker_pda, ...extraLockerAccounts]` (all readonly).
+ */
+export function raydiumV4ScannerRemainingAccounts(
+  pool: {
+    poolAddress: PublicKey;
+    coinVault: PublicKey;
+    pcVault: PublicKey;
+    lpMint: PublicKey;
+  },
+  extraLockerAccounts: ReadonlyArray<AccountMeta> = [],
+): AccountMeta[] {
+  return [
+    { pubkey: pool.coinVault, isSigner: false, isWritable: false },
+    { pubkey: pool.pcVault, isSigner: false, isWritable: false },
+    { pubkey: pool.lpMint, isSigner: false, isWritable: false },
+    { pubkey: uncxLpTrackerPda(pool.poolAddress), isSigner: false, isWritable: false },
+    ...extraLockerAccounts.map((m) => ({ ...m })),
+  ];
 }
 
 /**

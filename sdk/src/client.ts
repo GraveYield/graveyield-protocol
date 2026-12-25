@@ -80,6 +80,7 @@ import {
   buildClaimLpProceedsIx,
 } from "./instructions.js";
 import { buildSalvagePoolIx } from "./salvagePool.js";
+import { buildSnapshotEd25519VerifyInstruction } from "./snapshotAttestation.js";
 import {
   buildAttestationMessage,
   buildEd25519VerifyInstruction,
@@ -176,8 +177,10 @@ export interface Phase1Input {
   oraclePublicKey: PublicKey;
   /** Writer (signer) paying for the EligibilityAnchor PDA. */
   writer: PublicKey;
-  /** `remaining_accounts`: coin_vault, pc_vault, lp_mint (+ locker accounts). */
+  /** `remaining_accounts`: coin_vault, pc_vault, lp_mint, uncx_marker (+ locker accounts). */
   remainingAccounts?: import("@solana/web3.js").AccountMeta[];
+  /** Transaction index of the scanner instruction (defaults to `1`). */
+  scannerInstructionIndex?: number;
 }
 
 /** Inputs to `phase2` — same shape as `Phase1Input` but writes a cert (TTL = 1h). */
@@ -193,9 +196,11 @@ export interface ClaimLpProceedsInput {
   merkleProof: ReadonlyArray<Uint8Array>;
 }
 
-/** A (certify, salvage) instruction pair ready to bundle into one transaction. */
+/** A (precompile, certify, [snapshotPrecompile], salvage) instruction bundle. */
 export interface CertifyAndSalvageIxs {
+  precompileIx: TransactionInstruction;
   certifyIx: TransactionInstruction;
+  snapshotPrecompileIx?: TransactionInstruction;
   salvageIx: TransactionInstruction;
 }
 
@@ -371,7 +376,13 @@ export class GraveYieldClient {
       const lastSwap = await deriveLastSwapV4(this.connection, ammProgramId, poolAddress);
       if (lastSwap) {
         const slot = await this.connection.getSlot();
-        const block = await this.connection.getBlock(slot, { maxSupportedTransactionVersion: 0 });
+        let block;
+        try {
+          block = await this.connection.getBlock(slot, { maxSupportedTransactionVersion: 1 });
+        } catch (err) {
+          if (!String(err).includes("version")) throw err;
+          block = await this.connection.getBlock(slot, { maxSupportedTransactionVersion: 0 });
+        }
         const now = Number(block?.blockTime ?? Math.floor(Date.now() / 1000));
         const elapsed = now - lastSwap.lastSwapUnixTs;
         c1Inactivity = elapsed >= Number(scanner.inactivitySeconds);
@@ -383,30 +394,29 @@ export class GraveYieldClient {
       c1Inactivity = false;
     }
 
-    // --- C2: price collapse — needs a recorded launch price ---
-    // The on-chain Raydium V4 adapter maps base_reserve = coin_amount and
-    // quote_reserve = pc_amount UNCONDITIONALLY (programs/grave-scanner/
-    // src/adapters/raydium_v4.rs), and `deriveLaunchPriceV4` mirrors that
-    // (launch price = pc/coin ratio at the first swap). The like-for-like
-    // current price is therefore ALWAYS the coin/pc ratio — never mint-
-    // address ordering (the previous version inverted the price for every
-    // pool whose coin-side mint sorts after its pc-side mint; FLEET-M0
-    // audit F5).
+    // --- C2 & C3: canonical WSOL/memecoin orientation (P1.2) ---
+    // On-chain `grave-scanner` normalizes both `coin=WSOL` and `pc=WSOL`
+    // pools so `quote_reserve` is always WSOL lamports and spot price is
+    // always `WSOL / memecoin`; non-WSOL / both-WSOL pairs fail closed.
+    const { WSOL_MINT } = await import("./raydiumV4Constants.js");
+    const coinIsWsol = pool.baseMint.equals(WSOL_MINT);
+    const pcIsWsol = pool.quoteMint.equals(WSOL_MINT);
+    const validWsolOrientation = coinIsWsol !== pcIsWsol;
+    const memecoinReserve = coinIsWsol ? pcReserve : coinReserve;
+    const wsolReserve = coinIsWsol ? coinReserve : pcReserve;
+
     let c2PriceCollapse = false;
-    if (launchPrice && launchPrice.launchPriceQ64x64 > 0n) {
+    if (validWsolOrientation && launchPrice && launchPrice.launchPriceQ64x64 > 0n) {
       const launch = launchPrice.launchPriceQ64x64;
-      const current = quotePerBaseQ64x64(coinReserve, pcReserve);
+      const current = quotePerBaseQ64x64(memecoinReserve, wsolReserve);
       if (current < launch && launch > 0n) {
         const dropBps = Number(((launch - current) * 10_000n) / launch);
         c2PriceCollapse = dropBps >= scanner.priceCollapseBps;
       }
     }
 
-    // --- C3: TVL ≥ minTvlLamports from vault balances (quote-side) ---
-    const tvl = pool.quoteMint.equals((await import("./raydiumV4Constants.js")).WSOL_MINT)
-      ? pcReserve
-      : coinReserve;
-    const c3MinTvl = tvl >= scanner.minTvlLamports;
+    // --- C3: TVL ≥ minTvlLamports from WSOL vault balance ---
+    const c3MinTvl = validWsolOrientation && wsolReserve >= scanner.minTvlLamports;
 
     // --- C4: LP not burned — supply > dust threshold ---
     const c4LpNotBurned = lpSupply > scanner.lpBurnDustThreshold;
@@ -560,7 +570,7 @@ export class GraveYieldClient {
       signature: input.signature,
       oraclePublicKey: input.oraclePublicKey,
       message: msg,
-      scannerInstructionIndex: 1,
+      scannerInstructionIndex: input.scannerInstructionIndex ?? 1,
       messageAddressOffset: 72,
     });
     return { precompileIx, phase1Ix };
@@ -595,7 +605,7 @@ export class GraveYieldClient {
       signature: input.signature,
       oraclePublicKey: input.oraclePublicKey,
       message: msg,
-      scannerInstructionIndex: 1,
+      scannerInstructionIndex: input.scannerInstructionIndex ?? 1,
       messageAddressOffset: 72,
     });
     return { precompileIx, phase2Ix };
@@ -624,25 +634,31 @@ export class GraveYieldClient {
 
   // -------------------------------------------------- certifyAndSalvage
   //
-  // Bundle the (phase2, salvage_pool) instructions into a single
-  // transaction so the cert TTL (1h) cannot race the salvage landing.
-  // See `certifyAndSalvage.ts` for the full implementation.
+  // Bundle (precompileIx, phase2Ix, [snapshotPrecompileIx], salvageIx)
+  // into a single transaction so the cert TTL (1h) cannot race landing.
 
   buildCertifyAndSalvageIxs(opts: {
     phase2: Phase2Input;
     salvage: import("./salvagePool.js").SalvagePoolIxInput;
+    snapshotAttestation?: {
+      signature: Uint8Array;
+      oraclePublicKey: PublicKey;
+      salvageInstructionIndex?: number;
+    };
   }): CertifyAndSalvageIxs {
-    const { precompileIx: c1Precompile, phase2Ix } = this.buildPhase2Ix(opts.phase2);
-    // The cert TTL is 1h. We bundle: c1Precompile (instruction 0) +
-    // phase2Ix (instruction 1) + salvageIx (instruction 2). The phase 2
-    // cert is consumed by the salvage_pool handler in the same tx.
-    //
-    // Note: the precompile's scannerInstructionIndex must point at the
-    // phase 2 instruction (index 1) — the salvage_pool instruction is a
-    // SEPARATE program and doesn't carry the attestation.
-    void c1Precompile;
+    const { precompileIx, phase2Ix } = this.buildPhase2Ix(opts.phase2);
     const salvageIx = buildSalvagePoolIx(opts.salvage);
-    return { certifyIx: phase2Ix, salvageIx };
+    const out: CertifyAndSalvageIxs = { precompileIx, certifyIx: phase2Ix, salvageIx };
+    if (opts.snapshotAttestation) {
+      out.snapshotPrecompileIx = buildSnapshotEd25519VerifyInstruction({
+        signature: opts.snapshotAttestation.signature,
+        oraclePublicKey: opts.snapshotAttestation.oraclePublicKey,
+        salvageInstructionIndex:
+          opts.snapshotAttestation.salvageInstructionIndex ??
+          (opts.phase2.scannerInstructionIndex ?? 1) + 2,
+      });
+    }
+    return out;
   }
 
   // -------------------------------------------------- claimLpProceeds

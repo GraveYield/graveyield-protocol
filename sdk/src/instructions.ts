@@ -30,7 +30,9 @@ import { ScannerIx, VaultIx } from "./discriminators.js";
 import { createRequire } from "node:module";
 import {
   scannerProtocolConfigPda,
+  scannerPendingConfigUpdatePda,
   vaultProtocolConfigPda,
+  vaultPendingConfigUpdatePda,
   eligibilityAnchorPda,
   eligibilityCertPda,
   launchPricePda,
@@ -317,6 +319,7 @@ export function buildVaultInitializeIx(opts: {
       metaWritable(vaultProtocolConfigPda(opts.vaultProgramId)),
       metaSigner(opts.payer),
       metaReadOnly(SystemProgram.programId),
+      metaWritable(protocolTreasuryPda(opts.vaultProgramId)),
     ],
     data: Buffer.from(dataBytes),
   });
@@ -430,6 +433,316 @@ export function buildSweepDustIx(opts: {
 // helper composes phase-2 + salvage; the salvage_pool instruction
 // builder lives in `./salvagePool.ts` (separated because the account
 // list is non-trivial).
+
+// ============================================ P1.7 Governance & Treasury
+
+/** `grave-scanner` timelocked config update parameters (`UpdateProtocolConfigParams`). */
+export interface ScannerUpdateProtocolConfigParams {
+  inactivitySeconds?: number | bigint | null;
+  priceCollapseBps?: number | null;
+  minTvlLamports?: number | bigint | null;
+  anchorStalenessSeconds?: number | bigint | null;
+  lpBurnDustThreshold?: number | bigint | null;
+  certTtlSeconds?: number | bigint | null;
+  activityOracle?: PublicKey | null;
+  launchPriceOracle?: PublicKey | null;
+  timelockSeconds?: number | bigint | null;
+}
+
+function encodeScannerUpdateParams(params: ScannerUpdateProtocolConfigParams): Uint8Array {
+  const size =
+    (params.inactivitySeconds != null ? 9 : 1) +
+    (params.priceCollapseBps != null ? 3 : 1) +
+    (params.minTvlLamports != null ? 9 : 1) +
+    (params.anchorStalenessSeconds != null ? 9 : 1) +
+    (params.lpBurnDustThreshold != null ? 9 : 1) +
+    (params.certTtlSeconds != null ? 9 : 1) +
+    (params.activityOracle != null ? 33 : 1) +
+    (params.launchPriceOracle != null ? 33 : 1) +
+    (params.timelockSeconds != null ? 9 : 1);
+  return writer(size)
+    .option(params.inactivitySeconds ?? null, (ww, v) => ww.u64(v))
+    .option(params.priceCollapseBps ?? null, (ww, v) => ww.u16(v))
+    .option(params.minTvlLamports ?? null, (ww, v) => ww.u64(v))
+    .option(params.anchorStalenessSeconds ?? null, (ww, v) => ww.u64(v))
+    .option(params.lpBurnDustThreshold ?? null, (ww, v) => ww.u64(v))
+    .option(params.certTtlSeconds ?? null, (ww, v) => ww.i64(v))
+    .option(params.activityOracle ?? null, (ww, v) => ww.bytes(pkBytes(v)))
+    .option(params.launchPriceOracle ?? null, (ww, v) => ww.bytes(pkBytes(v)))
+    .option(params.timelockSeconds ?? null, (ww, v) => ww.i64(v))
+    .done();
+}
+
+/** Build `GraveScanner::queue_config_update`. */
+export function buildScannerQueueConfigUpdateIx(opts: {
+  scannerProgramId: PublicKey;
+  authority: PublicKey;
+  params: ScannerUpdateProtocolConfigParams;
+}): TransactionInstruction {
+  const paramsBytes = encodeScannerUpdateParams(opts.params);
+  const dataBytes = writer(8 + paramsBytes.length)
+    .bytes(ScannerIx.queueConfigUpdate)
+    .bytes(paramsBytes)
+    .done();
+  return new TransactionInstruction({
+    programId: opts.scannerProgramId,
+    keys: [
+      metaReadOnly(scannerProtocolConfigPda(opts.scannerProgramId)),
+      metaWritable(scannerPendingConfigUpdatePda(opts.scannerProgramId)),
+      metaSigner(opts.authority),
+      metaReadOnly(SystemProgram.programId),
+    ],
+    data: Buffer.from(dataBytes),
+  });
+}
+
+/** Build `GraveScanner::execute_config_update`. */
+export function buildScannerExecuteConfigUpdateIx(opts: {
+  scannerProgramId: PublicKey;
+  authority: PublicKey;
+}): TransactionInstruction {
+  return new TransactionInstruction({
+    programId: opts.scannerProgramId,
+    keys: [
+      metaWritable(scannerProtocolConfigPda(opts.scannerProgramId)),
+      metaWritable(scannerPendingConfigUpdatePda(opts.scannerProgramId)),
+      metaSigner(opts.authority),
+    ],
+    data: Buffer.from(ScannerIx.executeConfigUpdate),
+  });
+}
+
+/** Build `GraveScanner::cancel_config_update`. */
+export function buildScannerCancelConfigUpdateIx(opts: {
+  scannerProgramId: PublicKey;
+  authority: PublicKey;
+}): TransactionInstruction {
+  return new TransactionInstruction({
+    programId: opts.scannerProgramId,
+    keys: [
+      metaReadOnly(scannerProtocolConfigPda(opts.scannerProgramId)),
+      metaWritable(scannerPendingConfigUpdatePda(opts.scannerProgramId)),
+      metaSigner(opts.authority),
+    ],
+    data: Buffer.from(ScannerIx.cancelConfigUpdate),
+  });
+}
+
+/** Build `GraveScanner::propose_authority`. */
+export function buildScannerProposeAuthorityIx(opts: {
+  scannerProgramId: PublicKey;
+  authority: PublicKey;
+  newAuthority: PublicKey;
+}): TransactionInstruction {
+  const dataBytes = writer(8 + 32)
+    .bytes(ScannerIx.proposeAuthority)
+    .bytes(pkBytes(opts.newAuthority))
+    .done();
+  return new TransactionInstruction({
+    programId: opts.scannerProgramId,
+    keys: [
+      metaWritable(scannerProtocolConfigPda(opts.scannerProgramId)),
+      metaSigner(opts.authority, false),
+    ],
+    data: Buffer.from(dataBytes),
+  });
+}
+
+/** Build `GraveScanner::accept_authority`. */
+export function buildScannerAcceptAuthorityIx(opts: {
+  scannerProgramId: PublicKey;
+  pendingAuthority: PublicKey;
+}): TransactionInstruction {
+  return new TransactionInstruction({
+    programId: opts.scannerProgramId,
+    keys: [
+      metaWritable(scannerProtocolConfigPda(opts.scannerProgramId)),
+      metaSigner(opts.pendingAuthority, false),
+    ],
+    data: Buffer.from(ScannerIx.acceptAuthority),
+  });
+}
+
+/** Build `GraveScanner::cancel_authority_transfer`. */
+export function buildScannerCancelAuthorityTransferIx(opts: {
+  scannerProgramId: PublicKey;
+  authority: PublicKey;
+}): TransactionInstruction {
+  return new TransactionInstruction({
+    programId: opts.scannerProgramId,
+    keys: [
+      metaWritable(scannerProtocolConfigPda(opts.scannerProgramId)),
+      metaSigner(opts.authority, false),
+    ],
+    data: Buffer.from(ScannerIx.cancelAuthorityTransfer),
+  });
+}
+
+/** `grave-vault` timelocked config update parameters (`UpdateProtocolConfigParams`). */
+export interface VaultUpdateProtocolConfigParams {
+  lpHolderShareBps?: number | null;
+  salvorShareBps?: number | null;
+  protocolShareBps?: number | null;
+  maxPriorityFeeCeilingLamports?: number | bigint | null;
+  maxSlippageBps?: number | null;
+  jupiterDustThresholdLamports?: number | bigint | null;
+  timelockSeconds?: number | bigint | null;
+  snapshotOracle?: PublicKey | null;
+  minLpBurnBps?: number | null;
+}
+
+function encodeVaultUpdateParams(params: VaultUpdateProtocolConfigParams): Uint8Array {
+  const size =
+    (params.lpHolderShareBps != null ? 3 : 1) +
+    (params.salvorShareBps != null ? 3 : 1) +
+    (params.protocolShareBps != null ? 3 : 1) +
+    (params.maxPriorityFeeCeilingLamports != null ? 9 : 1) +
+    (params.maxSlippageBps != null ? 3 : 1) +
+    (params.jupiterDustThresholdLamports != null ? 9 : 1) +
+    (params.timelockSeconds != null ? 9 : 1) +
+    (params.snapshotOracle != null ? 33 : 1) +
+    (params.minLpBurnBps != null ? 3 : 1);
+  return writer(size)
+    .option(params.lpHolderShareBps ?? null, (ww, v) => ww.u16(v))
+    .option(params.salvorShareBps ?? null, (ww, v) => ww.u16(v))
+    .option(params.protocolShareBps ?? null, (ww, v) => ww.u16(v))
+    .option(params.maxPriorityFeeCeilingLamports ?? null, (ww, v) => ww.u64(v))
+    .option(params.maxSlippageBps ?? null, (ww, v) => ww.u16(v))
+    .option(params.jupiterDustThresholdLamports ?? null, (ww, v) => ww.u64(v))
+    .option(params.timelockSeconds ?? null, (ww, v) => ww.i64(v))
+    .option(params.snapshotOracle ?? null, (ww, v) => ww.bytes(pkBytes(v)))
+    .option(params.minLpBurnBps ?? null, (ww, v) => ww.u16(v))
+    .done();
+}
+
+/** Build `GraveVault::queue_config_update`. */
+export function buildVaultQueueConfigUpdateIx(opts: {
+  vaultProgramId: PublicKey;
+  authority: PublicKey;
+  params: VaultUpdateProtocolConfigParams;
+}): TransactionInstruction {
+  const paramsBytes = encodeVaultUpdateParams(opts.params);
+  const dataBytes = writer(8 + paramsBytes.length)
+    .bytes(VaultIx.queueConfigUpdate)
+    .bytes(paramsBytes)
+    .done();
+  return new TransactionInstruction({
+    programId: opts.vaultProgramId,
+    keys: [
+      metaReadOnly(vaultProtocolConfigPda(opts.vaultProgramId)),
+      metaWritable(vaultPendingConfigUpdatePda(opts.vaultProgramId)),
+      metaSigner(opts.authority),
+      metaReadOnly(SystemProgram.programId),
+    ],
+    data: Buffer.from(dataBytes),
+  });
+}
+
+/** Build `GraveVault::execute_config_update`. */
+export function buildVaultExecuteConfigUpdateIx(opts: {
+  vaultProgramId: PublicKey;
+  authority: PublicKey;
+}): TransactionInstruction {
+  return new TransactionInstruction({
+    programId: opts.vaultProgramId,
+    keys: [
+      metaWritable(vaultProtocolConfigPda(opts.vaultProgramId)),
+      metaWritable(vaultPendingConfigUpdatePda(opts.vaultProgramId)),
+      metaSigner(opts.authority),
+    ],
+    data: Buffer.from(VaultIx.executeConfigUpdate),
+  });
+}
+
+/** Build `GraveVault::cancel_config_update`. */
+export function buildVaultCancelConfigUpdateIx(opts: {
+  vaultProgramId: PublicKey;
+  authority: PublicKey;
+}): TransactionInstruction {
+  return new TransactionInstruction({
+    programId: opts.vaultProgramId,
+    keys: [
+      metaReadOnly(vaultProtocolConfigPda(opts.vaultProgramId)),
+      metaWritable(vaultPendingConfigUpdatePda(opts.vaultProgramId)),
+      metaSigner(opts.authority),
+    ],
+    data: Buffer.from(VaultIx.cancelConfigUpdate),
+  });
+}
+
+/** Build `GraveVault::propose_authority`. */
+export function buildVaultProposeAuthorityIx(opts: {
+  vaultProgramId: PublicKey;
+  authority: PublicKey;
+  newAuthority: PublicKey;
+}): TransactionInstruction {
+  const dataBytes = writer(8 + 32)
+    .bytes(VaultIx.proposeAuthority)
+    .bytes(pkBytes(opts.newAuthority))
+    .done();
+  return new TransactionInstruction({
+    programId: opts.vaultProgramId,
+    keys: [
+      metaWritable(vaultProtocolConfigPda(opts.vaultProgramId)),
+      metaSigner(opts.authority, false),
+    ],
+    data: Buffer.from(dataBytes),
+  });
+}
+
+/** Build `GraveVault::accept_authority`. */
+export function buildVaultAcceptAuthorityIx(opts: {
+  vaultProgramId: PublicKey;
+  pendingAuthority: PublicKey;
+}): TransactionInstruction {
+  return new TransactionInstruction({
+    programId: opts.vaultProgramId,
+    keys: [
+      metaWritable(vaultProtocolConfigPda(opts.vaultProgramId)),
+      metaSigner(opts.pendingAuthority, false),
+    ],
+    data: Buffer.from(VaultIx.acceptAuthority),
+  });
+}
+
+/** Build `GraveVault::cancel_authority_transfer`. */
+export function buildVaultCancelAuthorityTransferIx(opts: {
+  vaultProgramId: PublicKey;
+  authority: PublicKey;
+}): TransactionInstruction {
+  return new TransactionInstruction({
+    programId: opts.vaultProgramId,
+    keys: [
+      metaWritable(vaultProtocolConfigPda(opts.vaultProgramId)),
+      metaSigner(opts.authority, false),
+    ],
+    data: Buffer.from(VaultIx.cancelAuthorityTransfer),
+  });
+}
+
+/** Build `GraveVault::withdraw_protocol_treasury` (preserves 0-byte rent-exempt minimum). */
+export function buildWithdrawProtocolTreasuryIx(opts: {
+  vaultProgramId: PublicKey;
+  authority: PublicKey;
+  destination: PublicKey;
+  amountLamports: number | bigint;
+}): TransactionInstruction {
+  const dataBytes = writer(8 + 8)
+    .bytes(VaultIx.withdrawProtocolTreasury)
+    .u64(opts.amountLamports)
+    .done();
+  return new TransactionInstruction({
+    programId: opts.vaultProgramId,
+    keys: [
+      metaReadOnly(vaultProtocolConfigPda(opts.vaultProgramId)),
+      metaWritable(protocolTreasuryPda(opts.vaultProgramId)),
+      metaWritable(opts.destination),
+      metaSigner(opts.authority, false),
+      metaReadOnly(SystemProgram.programId),
+    ],
+    data: Buffer.from(dataBytes),
+  });
+}
 
 /** Lazy import to avoid pulling @solana/spl-token at module load for non-salvage builders. */
 function requireAssociatedToken() {

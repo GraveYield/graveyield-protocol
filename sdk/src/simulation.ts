@@ -8,6 +8,7 @@
 import {
   type Connection,
   type Transaction,
+  VersionedTransaction,
   type SimulatedTransactionResponse,
   type Commitment,
 } from "@solana/web3.js";
@@ -28,39 +29,46 @@ export interface SdkSimulationResult {
 }
 
 /**
- * Simulate a built transaction. The transaction MUST already carry a
- * valid blockhash — `simulateTransaction` will reject otherwise.
- *
- * web3.js 1.99's `simulateTransaction` has two overloads:
- *   (Transaction, Signer[]?, ...) — legacy form
- *   (VersionedTransaction, SimulateTransactionConfig?) — versioned form
- * We support the legacy `Transaction` overload; the optional signers
- * are passed positionally.
+ * Simulate a built legacy or v0 `VersionedTransaction`. The transaction
+ * MUST already carry a valid blockhash — `simulateTransaction` will
+ * reject otherwise.
  */
 export async function simulateTransaction(
   connection: Connection,
-  tx: Transaction,
+  tx: Transaction | VersionedTransaction,
   opts?: {
     commitment?: Commitment;
     signers?: ReadonlyArray<{ publicKey: import("@solana/web3.js").PublicKey }>;
   },
 ): Promise<SdkSimulationResult> {
-  // web3.js 1.99's `simulateTransaction` has two relevant overloads for
-  // a legacy `Transaction`:
-  //   1) (tx, Signer[], includeAccounts?) — legacy 3-arg form
-  //   2) (tx, SimulateTransactionConfig?) — config form (preferred)
-  // We use the config form so we can pass `commitment` cleanly.
-  const signers = (opts?.signers as unknown as Parameters<typeof Object.values>[0]) ?? [];
-  void signers;
-  const sim = await connection.simulateTransaction(tx, {
+  const config: {
+    replaceRecentBlockhash: boolean;
+    sigVerify: boolean;
+    commitment?: Commitment;
+  } = {
     replaceRecentBlockhash: false,
     sigVerify: false,
-    commitment: opts?.commitment,
-  } as never);
+  };
+  if (opts?.commitment !== undefined) {
+    config.commitment = opts.commitment;
+  }
+  const sim =
+    tx instanceof VersionedTransaction
+      ? await connection.simulateTransaction(tx, config)
+      : await connection.simulateTransaction(tx, config as never);
   const raw = sim.value;
   const logs = raw.logs ?? null;
   const err = raw.err;
-  const graveYieldError = err ? decodeGraveYieldError(err) : undefined;
+  let graveYieldError = err ? decodeGraveYieldError(err) : undefined;
+  if (!graveYieldError && err && logs) {
+    for (const line of logs) {
+      const candidate = decodeGraveYieldError(line);
+      if (candidate) {
+        graveYieldError = candidate;
+        break;
+      }
+    }
+  }
   return {
     raw,
     graveYieldError,
@@ -77,7 +85,7 @@ export async function simulateTransaction(
  */
 export async function simulateAndDecode(
   connection: Connection,
-  tx: Transaction,
+  tx: Transaction | VersionedTransaction,
   opts?: {
     commitment?: Commitment;
     signers?: ReadonlyArray<{ publicKey: import("@solana/web3.js").PublicKey }>;
