@@ -40,6 +40,11 @@ grave-scanner = { path = "../grave-scanner", features = ["cpi"] }
 # match the agave solana-* 3.1.x stack transitively pulled by anchor-lang
 # 1.2.2 (single lockfile instance across program and host builds).
 solana-sha256-hasher = "3"
+# Sysvar addresses + instructions-sysvar loaders for the P1.3 snapshot
+# attestation path (same standalone crates pinned in grave-scanner/Cargo.toml
+# and resolved in Cargo.lock via anchor-lang ^3 reqs).
+solana-sdk-ids = "3.1"
+solana-instructions-sysvar = "3"
 
 [dev-dependencies]
 # Phase 7 security hardening: property-based fuzz/invariant tests for the

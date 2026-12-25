@@ -73,8 +73,20 @@ pub struct ProtocolConfig {
     /// Bump for [b"protocol_config"].
     pub bump: u8,
 
-    /// Reserved for future upgrades.
-    pub _reserved: [u8; 96],
+    /// Public key whose Ed25519 signatures authorize LP-holder snapshot
+    /// attestations in `salvage_pool` (P1.3 / OD-3 Option A / DR-014).
+    /// Initialized to `authority` at `initialize`; rotatable via
+    /// `update_protocol_config` (non-zero enforced).
+    pub snapshot_oracle: Pubkey,
+
+    /// Minimum percentage of live `lp_mint.supply` (in basis points,
+    /// `MIN_LP_BURN_BPS_FLOOR..=10_000`, default `100` = 1.00%) that a salvor
+    /// must burn in `salvage_pool` (closes 1-LP-unit griefing; P1.3).
+    pub min_lp_burn_bps: u16,
+
+    /// Reserved for future upgrades (34 bytes carved for `snapshot_oracle`
+    /// and `min_lp_burn_bps`, preserving the exact 210-byte account footprint).
+    pub _reserved: [u8; 62],
 }
 
 impl ProtocolConfig {
@@ -108,8 +120,11 @@ mod tests {
             + 8 // timelock_seconds
             + 1 // emergency_paused
             + 1 // bump
-            + 96; // _reserved
+            + 32 // snapshot_oracle (carved from _reserved, P1.3)
+            + 2 // min_lp_burn_bps (carved from _reserved, P1.3)
+            + 62; // _reserved
         assert_eq!(8 + ProtocolConfig::INIT_SPACE, expected_space);
+        assert_eq!(expected_space, 210);
     }
 
     /// Borsh roundtrip preserves every field. The config is mutated in
@@ -132,7 +147,9 @@ mod tests {
             timelock_seconds: 72 * 60 * 60,
             emergency_paused: true,
             bump: 255,
-            _reserved: [0u8; 96],
+            snapshot_oracle: Pubkey::new_from_array([0xB3u8; 32]),
+            min_lp_burn_bps: 100,
+            _reserved: [0u8; 62],
         };
 
         let bytes = borsh::to_vec(&cfg).expect("borsh serialize");
@@ -150,7 +167,9 @@ mod tests {
         assert_eq!(d.timelock_seconds, 72 * 60 * 60);
         assert!(d.emergency_paused);
         assert_eq!(d.bump, 255);
-        assert_eq!(d._reserved, [0u8; 96]);
+        assert_eq!(d.snapshot_oracle, cfg.snapshot_oracle);
+        assert_eq!(d.min_lp_burn_bps, 100);
+        assert_eq!(d._reserved, [0u8; 62]);
         assert_eq!(bytes.len(), ProtocolConfig::INIT_SPACE);
     }
 }

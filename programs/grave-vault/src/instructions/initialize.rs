@@ -63,6 +63,11 @@ pub struct Initialize<'info> {
 }
 
 pub fn handler(ctx: Context<Initialize>, params: InitializeParams) -> Result<()> {
+    require!(
+        params.authority != Pubkey::default(),
+        GraveVaultError::InvariantViolation
+    );
+
     let cfg = &mut ctx.accounts.protocol_config;
 
     cfg.authority = params.authority;
@@ -120,7 +125,12 @@ pub fn handler(ctx: Context<Initialize>, params: InitializeParams) -> Result<()>
 
     cfg.emergency_paused = false;
     cfg.bump = ctx.bumps.protocol_config;
-    cfg._reserved = [0u8; 96];
+    // P1.3: default snapshot_oracle to initial authority (mirrors GraveScanner
+    // oracle bootstrap; rotatable via `update_protocol_config`) and set the
+    // canonical 1.00% minimum LP burn floor.
+    cfg.snapshot_oracle = params.authority;
+    cfg.min_lp_burn_bps = DEFAULT_MIN_LP_BURN_BPS;
+    cfg._reserved = [0u8; 62];
 
     Ok(())
 }

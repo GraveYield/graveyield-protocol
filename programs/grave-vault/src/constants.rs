@@ -53,6 +53,17 @@ pub const DEFAULT_JUPITER_DUST_THRESHOLD_LAMPORTS: u64 = 666_666;
 /// Default timelock for parameter changes (72 hours, expressed in seconds).
 pub const DEFAULT_TIMELOCK_SECONDS: i64 = 72 * 60 * 60;
 
+/// Default minimum LP burn floor in basis points (1.00% of live `lp_mint.supply`).
+/// Closes the 1-LP-unit griefing vector (P1.3 / OD-3 Option A / DR-014): a
+/// salvor must burn at least `max(ceil(lp_supply * min_lp_burn_bps / 10_000),
+/// attested_min_lp_burn_amount)` to permanently seal a pool's salvage.
+pub const DEFAULT_MIN_LP_BURN_BPS: u16 = 100;
+
+/// Hardcoded floor on `min_lp_burn_bps` (0.01% = 1 bp). Governance can tune
+/// `min_lp_burn_bps` within `[MIN_LP_BURN_BPS_FLOOR, BPS_DENOMINATOR]` via
+/// `update_protocol_config`, but cannot set it to `0` (`InvariantViolation`).
+pub const MIN_LP_BURN_BPS_FLOOR: u16 = 1;
+
 // =====================================================================
 // PDA seeds.
 // =====================================================================

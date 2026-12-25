@@ -95,7 +95,7 @@ use grave_vault::constants::{
     WSOL_MINT,
 };
 use serde_json::Value;
-use solana_program_test::{BanksClient, BanksClientError, ProgramTest};
+use solana_program_test::{BanksClient, BanksClientError, ProgramTest, ProgramTestContext};
 use solana_sdk::{
     account::Account,
     hash::hash,
@@ -108,6 +108,9 @@ use solana_sdk::{
     transaction::{Transaction, TransactionError},
 };
 use solana_sdk_ids::system_program;
+use solana_sdk_ids::sysvar::{
+    instructions as instructions_sysvar, slot_hashes as slot_hashes_sysvar,
+};
 
 // Shared fixture-loading + skip-integrity plumbing (see common/fork_support.rs
 // for the Workflow A vs Workflow B contract).
@@ -115,6 +118,9 @@ use solana_sdk_ids::system_program;
 #[path = "common/fork_support.rs"]
 mod fork_support;
 use fork_support::{fixtures_dir, load_manifest, post_settlement_v4_pool_fixture};
+
+#[path = "common/snapshot_attestation_support.rs"]
+mod snap_support;
 
 fn vault_id() -> Pubkey {
     grave_vault::ID
@@ -287,7 +293,7 @@ impl PoolEnv {
         let pc_reserve = token_amount(&pc_vault_acct);
         let lp_supply = mint_supply(&lp_mint_acct);
         let amm_lp_amount = read_u64(&pool_acct.data, AMM_LP_AMOUNT_OFF);
-        let lp_burn_plan = (lp_supply / 10_000).max(1);
+        let lp_burn_plan = lp_supply.div_ceil(10_000);
         assert!(lp_burn_plan < amm_lp_amount);
 
         let ata = |wallet: &Pubkey, mint: &Pubkey| {
@@ -515,6 +521,7 @@ fn claim_side_genesis(
 
 struct Boot {
     pt: Option<ProgramTest>,
+    _ctx: Option<ProgramTestContext>,
     env1: PoolEnv,
     salvor: Keypair,
     /// `u64::MAX` = conversion leg always skipped (dry-run shape); `0` =
@@ -602,6 +609,7 @@ fn build_genesis(dust: u64, extra: Vec<(Pubkey, Account)>, salvor: Keypair) -> O
 
     Some(Boot {
         pt: Some(pt),
+        _ctx: None,
         env1,
         salvor,
         dust,
@@ -609,7 +617,8 @@ fn build_genesis(dust: u64, extra: Vec<(Pubkey, Account)>, salvor: Keypair) -> O
 }
 
 /// Runs `initialize` (protocol defaults: 40/40/20, dust 0 → conversion leg
-/// active).
+/// active) + sets `min_lp_burn_bps = 1` (0.01%) to match this suite's
+/// 1-bp fixture burn plan; warps 1 slot so `SlotHashes` holds a positive slot.
 async fn start(boot: Boot) -> (BanksClient, Boot) {
     let mut boot = boot;
     let payer = boot.salvor.pubkey();
@@ -634,8 +643,15 @@ async fn start(boot: Boot) -> (BanksClient, Boot) {
             AccountMeta::new_readonly(system_program::ID, false),
         ],
     );
-    let (mut client, _payer, _bh) = boot.pt.take().unwrap().start().await;
-    send(&mut client, &boot.salvor, &[init]).await.unwrap();
+    let mut ctx = boot.pt.take().unwrap().start_with_context().await;
+    let slot = snap_support::read_clock_slot(&mut ctx.banks_client).await;
+    ctx.warp_to_slot(slot + 1).expect("warp to usable slot");
+    let mut client = ctx.banks_client.clone();
+    let set_min_burn = snap_support::vault_update_min_lp_burn_bps_ix(vault_id(), 1, &payer);
+    send(&mut client, &boot.salvor, &[init, set_min_burn])
+        .await
+        .unwrap();
+    boot._ctx = Some(ctx);
     (client, boot)
 }
 
@@ -718,7 +734,7 @@ struct SalvageOpts {
     merkle_root: [u8; 32],
 }
 
-fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts) -> Instruction {
+fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts, snapshot_msg: &[u8; 192]) -> Instruction {
     let route = opts.route.as_ref();
     let route_data: &[u8] = route.map(|r| r.data.as_slice()).unwrap_or(&[]);
     let route_len = route.map(|r| r.accounts.len()).unwrap_or(0);
@@ -730,6 +746,7 @@ fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts) -> Instruction {
     data.extend_from_slice(&env.lp_supply.to_le_bytes()); // lp_total_supply_at_snapshot
     data.extend_from_slice(&opts.min_quote_output_lamports.to_le_bytes());
     data.extend_from_slice(&opts.lp_amount.to_le_bytes());
+    data.extend_from_slice(snapshot_msg); // P1.3: fixed offset 128..320
     data.extend_from_slice(&(route_data.len() as u32).to_le_bytes());
     data.extend_from_slice(route_data);
     data.push(0); // no slippage override
@@ -760,6 +777,8 @@ fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts) -> Instruction {
         AccountMeta::new_readonly(spl_token_id(), false),
         AccountMeta::new_readonly(spl_ata_id(), false),
         AccountMeta::new_readonly(system_program::ID, false),
+        AccountMeta::new_readonly(instructions_sysvar::id(), false),
+        AccountMeta::new_readonly(slot_hashes_sysvar::id(), false),
     ];
     for (k, w) in env.remaining().iter().zip(env.remaining_writable()) {
         metas.push(if w {
@@ -778,6 +797,30 @@ fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts) -> Instruction {
         }
     }
     Instruction::new_with_bytes(vault_id(), &data, metas)
+}
+
+/// Sign a live `GY_SNAP1` snapshot attestation against the VM's current
+/// `SlotHashes` sysvar and submit `[ed25519_verify_ix, salvage_ix]`.
+async fn send_salvage(
+    client: &mut BanksClient,
+    salvor: &Keypair,
+    env: &PoolEnv,
+    opts: &SalvageOpts,
+) -> Result<(), BanksClientError> {
+    let (issued_slot, slot_hash) = snap_support::newest_slot_hash(client).await;
+    let msg = snap_support::snapshot_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &env.pool,
+        &opts.lp_mint,
+        &opts.merkle_root,
+        env.lp_supply,
+        1,
+        issued_slot,
+        &slot_hash,
+    );
+    let snap_ix = snap_support::snapshot_attestation_ix(salvor, &msg, 1);
+    let ix = salvage_ix(env, opts, &msg);
+    send(client, salvor, &[snap_ix, ix]).await
 }
 
 /// `claim_lp_proceeds`: pool, balance, Merkle proof.
@@ -879,7 +922,7 @@ async fn dry_run_withdraw() -> Option<(u64, u64, u64)> {
         route: None,
         merkle_root: [7u8; 32],
     };
-    send(&mut client, &boot.salvor, &[salvage_ix(env, &opts)])
+    send_salvage(&mut client, &boot.salvor, env, &opts)
         .await
         .unwrap_or_else(|e| panic!("dry-run salvage failed: {e:?}"));
 
@@ -981,6 +1024,7 @@ fn claimant_list<'a>(
 /// published artifact's root, the LP bucket is funded, and every claimant
 /// owns an artifact entry with a ready-to-submit proof.
 struct ClaimFork {
+    _ctx: Option<ProgramTestContext>,
     client: BanksClient,
     env: PoolEnv,
     /// The artifact exactly as a holder receives it (JSON round-tripped).
@@ -1004,7 +1048,7 @@ async fn boot_claim_lifecycle() -> Option<ClaimFork> {
     let manifest = load_manifest()?;
     let (lp_mint_pubkey, lp_mint_acct) = load_real_account(&manifest["accounts"], "lp_mint");
     let supply = mint_supply(&lp_mint_acct);
-    let burn = (supply / 10_000).max(1);
+    let burn = supply.div_ceil(10_000);
     let custody_balance = supply / 4;
     let claimable_total = supply - custody_balance - burn;
     let wallets = claim_wallets(claimable_total);
@@ -1158,6 +1202,7 @@ async fn boot_claim_lifecycle() -> Option<ClaimFork> {
     .await;
 
     Some(ClaimFork {
+        _ctx: boot._ctx,
         client,
         env,
         published,
@@ -1205,7 +1250,7 @@ async fn salvage_and_seal(
     // program-test installs a default logger (message_processor=debug)
     // that prints all program logs to stderr, and the panic carries the
     // error payload.
-    send(client, salvor, &[salvage_ix(env, &opts)])
+    send_salvage(client, salvor, env, &opts)
         .await
         .unwrap_or_else(|e| panic!("full-pipeline salvage failed: {e:?}"));
 
@@ -1276,6 +1321,7 @@ async fn boot_oversubscribed(mut claimants: Vec<(Keypair, u64)>) -> Option<Overs
     let bucket = salvage_and_seal(&mut client, &boot.salvor, &env, tree.root(), p_mem, floor).await;
 
     Some(OversubFork {
+        _ctx: boot._ctx,
         client,
         env,
         bucket,
@@ -1286,6 +1332,7 @@ async fn boot_oversubscribed(mut claimants: Vec<(Keypair, u64)>) -> Option<Overs
 }
 
 struct OversubFork {
+    _ctx: Option<ProgramTestContext>,
     client: BanksClient,
     env: PoolEnv,
     bucket: u64,
@@ -1548,6 +1595,7 @@ async fn claim_rounding_residual_dust_within_n_minus_1() {
         skip_or_fail!("required fork fixture ELF(s) missing");
     };
     let OversubFork {
+        _ctx: _keep_ctx,
         mut client,
         env,
         bucket,

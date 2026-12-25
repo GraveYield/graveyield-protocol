@@ -66,7 +66,9 @@ use grave_vault::constants::{
     JUPITER_V6_PROGRAM_ID, RAYDIUM_V4_AMM_AUTHORITY, RAYDIUM_V4_PROGRAM_ID, VAULT_AUTHORITY_SEED,
     WSOL_MINT,
 };
-use solana_program_test::{BanksClient, BanksClientError, ProgramTest};
+use solana_program_test::{
+    processor, BanksClient, BanksClientError, ProgramTest, ProgramTestContext,
+};
 use solana_sdk::{
     account::Account,
     hash::hash,
@@ -78,13 +80,18 @@ use solana_sdk::{
     signer::Signer,
     transaction::{Transaction, TransactionError},
 };
-use solana_sdk_ids::system_program;
+use solana_sdk_ids::{
+    system_program,
+    sysvar::{instructions as instructions_sysvar, slot_hashes as slot_hashes_sysvar},
+};
 
 // Shared fixture-loading + skip-integrity plumbing (see common/fork_support.rs
 // for the Workflow A vs Workflow B contract).
 #[macro_use]
 #[path = "common/fork_support.rs"]
 mod fork_support;
+#[path = "common/snapshot_attestation_support.rs"]
+mod snap_support;
 use fork_support::{fixtures_dir, load_manifest, post_settlement_v4_pool_fixture};
 
 fn vault_id() -> Pubkey {
@@ -256,7 +263,7 @@ impl PoolEnv {
 
         let lp_supply = mint_supply(&lp_mint_acct);
         let amm_lp_amount = read_u64(&pool_acct.data, AMM_LP_AMOUNT_OFF);
-        let lp_burn_plan = (lp_supply / 10_000).max(1);
+        let lp_burn_plan = lp_supply.div_ceil(10_000);
         assert!(lp_burn_plan < amm_lp_amount);
 
         let ata = |wallet: &Pubkey, mint: &Pubkey| {
@@ -415,6 +422,7 @@ fn add_forged_pool_side(
 
 struct Boot {
     pt: Option<ProgramTest>,
+    _ctx: Option<ProgramTestContext>,
     env1: PoolEnv,
     salvor: Keypair,
 }
@@ -506,15 +514,17 @@ fn build_genesis(
 
     Some(Boot {
         pt: Some(pt),
+        _ctx: None,
         env1,
         salvor,
     })
 }
 
 /// Runs `initialize` (protocol defaults: 40/40/20; dust = u64::MAX so the
-/// conversion leg is always skipped and no Jupiter stand-in is needed).
-async fn start(boot: Boot) -> (BanksClient, Boot) {
-    let mut boot = boot;
+/// conversion leg is always skipped and no Jupiter stand-in is needed),
+/// optionally lowers `min_lp_burn_bps` to `1` (0.01%) for the legacy 1-bp
+/// fixture suites, and warps 1 slot so `SlotHashes` holds a positive slot.
+async fn start_inner(mut boot: Boot, set_min_burn_1bp: bool) -> (BanksClient, Boot) {
     let payer = boot.salvor.pubkey();
     let mut data = anchor_disc("initialize").to_vec();
     data.extend_from_slice(payer.as_ref()); // authority
@@ -537,9 +547,31 @@ async fn start(boot: Boot) -> (BanksClient, Boot) {
             AccountMeta::new_readonly(system_program::ID, false),
         ],
     );
-    let (mut client, _payer, _bh) = boot.pt.take().unwrap().start().await;
-    send(&mut client, &boot.salvor, &[init]).await.unwrap();
+    let mut ctx = boot.pt.take().unwrap().start_with_context().await;
+    let slot = snap_support::read_clock_slot(&mut ctx.banks_client).await;
+    ctx.warp_to_slot(slot + 1).expect("warp to usable slot");
+    let mut client = ctx.banks_client.clone();
+    let mut ixs = vec![init];
+    if set_min_burn_1bp {
+        ixs.push(snap_support::vault_update_min_lp_burn_bps_ix(
+            vault_id(),
+            1,
+            &payer,
+        ));
+    }
+    send(&mut client, &boot.salvor, &ixs).await.unwrap();
+    boot._ctx = Some(ctx);
     (client, boot)
+}
+
+async fn start(boot: Boot) -> (BanksClient, Boot) {
+    start_inner(boot, true).await
+}
+
+/// Starts the VM keeping the untouched `DEFAULT_MIN_LP_BURN_BPS = 100` (1.00%)
+/// floor (used by the P1.3 live attestation / burn-floor tests).
+async fn start_with_defaults(boot: Boot) -> (BanksClient, Boot) {
+    start_inner(boot, false).await
 }
 
 // =====================================================================
@@ -560,7 +592,7 @@ struct SalvageOpts {
     merkle_root: [u8; 32],
 }
 
-fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts) -> Instruction {
+fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts, snapshot_msg: &[u8; 192]) -> Instruction {
     let mut data = anchor_disc("salvage_pool").to_vec();
     data.extend_from_slice(RAYDIUM_V4_PROGRAM_ID.as_ref());
     data.extend_from_slice(env.pool.as_ref());
@@ -568,6 +600,7 @@ fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts) -> Instruction {
     data.extend_from_slice(&env.lp_supply.to_le_bytes()); // lp_total_supply_at_snapshot
     data.extend_from_slice(&0u64.to_le_bytes()); // min_quote_output_lamports (no swap)
     data.extend_from_slice(&opts.lp_amount.to_le_bytes());
+    data.extend_from_slice(snapshot_msg); // P1.3: fixed offset 128..320
     data.extend_from_slice(&0u32.to_le_bytes()); // empty route
     data.push(0); // no slippage override
     data.push(0); // no route accounts
@@ -597,6 +630,8 @@ fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts) -> Instruction {
         AccountMeta::new_readonly(spl_token_id(), false),
         AccountMeta::new_readonly(spl_ata_id(), false),
         AccountMeta::new_readonly(system_program::ID, false),
+        AccountMeta::new_readonly(instructions_sysvar::id(), false),
+        AccountMeta::new_readonly(slot_hashes_sysvar::id(), false),
     ];
     let cpi_authority = opts.cpi_authority.unwrap_or(RAYDIUM_V4_AMM_AUTHORITY);
     for (i, (k, w)) in env
@@ -613,6 +648,30 @@ fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts) -> Instruction {
         });
     }
     Instruction::new_with_bytes(vault_id(), &data, metas)
+}
+
+/// Sign a live `GY_SNAP1` snapshot attestation against the VM's current
+/// `SlotHashes` sysvar and submit `[ed25519_verify_ix, salvage_ix]`.
+async fn send_salvage(
+    client: &mut BanksClient,
+    salvor: &Keypair,
+    env: &PoolEnv,
+    opts: &SalvageOpts,
+) -> Result<(), BanksClientError> {
+    let (issued_slot, slot_hash) = snap_support::newest_slot_hash(client).await;
+    let msg = snap_support::snapshot_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &env.pool,
+        &env.lp_mint,
+        &opts.merkle_root,
+        env.lp_supply,
+        1,
+        issued_slot,
+        &slot_hash,
+    );
+    let snap_ix = snap_support::snapshot_attestation_ix(salvor, &msg, 1);
+    let ix = salvage_ix(env, opts, &msg);
+    send(client, salvor, &[snap_ix, ix]).await
 }
 
 /// `claim_lp_proceeds`: pool, balance, Merkle proof — with EXPLICIT registry
@@ -648,7 +707,7 @@ fn claim_ix(
 /// to prove the authority binding either accepts or rejects.
 fn update_config_ix(config: &Pubkey, authority: &Pubkey) -> Instruction {
     let mut data = anchor_disc("update_protocol_config").to_vec();
-    data.extend_from_slice(&[0u8; 7]); // Option::None for every param field
+    data.extend_from_slice(&[0u8; 9]); // Option::None for every param field (7 legacy + 2 P1.3)
     Instruction::new_with_bytes(
         vault_id(),
         &data,
@@ -834,7 +893,7 @@ async fn pause_gates_salvage_atomically_and_salvage_is_oneshot() {
     )
     .await
     .expect("pause must succeed");
-    let err = send(&mut client, &boot.salvor, &[salvage_ix(env, &opts())])
+    let err = send_salvage(&mut client, &boot.salvor, env, &opts())
         .await
         .expect_err("salvage must be gated while paused");
     expect_custom(err, ERR_PROTOCOL_PAUSED, "salvage while paused");
@@ -859,7 +918,7 @@ async fn pause_gates_salvage_atomically_and_salvage_is_oneshot() {
     )
     .await
     .expect("unpause must succeed");
-    send(&mut client, &boot.salvor, &[salvage_ix(env, &opts())])
+    send_salvage(&mut client, &boot.salvor, env, &opts())
         .await
         .expect("salvage after unpause must succeed");
     let root = sealed_root(&mut client, &env.pool_registry).await;
@@ -867,7 +926,7 @@ async fn pause_gates_salvage_atomically_and_salvage_is_oneshot() {
 
     // Replay: a second salvage of the same pool dies on the PoolRegistry
     // `init` constraint; the sealed root is byte-identical afterwards.
-    let err = send(&mut client, &boot.salvor, &[salvage_ix(env, &opts())])
+    let err = send_salvage(&mut client, &boot.salvor, env, &opts())
         .await
         .expect_err("salvage replay must fail");
     expect_any_failure(err, "salvage replay");
@@ -971,7 +1030,7 @@ async fn cpi_authority_substitution_rejected() {
         cpi_authority: Some(attacker.pubkey()),
         merkle_root: [7u8; 32],
     };
-    let err = send(&mut client, &boot.salvor, &[salvage_ix(env, &hijacked)])
+    let err = send_salvage(&mut client, &boot.salvor, env, &hijacked)
         .await
         .expect_err("substituted CPI authority must be rejected");
     expect_custom(err, ERR_PREFLIGHT_FAILED, "substituted amm authority");
@@ -983,7 +1042,7 @@ async fn cpi_authority_substitution_rejected() {
         cpi_authority: None,
         merkle_root: [7u8; 32],
     };
-    send(&mut client, &boot.salvor, &[salvage_ix(env, &honest)])
+    send_salvage(&mut client, &boot.salvor, env, &honest)
         .await
         .expect("honest salvage after the hijack attempt must succeed");
 }
@@ -1009,7 +1068,7 @@ async fn fake_cert_ownership_rejected() {
         cpi_authority: None,
         merkle_root: [7u8; 32],
     };
-    let err = send(&mut client, &boot.salvor, &[salvage_ix(env, &opts)])
+    let err = send_salvage(&mut client, &boot.salvor, env, &opts)
         .await
         .expect_err("attacker-owned cert account must be rejected");
     expect_any_failure(err, "cert ownership forgery");
@@ -1100,7 +1159,7 @@ async fn claim_pda_collisions_rejected() {
         cpi_authority: None,
         merkle_root: [7u8; 32],
     };
-    send(&mut client, &boot.salvor, &[salvage_ix(env, &opts)])
+    send_salvage(&mut client, &boot.salvor, env, &opts)
         .await
         .expect("salvage must succeed");
     let claimed_before = {
@@ -1173,8 +1232,8 @@ const ERR_CERT_TTL_BELOW_MIN: u32 = 6019;
 
 /// ADV-FK-01 (malicious LP accounts): the salvor's
 /// `lp_total_supply_at_snapshot` is pinned against the LIVE lp_mint
-/// supply — a forged snapshot (supply + 1) inflates the LP claim
-/// bucket and must revert 7018 before any token moves.
+/// supply — even when the oracle signed a stale/forged supply (supply + 1),
+/// on-chain validation must still revert 7018 before any token moves.
 #[tokio::test]
 async fn adv_fk01_forged_snapshot_supply_rejected_7018() {
     let Some(boot) = build_genesis(vec![], Keypair::new(), &scanner_id()) else {
@@ -1185,9 +1244,25 @@ async fn adv_fk01_forged_snapshot_supply_rejected_7018() {
     let (mut client, boot) = start(boot).await;
     let env = &boot.env1;
 
-    // The honest instruction, with the snapshot field patched to a
-    // forged supply (data offset: disc 8 + amm 32 + pool 32 + root 32
-    // = 104; supply is the next 8 bytes).
+    // Sign a snapshot attestation carrying `forged = supply + 1` so P1.3's
+    // signature + binding checks pass, isolating the live `lp_mint.supply`
+    // pin (`InvalidSnapshotData = 7018`).
+    let forged = env.lp_supply.checked_add(1).expect("supply+1 fits u64");
+    let (issued_slot, slot_hash) = snap_support::newest_slot_hash(&mut client).await;
+    let msg = snap_support::snapshot_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &env.pool,
+        &env.lp_mint,
+        &[7u8; 32],
+        forged,
+        1,
+        issued_slot,
+        &slot_hash,
+    );
+    let snap_ix = snap_support::snapshot_attestation_ix(&boot.salvor, &msg, 1);
+
+    // Patch `params.lp_total_supply_at_snapshot` (offset 104..112) to match
+    // the signed stale supply `forged`.
     let mut ix = salvage_ix(
         env,
         &SalvageOpts {
@@ -1195,11 +1270,11 @@ async fn adv_fk01_forged_snapshot_supply_rejected_7018() {
             cpi_authority: None,
             merkle_root: [7u8; 32],
         },
+        &msg,
     );
-    let forged = env.lp_supply.checked_add(1).expect("supply+1 fits u64");
     ix.data[104..112].copy_from_slice(&forged.to_le_bytes());
 
-    let err = send(&mut client, &boot.salvor, &[ix])
+    let err = send(&mut client, &boot.salvor, &[snap_ix, ix])
         .await
         .expect_err("forged snapshot supply must be refused");
     expect_custom(

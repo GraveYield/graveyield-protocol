@@ -65,7 +65,7 @@ use grave_vault::constants::{
     WSOL_MINT,
 };
 use serde_json::Value;
-use solana_program_test::{BanksClient, BanksClientError, ProgramTest};
+use solana_program_test::{BanksClient, BanksClientError, ProgramTest, ProgramTestContext};
 use solana_sdk::{
     account::Account,
     hash::hash,
@@ -77,13 +77,18 @@ use solana_sdk::{
     signer::Signer,
     transaction::{Transaction, TransactionError},
 };
-use solana_sdk_ids::system_program;
+use solana_sdk_ids::{
+    system_program,
+    sysvar::{instructions as instructions_sysvar, slot_hashes as slot_hashes_sysvar},
+};
 
 // Shared fixture-loading + skip-integrity plumbing (see common/fork_support.rs
 // for the Workflow A vs Workflow B contract).
 #[macro_use]
 #[path = "common/fork_support.rs"]
 mod fork_support;
+#[path = "common/snapshot_attestation_support.rs"]
+mod snap_support;
 use fork_support::{fixtures_dir, load_manifest, post_settlement_v4_pool_fixture};
 
 fn vault_id() -> Pubkey {
@@ -268,7 +273,7 @@ impl PoolEnv {
         let pc_reserve = token_amount(&pc_vault_acct);
         let lp_supply = mint_supply(&lp_mint_acct);
         let amm_lp_amount = read_u64(&pool_acct.data, AMM_LP_AMOUNT_OFF);
-        let lp_burn_plan = (lp_supply / 10_000).max(1);
+        let lp_burn_plan = lp_supply.div_ceil(10_000);
         assert!(lp_burn_plan < amm_lp_amount);
 
         let ata = |wallet: &Pubkey, mint: &Pubkey| {
@@ -423,6 +428,7 @@ fn add_forged_pool_side(pt: &mut ProgramTest, env: &PoolEnv, salvor: &Keypair) {
 
 struct Boot {
     pt: Option<ProgramTest>,
+    _ctx: Option<ProgramTestContext>,
     env1: PoolEnv,
     env2: Option<PoolEnv>,
     salvor: Keypair,
@@ -569,6 +575,7 @@ fn build_genesis_with(dust: u64, extra: Vec<(Pubkey, Account)>, salvor: Keypair)
 
     Some(Boot {
         pt: Some(pt),
+        _ctx: None,
         env1,
         env2,
         salvor,
@@ -576,7 +583,9 @@ fn build_genesis_with(dust: u64, extra: Vec<(Pubkey, Account)>, salvor: Keypair)
     })
 }
 
-/// Runs `initialize` (dust/slip params at 0 = protocol defaults).
+/// Runs `initialize` (dust/slip params at 0 = protocol defaults) + sets
+/// `min_lp_burn_bps = 1` (0.01%) to match this suite's 1-bp fixture burn
+/// plan; warps 1 slot so `SlotHashes` holds a positive slot.
 async fn start(boot: Boot) -> (BanksClient, Boot) {
     let mut boot = boot;
     let payer = boot.salvor.pubkey();
@@ -601,8 +610,15 @@ async fn start(boot: Boot) -> (BanksClient, Boot) {
             AccountMeta::new_readonly(system_program::ID, false),
         ],
     );
-    let (mut client, _payer, _bh) = boot.pt.take().unwrap().start().await;
-    send(&mut client, &boot.salvor, &[init]).await.unwrap();
+    let mut ctx = boot.pt.take().unwrap().start_with_context().await;
+    let slot = snap_support::read_clock_slot(&mut ctx.banks_client).await;
+    ctx.warp_to_slot(slot + 1).expect("warp to usable slot");
+    let mut client = ctx.banks_client.clone();
+    let set_min_burn = snap_support::vault_update_min_lp_burn_bps_ix(vault_id(), 1, &payer);
+    send(&mut client, &boot.salvor, &[init, set_min_burn])
+        .await
+        .unwrap();
+    boot._ctx = Some(ctx);
     (client, boot)
 }
 
@@ -686,7 +702,7 @@ struct SalvageOpts {
     route: Option<Route>,
 }
 
-fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts) -> Instruction {
+fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts, snapshot_msg: &[u8; 192]) -> Instruction {
     let route = opts.route.as_ref();
     let route_data: &[u8] = route.map(|r| r.data.as_slice()).unwrap_or(&[]);
     let route_len = route.map(|r| r.accounts.len()).unwrap_or(0);
@@ -698,6 +714,7 @@ fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts) -> Instruction {
     data.extend_from_slice(&env.lp_supply.to_le_bytes()); // lp_total_supply_at_snapshot
     data.extend_from_slice(&opts.min_quote_output_lamports.to_le_bytes());
     data.extend_from_slice(&opts.lp_amount.to_le_bytes());
+    data.extend_from_slice(snapshot_msg); // P1.3: fixed offset 128..320
     data.extend_from_slice(&(route_data.len() as u32).to_le_bytes());
     data.extend_from_slice(route_data);
     match opts.slippage_override {
@@ -737,6 +754,8 @@ fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts) -> Instruction {
         AccountMeta::new_readonly(spl_token_id(), false),
         AccountMeta::new_readonly(spl_ata_id(), false),
         AccountMeta::new_readonly(system_program::ID, false),
+        AccountMeta::new_readonly(instructions_sysvar::id(), false),
+        AccountMeta::new_readonly(slot_hashes_sysvar::id(), false),
     ];
     for (k, w) in env.remaining().iter().zip(env.remaining_writable()) {
         metas.push(if w {
@@ -755,6 +774,30 @@ fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts) -> Instruction {
         }
     }
     Instruction::new_with_bytes(vault_id(), &data, metas)
+}
+
+/// Sign a live `GY_SNAP1` snapshot attestation against the VM's current
+/// `SlotHashes` sysvar and submit `[ed25519_verify_ix, salvage_ix]`.
+async fn send_salvage(
+    client: &mut BanksClient,
+    salvor: &Keypair,
+    env: &PoolEnv,
+    opts: &SalvageOpts,
+) -> Result<(), BanksClientError> {
+    let (issued_slot, slot_hash) = snap_support::newest_slot_hash(client).await;
+    let msg = snap_support::snapshot_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &env.pool,
+        &opts.lp_mint,
+        &[7u8; 32],
+        env.lp_supply,
+        1,
+        issued_slot,
+        &slot_hash,
+    );
+    let snap_ix = snap_support::snapshot_attestation_ix(salvor, &msg, 1);
+    let ix = salvage_ix(env, opts, &msg);
+    send(client, salvor, &[snap_ix, ix]).await
 }
 
 // =====================================================================
@@ -844,7 +887,7 @@ async fn dry_run_withdraw(env: &PoolEnv, salvor: &Keypair) -> Option<(u64, u64, 
         slippage_override: None,
         route: None,
     };
-    send(&mut client, &boot.salvor, &[salvage_ix(env, &opts)])
+    send_salvage(&mut client, &boot.salvor, env, &opts)
         .await
         .unwrap_or_else(|e| panic!("dry-run salvage failed: {e:?}"));
 
@@ -929,7 +972,7 @@ async fn run_full_pipeline(env_sel: &PoolEnv) {
     // program-test installs a default logger (message_processor=debug)
     // that prints all program logs to stderr, and the panic carries the
     // error payload.
-    send(&mut client, &boot.salvor, &[salvage_ix(env, &opts)])
+    send_salvage(&mut client, &boot.salvor, env, &opts)
         .await
         .unwrap_or_else(|e| panic!("full-pipeline salvage failed: {e:?}"));
 
@@ -1089,7 +1132,7 @@ async fn pool_without_wsol_side_rejected_before_any_cpi() {
         slippage_override: None,
         route: None,
     };
-    let err = send(&mut client, &boot.salvor, &[salvage_ix(env, &opts)])
+    let err = send_salvage(&mut client, &boot.salvor, env, &opts)
         .await
         .unwrap_err();
     expect_custom(
@@ -1139,7 +1182,7 @@ async fn foreign_memecoin_mint_rejected() {
         slippage_override: None,
         route: None,
     };
-    let err = send(&mut client, &boot.salvor, &[salvage_ix(env, &opts)])
+    let err = send_salvage(&mut client, &boot.salvor, env, &opts)
         .await
         .unwrap_err();
     expect_custom(
@@ -1194,7 +1237,7 @@ async fn foreign_lp_mint_rejected() {
         slippage_override: None,
         route: None,
     };
-    let err = send(&mut client, &boot.salvor, &[salvage_ix(env, &opts)])
+    let err = send_salvage(&mut client, &boot.salvor, env, &opts)
         .await
         .unwrap_err();
     expect_custom(
@@ -1234,7 +1277,7 @@ async fn zero_floor_rejected_by_slippage_ceiling() {
         slippage_override: None,
         route: Some(route),
     };
-    let err = send(&mut client, &boot.salvor, &[salvage_ix(env, &opts)])
+    let err = send_salvage(&mut client, &boot.salvor, env, &opts)
         .await
         .unwrap_err();
     let implied = implied_wsol(p_mem, wsol_after, mem_after);
@@ -1288,7 +1331,7 @@ async fn override_tightens_slippage_ceiling() {
         slippage_override: Some(100),
         route: Some(route),
     };
-    let err = send(&mut client, &boot.salvor, &[salvage_ix(env, &opts)])
+    let err = send_salvage(&mut client, &boot.salvor, env, &opts)
         .await
         .unwrap_err();
     expect_custom(
@@ -1332,7 +1375,7 @@ async fn insufficient_output_reverts_atomically() {
         slippage_override: None,
         route: Some(route),
     };
-    let err = send(&mut client, &boot.salvor, &[salvage_ix(env, &opts)])
+    let err = send_salvage(&mut client, &boot.salvor, env, &opts)
         .await
         .unwrap_err();
     expect_custom(
@@ -1399,7 +1442,7 @@ async fn hijacked_route_destination_rejected() {
         slippage_override: None,
         route: Some(route),
     };
-    let err = send(&mut client, &boot.salvor, &[salvage_ix(env, &opts)])
+    let err = send_salvage(&mut client, &boot.salvor, env, &opts)
         .await
         .unwrap_err();
     expect_custom(
@@ -1443,7 +1486,7 @@ async fn bad_route_data_rejected() {
         slippage_override: None,
         route: Some(route),
     };
-    let err = send(&mut client, &boot.salvor, &[salvage_ix(env, &opts)])
+    let err = send_salvage(&mut client, &boot.salvor, env, &opts)
         .await
         .unwrap_err();
     // Raw callee code surfacing (see failed_jupiter test): the stand-in's
@@ -1477,7 +1520,7 @@ async fn failed_jupiter_transaction_rejected() {
         slippage_override: None,
         route: Some(route),
     };
-    let err = send(&mut client, &boot.salvor, &[salvage_ix(env, &opts)])
+    let err = send_salvage(&mut client, &boot.salvor, env, &opts)
         .await
         .unwrap_err();
     // The runtime surfaces the CALLEE's raw custom code (same behaviour the
@@ -1527,7 +1570,7 @@ async fn route_referencing_protected_accounts_rejected() {
         slippage_override: None,
         route: Some(route),
     };
-    let err = send(&mut client, &boot.salvor, &[salvage_ix(env, &opts)])
+    let err = send_salvage(&mut client, &boot.salvor, env, &opts)
         .await
         .unwrap_err();
     expect_custom(
@@ -1632,7 +1675,7 @@ async fn p1_4a_prefunded_wsol_cannot_bypass_jupiter_slippage_floor() {
         slippage_override: None,
         route: Some(bad_route),
     };
-    let err = send(&mut client, &boot.salvor, &[salvage_ix(env, &bad_opts)])
+    let err = send_salvage(&mut client, &boot.salvor, env, &bad_opts)
         .await
         .unwrap_err();
     expect_custom(
@@ -1667,7 +1710,7 @@ async fn p1_4a_prefunded_wsol_cannot_bypass_jupiter_slippage_floor() {
         slippage_override: None,
         route: Some(good_route),
     };
-    send(&mut client, &boot.salvor, &[salvage_ix(env, &good_opts)])
+    send_salvage(&mut client, &boot.salvor, env, &good_opts)
         .await
         .unwrap_or_else(|e| panic!("P1.4(a) positive control failed: {e:?}"));
     expect_closed(&mut client, &env.vault_base_ata, "vault_base_ata").await;
@@ -1739,7 +1782,7 @@ async fn p1_4b_foreign_vault_authority_token_account_in_route_rejected() {
         slippage_override: None,
         route: Some(bad_route),
     };
-    let err1 = send(&mut client1, &boot1.salvor, &[salvage_ix(env1, &opts1)])
+    let err1 = send_salvage(&mut client1, &boot1.salvor, env1, &opts1)
         .await
         .unwrap_err();
     expect_custom(
@@ -1783,13 +1826,9 @@ async fn p1_4b_foreign_vault_authority_token_account_in_route_rejected() {
         slippage_override: None,
         route: Some(steal_route),
     };
-    let err2 = send(
-        &mut client2,
-        &boot2.salvor,
-        &[salvage_ix(env2, &steal_opts)],
-    )
-    .await
-    .unwrap_err();
+    let err2 = send_salvage(&mut client2, &boot2.salvor, env2, &steal_opts)
+        .await
+        .unwrap_err();
     expect_custom(
         err2,
         ERR_PREFLIGHT_FAILED,
@@ -1815,13 +1854,9 @@ async fn p1_4b_foreign_vault_authority_token_account_in_route_rejected() {
         slippage_override: None,
         route: Some(honest_route),
     };
-    send(
-        &mut client2,
-        &boot2.salvor,
-        &[salvage_ix(env2, &honest_opts)],
-    )
-    .await
-    .unwrap_or_else(|e| panic!("P1.4(b) same-mint positive control failed: {e:?}"));
+    send_salvage(&mut client2, &boot2.salvor, env2, &honest_opts)
+        .await
+        .unwrap_or_else(|e| panic!("P1.4(b) same-mint positive control failed: {e:?}"));
     assert_eq!(
         token_amount(&acct(&mut client2, &env2.vault_memecoin_ata).await),
         pre_dust,
@@ -1866,7 +1901,7 @@ async fn p1_4c_vault_sol_holding_and_wsol_ata_rent_reclaimed_to_salvor() {
         slippage_override: None,
         route: Some(route),
     };
-    send(&mut client, &boot.salvor, &[salvage_ix(env, &opts)])
+    send_salvage(&mut client, &boot.salvor, env, &opts)
         .await
         .unwrap_or_else(|e| panic!("P1.4(c) salvage failed: {e:?}"));
 
@@ -1882,7 +1917,8 @@ async fn p1_4c_vault_sol_holding_and_wsol_ata_rent_reclaimed_to_salvor() {
     let receipt_rent = Rent::default().minimum_balance(
         8 + <grave_vault::state::SalvageReceipt as anchor_lang::Space>::INIT_SPACE,
     );
-    const TX_FEE: u64 = 5_000;
+    // 2 signatures: salvor signer + 1 Ed25519 snapshot attestation precompile (P1.3).
+    const TX_FEE: u64 = 10_000;
 
     let salvor_after = acct(&mut client, &boot.salvor.pubkey()).await.lamports;
     let expected_salvor_after = salvor_before
@@ -1946,13 +1982,9 @@ async fn p1_5_dust_threshold_evaluated_in_implied_wsol_lamports() {
             slippage_override: None,
             route: None,
         };
-        let err = send(
-            &mut client,
-            &boot_mid.salvor,
-            &[salvage_ix(env, &empty_opts)],
-        )
-        .await
-        .unwrap_err();
+        let err = send_salvage(&mut client, &boot_mid.salvor, env, &empty_opts)
+            .await
+            .unwrap_err();
         expect_custom(
             err,
             ERR_PREFLIGHT_FAILED,
@@ -1972,13 +2004,9 @@ async fn p1_5_dust_threshold_evaluated_in_implied_wsol_lamports() {
             slippage_override: None,
             route: Some(route),
         };
-        send(
-            &mut client,
-            &boot_mid.salvor,
-            &[salvage_ix(env, &swap_opts)],
-        )
-        .await
-        .unwrap_or_else(|e| panic!("P1.5 swap at mid_threshold failed: {e:?}"));
+        send_salvage(&mut client, &boot_mid.salvor, env, &swap_opts)
+            .await
+            .unwrap_or_else(|e| panic!("P1.5 swap at mid_threshold failed: {e:?}"));
         assert_eq!(
             token_amount(&acct(&mut client, &env.vault_memecoin_ata).await),
             0,
@@ -2004,13 +2032,9 @@ async fn p1_5_dust_threshold_evaluated_in_implied_wsol_lamports() {
             slippage_override: None,
             route: None,
         };
-        send(
-            &mut client,
-            &boot_mid.salvor,
-            &[salvage_ix(env, &skip_opts)],
-        )
-        .await
-        .unwrap_or_else(|e| panic!("P1.5 dust-skip below implied_wsol failed: {e:?}"));
+        send_salvage(&mut client, &boot_mid.salvor, env, &skip_opts)
+            .await
+            .unwrap_or_else(|e| panic!("P1.5 dust-skip below implied_wsol failed: {e:?}"));
         assert_eq!(
             token_amount(&acct(&mut client, &env.vault_memecoin_ata).await),
             p_mem
@@ -2037,13 +2061,9 @@ async fn p1_5_dust_threshold_evaluated_in_implied_wsol_lamports() {
         slippage_override: None,
         route: Some(eq_route),
     };
-    send(
-        &mut client_eq,
-        &boot_eq.salvor,
-        &[salvage_ix(env_eq, &eq_opts)],
-    )
-    .await
-    .unwrap_or_else(|e| panic!("P1.5 exact boundary swap failed: {e:?}"));
+    send_salvage(&mut client_eq, &boot_eq.salvor, env_eq, &eq_opts)
+        .await
+        .unwrap_or_else(|e| panic!("P1.5 exact boundary swap failed: {e:?}"));
     assert_eq!(
         token_amount(&acct(&mut client_eq, &env_eq.vault_memecoin_ata).await),
         0
@@ -2066,10 +2086,11 @@ async fn p1_5_dust_threshold_evaluated_in_implied_wsol_lamports() {
         slippage_override: None,
         route: None,
     };
-    send(
+    send_salvage(
         &mut client_above,
         &boot_above.salvor,
-        &[salvage_ix(env_above, &above_opts)],
+        env_above,
+        &above_opts,
     )
     .await
     .unwrap_or_else(|e| panic!("P1.5 implied+1 dust skip failed: {e:?}"));
@@ -2157,7 +2178,7 @@ async fn p1_4a_unsynced_native_sol_on_wsol_ata_cannot_bypass_floor_or_leak_to_sa
         slippage_override: None,
         route: Some(bad_route),
     };
-    let err = send(&mut client1, &boot1.salvor, &[salvage_ix(env1, &bad_opts)])
+    let err = send_salvage(&mut client1, &boot1.salvor, env1, &bad_opts)
         .await
         .unwrap_err();
     expect_custom(
@@ -2197,7 +2218,7 @@ async fn p1_4a_unsynced_native_sol_on_wsol_ata_cannot_bypass_floor_or_leak_to_sa
         slippage_override: None,
         route: None,
     };
-    send(&mut client2, &boot2.salvor, &[salvage_ix(env2, &skip_opts)])
+    send_salvage(&mut client2, &boot2.salvor, env2, &skip_opts)
         .await
         .unwrap_or_else(|e| panic!("HIGH-01 dust-skip salvage failed: {e:?}"));
 
@@ -2225,7 +2246,8 @@ async fn p1_4a_unsynced_native_sol_on_wsol_ata_cannot_bypass_floor_or_leak_to_sa
     let receipt_rent = Rent::default().minimum_balance(
         8 + <grave_vault::state::SalvageReceipt as anchor_lang::Space>::INIT_SPACE,
     );
-    const TX_FEE: u64 = 5_000;
+    // 2 signatures: salvor signer + 1 Ed25519 snapshot attestation precompile (P1.3).
+    const TX_FEE: u64 = 10_000;
 
     assert_eq!(
         acct(&mut client2, &env2.protocol_treasury).await.lamports,

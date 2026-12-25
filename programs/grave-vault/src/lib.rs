@@ -41,6 +41,7 @@
 
 use anchor_lang::prelude::*;
 
+pub mod attestation;
 pub mod constants;
 pub mod cpi;
 pub mod errors;

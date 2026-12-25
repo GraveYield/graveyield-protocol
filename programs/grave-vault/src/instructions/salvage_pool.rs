@@ -89,6 +89,7 @@ use anchor_lang::system_program::{self, CreateAccount};
 use anchor_spl::associated_token::AssociatedToken;
 use anchor_spl::token::{self, CloseAccount, Mint, SyncNative, Token, TokenAccount};
 
+use crate::attestation::{self, SnapshotAttestationRef, SNAPSHOT_ATTESTATION_MSG_LEN};
 use crate::constants::*;
 use crate::cpi::jupiter::{swap as jupiter_swap, JupiterSwapInput};
 use crate::cpi::raydium_v4::ra_idx;
@@ -110,12 +111,14 @@ pub const ALL_CRITERIA_MASK: u8 = 0b00111111; // 0x3F = 6 criteria
 pub struct SalvagePoolParams {
     pub amm_program_id: Pubkey,
     pub pool_address: Pubkey,
-    /// Off-chain LP-holder snapshot Merkle root (32 bytes).
+    /// Off-chain LP-holder snapshot Merkle root (32 bytes). Cryptographically
+    /// bound to `snapshot_msg` signed by `ProtocolConfig.snapshot_oracle`
+    /// (P1.3 / OD-3 Option A / DR-014).
     pub lp_snapshot_merkle_root: [u8; 32],
-    /// LP token total supply at snapshot. Cross-checked against on-chain
-    /// lp_mint.supply at salvage time — must equal it (InvalidSnapshotData
-    /// otherwise) since the salvor's snapshot is the basis for claim-side
-    /// pro-rata math.
+    /// LP token total supply at snapshot. Bound to `snapshot_msg` AND
+    /// cross-checked against on-chain `lp_mint.supply` at salvage time — must
+    /// equal it (`InvalidSnapshotData` 7018 otherwise) since the snapshot is
+    /// the basis for claim-side pro-rata math.
     pub lp_total_supply_at_snapshot: u64,
     /// Minimum WSOL output from the Jupiter swap leg (slippage floor on
     /// the memecoin → WSOL conversion only, NOT a total-recovery floor).
@@ -123,11 +126,20 @@ pub struct SalvagePoolParams {
     pub min_quote_output_lamports: u64,
 
     // ---- m5 additions ----
-    /// LP amount the salvor transfers into the vault for burning. Must
-    /// equal the total LP the salvor wants this salvage to extract (the
-    /// CPI burns the full vault LP balance — partial burns aren't
-    /// supported because the AMM's withdraw is atomic).
+    /// LP amount the salvor burns in place via the AMM withdraw CPI. Must be
+    /// `>= max(ceil(lp_mint.supply * cfg.min_lp_burn_bps / 10_000),
+    /// attested_min_lp_burn_amount)` (`InsufficientLpBurn` 7030 otherwise).
     pub salvor_lp_amount: u64,
+    /// Oracle-signed LP-holder snapshot attestation (192 bytes, canonical
+    /// `GY_SNAP1` layout in `crate::attestation`, P1.3 / OD-3 Option A / DR-014).
+    /// Placed immediately BEFORE variable-length `jupiter_route_data` so its
+    /// byte offset inside `salvage_pool` instruction data is pinned at the
+    /// compile-time constant `SNAPSHOT_IX_MSG_OFFSET` (`128..320`).
+    ///
+    /// The transaction MUST carry an `ed25519_program` verify instruction
+    /// immediately before `salvage_pool` covering exactly these 192 bytes with
+    /// `ProtocolConfig.snapshot_oracle` as the public key.
+    pub snapshot_msg: [u8; SNAPSHOT_ATTESTATION_MSG_LEN],
     /// Jupiter v6 route instruction data (encoded `route` or
     /// `shared_accounts_route` ix), pre-computed off-chain by the salvor's bot
     /// via Jupiter's quote API and forwarded verbatim to the Jupiter v6 program.
@@ -296,6 +308,18 @@ pub struct SalvagePool<'info> {
     pub token_program: Program<'info, Token>,
     pub associated_token_program: Program<'info, AssociatedToken>,
     pub system_program: Program<'info, System>,
+
+    // -------------------- P1.3 additions (OD-3 Option A) --------------------
+    /// CHECK: instructions sysvar, address-constrained. Used to locate the
+    /// immediately-preceding `ed25519_program` verify instruction and this
+    /// top-level `salvage_pool` instruction for snapshot attestation binding.
+    #[account(address = solana_sdk_ids::sysvar::instructions::id())]
+    pub instruction_sysvar: UncheckedAccount<'info>,
+
+    /// CHECK: slot hashes sysvar, address-constrained. Anchors the snapshot
+    /// attestation's `issued_slot` to a real recent slot (~512-slot freshness).
+    #[account(address = solana_sdk_ids::sysvar::slot_hashes::id())]
+    pub slot_hashes: UncheckedAccount<'info>,
 }
 
 pub fn handler<'info>(
@@ -349,35 +373,7 @@ pub fn handler<'info>(
     );
 
     // ============================================================
-    // m3 + m5 + P1.4(c): lazy-init lp_holder_pool_vault + validate
-    // transient vault_sol_holding_account
-    // ============================================================
-
-    lazy_init_system_pda(
-        &ctx.accounts.lp_holder_pool_vault,
-        &ctx.accounts.salvor,
-        &ctx.accounts.system_program,
-        LP_HOLDER_POOL_SEED,
-        params.pool_address.as_ref(),
-        ctx.bumps.lp_holder_pool_vault,
-    )?;
-    // P1.4(c): `vault_sol_holding_account` is strictly transient within this
-    // single transaction — WSOL `close_account` funds it directly and the end
-    // of this handler drains it cleanly back to 0 lamports (reclaiming the
-    // WSOL ATA rent back to `salvor` without stranding 890,880 + 2,039,280
-    // lamports per salvage).
-    require_keys_eq!(
-        *ctx.accounts.vault_sol_holding_account.owner,
-        system_program::ID,
-        GraveVaultError::PreflightFailed
-    );
-    require!(
-        ctx.accounts.vault_sol_holding_account.data_is_empty(),
-        GraveVaultError::PreflightFailed
-    );
-
-    // ============================================================
-    // m5 -> Phase 3: base-token orientation + snapshot validation
+    // m5 -> Phase 3: base-token orientation + pool mint binding
     // ============================================================
 
     // Orientation is DERIVED from the pool's on-chain AmmInfo mints, never
@@ -413,25 +409,79 @@ pub fn handler<'info>(
         GraveVaultError::PreflightFailed
     );
 
+    // ============================================================
+    // P1.3 (OD-3 Option A / DR-014): Oracle-attested snapshot root,
+    // live LP supply pin, and minimum LP burn floor (fail-fast
+    // before any CPI or system_program account creation).
+    // ============================================================
+
+    let lp_mint_key = ctx.accounts.lp_mint.key();
+    let attested_min_lp_burn = attestation::verify_snapshot_attestation(
+        &ctx.accounts.instruction_sysvar,
+        &ctx.accounts.slot_hashes,
+        SnapshotAttestationRef {
+            msg: &params.snapshot_msg,
+            amm_program_id: &params.amm_program_id,
+            pool_address: &params.pool_address,
+            lp_mint: &lp_mint_key,
+            lp_snapshot_merkle_root: &params.lp_snapshot_merkle_root,
+            lp_total_supply_at_snapshot: params.lp_total_supply_at_snapshot,
+            oracle: &cfg.snapshot_oracle,
+        },
+        clock.slot,
+    )?;
+
     // Snapshot sanity: lp_total_supply_at_snapshot must match the live
-    // mint supply at salvage time. The salvor's off-chain LP holder
-    // snapshot is only valid if total_supply hasn't moved between snapshot
-    // and submission — otherwise the pro-rata math at claim time is wrong.
+    // mint supply at salvage time. Even with a fresh oracle attestation,
+    // if LP supply moved between snapshot issuance and tx inclusion,
+    // pro-rata claim math would drift — fail closed with 7018.
     require!(
         ctx.accounts.lp_mint.supply == params.lp_total_supply_at_snapshot,
         GraveVaultError::InvalidSnapshotData
     );
 
     // ============================================================
-    // m5 → Phase 2.1: the LP is burned IN PLACE in the salvor's account by
-    // the withdraw CPI (the salvor signs the salvage transaction and is the
-    // withdraw's `user_owner`). The earlier deposit-into-the-vault step was
-    // removed: it added a needless custody hop and a PDA withdrawer that
-    // the deployed Raydium V4 program rejects.
+    // m5 → Phase 2.1 + P1.3: LP burn amount validation (non-zero
+    // preflight + protocol/attested minimum LP burn floor).
     // ============================================================
 
     require!(
         params.salvor_lp_amount > 0,
+        GraveVaultError::PreflightFailed
+    );
+    let protocol_min_lp_burn =
+        min_lp_burn_required(ctx.accounts.lp_mint.supply, cfg.min_lp_burn_bps)?;
+    let effective_min_lp_burn = protocol_min_lp_burn.max(attested_min_lp_burn);
+    require!(
+        params.salvor_lp_amount >= effective_min_lp_burn,
+        GraveVaultError::InsufficientLpBurn
+    );
+
+    // ============================================================
+    // m3 + m5 + P1.4(c): lazy-init lp_holder_pool_vault + validate
+    // transient vault_sol_holding_account
+    // ============================================================
+
+    lazy_init_system_pda(
+        &ctx.accounts.lp_holder_pool_vault,
+        &ctx.accounts.salvor,
+        &ctx.accounts.system_program,
+        LP_HOLDER_POOL_SEED,
+        params.pool_address.as_ref(),
+        ctx.bumps.lp_holder_pool_vault,
+    )?;
+    // P1.4(c): `vault_sol_holding_account` is strictly transient within this
+    // single transaction — WSOL `close_account` funds it directly and the end
+    // of this handler drains it cleanly back to 0 lamports (reclaiming the
+    // WSOL ATA rent back to `salvor` without stranding 890,880 + 2,039,280
+    // lamports per salvage).
+    require_keys_eq!(
+        *ctx.accounts.vault_sol_holding_account.owner,
+        system_program::ID,
+        GraveVaultError::PreflightFailed
+    );
+    require!(
+        ctx.accounts.vault_sol_holding_account.data_is_empty(),
         GraveVaultError::PreflightFailed
     );
 
@@ -1076,6 +1126,28 @@ fn derive_pool_orientation(pool: &AccountInfo) -> Result<(bool, Pubkey, Pubkey)>
         coin_mint
     };
     Ok((base_is_coin_side, memecoin_mint, lp_mint))
+}
+
+/// Minimum LP tokens a salvor must burn for a pool of live supply `lp_supply`
+/// under governance-configured `min_lp_burn_bps` (`MIN_LP_BURN_BPS_FLOOR..=
+/// 10_000`, P1.3 / OD-3 Option A / DR-014).
+///
+/// Uses ceiling division `ceil(lp_supply * min_lp_burn_bps / 10_000)` clamped
+/// to `>= 1` so rounding can never drop the floor to zero or allow burning
+/// strictly less than `min_lp_burn_bps` of supply.
+pub(crate) fn min_lp_burn_required(lp_supply: u64, min_lp_burn_bps: u16) -> Result<u64> {
+    require!(lp_supply > 0, GraveVaultError::InvalidSnapshotData);
+    require!(
+        min_lp_burn_bps >= MIN_LP_BURN_BPS_FLOOR && min_lp_burn_bps <= BPS_DENOMINATOR as u16,
+        GraveVaultError::InvariantViolation
+    );
+    let required = (lp_supply as u128)
+        .checked_mul(min_lp_burn_bps as u128)
+        .ok_or(GraveVaultError::MathOverflow)?
+        .checked_add((BPS_DENOMINATOR - 1) as u128)
+        .ok_or(GraveVaultError::MathOverflow)?
+        / (BPS_DENOMINATOR as u128);
+    u64::try_from(required.max(1)).map_err(|_| GraveVaultError::MathOverflow.into())
 }
 
 /// Effective on-chain slippage cap in bps (SLIP-001): the protocol config
@@ -1940,5 +2012,49 @@ mod adversary_tests {
         }
         let (base_coin2, m2, l2) = derive_pool_orientation(&to_account(bytes)).unwrap();
         assert_eq!((base_coin2, m2, l2), (base_coin, m, l));
+    }
+
+    #[test]
+    fn p1_3_min_lp_burn_required_exact_ceiling_and_bounds() {
+        // Zero supply -> InvalidSnapshotData (7018).
+        assert_eq!(
+            min_lp_burn_required(0, 100).unwrap_err(),
+            GraveVaultError::InvalidSnapshotData.into()
+        );
+        // Zero or >10_000 bps -> InvariantViolation (7022).
+        assert_eq!(
+            min_lp_burn_required(10_000, 0).unwrap_err(),
+            GraveVaultError::InvariantViolation.into()
+        );
+        assert_eq!(
+            min_lp_burn_required(10_000, 10_001).unwrap_err(),
+            GraveVaultError::InvariantViolation.into()
+        );
+
+        // Exact boundaries at 1.00% (100 bps) and 0.01% (1 bp).
+        assert_eq!(min_lp_burn_required(1, 1).unwrap(), 1);
+        assert_eq!(min_lp_burn_required(10_000, 100).unwrap(), 100);
+        assert_eq!(min_lp_burn_required(10_001, 100).unwrap(), 101);
+        assert_eq!(
+            min_lp_burn_required(10_000_000_000, 100).unwrap(),
+            100_000_000
+        );
+        assert_eq!(min_lp_burn_required(10_000_000_000, 1).unwrap(), 1_000_000);
+        assert_eq!(min_lp_burn_required(u64::MAX, 10_000).unwrap(), u64::MAX);
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn p1_3_min_lp_burn_required_is_exact_ceiling(
+            lp_supply in 1u64..=u64::MAX,
+            bps in 1u16..=10_000u16,
+        ) {
+            let req = min_lp_burn_required(lp_supply, bps).unwrap();
+            assert!(req >= 1 && req <= lp_supply);
+            let lhs = (req as u128) * (BPS_DENOMINATOR as u128);
+            let rhs = (lp_supply as u128) * (bps as u128);
+            assert!(lhs >= rhs);
+            assert!(((req - 1) as u128) * (BPS_DENOMINATOR as u128) < rhs);
+        }
     }
 }
