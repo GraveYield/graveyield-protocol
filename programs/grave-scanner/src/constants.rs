@@ -3,10 +3,22 @@
 // GraveScanner constants — locked thresholds and PDA seeds.
 // Do not change without updating docs/architecture/eligibility-anchors.md.
 
+use anchor_lang::prelude::*;
+
 // =================================================================
 // Eligibility thresholds (Charter-locked at launch, governance-tunable
 // within ranges enforced by `update_protocol_config`).
 // =================================================================
+
+/// Wrapped SOL mint (`So11111111111111111111111111111111111111112`).
+///
+/// Mirrors `grave_vault::constants::WSOL_MINT` (CPI-010): GraveScanner
+/// normalizes every Raydium V4 pool so `PoolData.quote_mint == WSOL_MINT`
+/// (WSOL lamports for Criterion 3 `min_tvl_lamports`, and WSOL-per-memecoin
+/// price for Criterion 2 collapse math) and `PoolData.base_mint` is the
+/// non-WSOL memecoin, regardless of whether WSOL sits on Raydium's `coin`
+/// or `pc` side.
+pub const WSOL_MINT: Pubkey = pubkey!("So11111111111111111111111111111111111111112");
 
 /// Minimum trading inactivity to consider a pool derelict (Criterion 1).
 /// 90 days, expressed in seconds.
@@ -116,5 +128,13 @@ mod tests {
         assert_eq!(floor_epochs, MIN_EPOCH_CONFIRMATION + 1);
         // 3 epochs at the 2-day approximation = 6 days.
         assert_eq!(MIN_ANCHOR_STALENESS_SECONDS, 518_400);
+    }
+
+    #[test]
+    fn wsol_mint_matches_canonical_native_mint() {
+        assert_eq!(
+            WSOL_MINT.to_string(),
+            "So11111111111111111111111111111111111111112"
+        );
     }
 }

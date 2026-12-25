@@ -27,7 +27,10 @@ pub enum GraveScannerError {
     #[msg("Launch price record not found for this pool.")]
     LaunchPriceNotFound = 2,
 
-    /// On-chain code 6003. AMM program mismatch / unsupported pool layout.
+    /// On-chain code 6003. AMM program mismatch, unsupported pool layout,
+    /// non-WSOL / both-WSOL token pair (v1.0 requires exactly one WSOL side,
+    /// mirroring GraveVault CPI-010), or mis-oriented `record_launch_price`
+    /// pair (`quote_mint != WSOL_MINT` or `base_mint == WSOL_MINT`).
     #[msg("AMM program mismatch or unsupported pool layout.")]
     UnsupportedAmm = 3,
 

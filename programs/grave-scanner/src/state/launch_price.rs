@@ -23,8 +23,9 @@ pub struct LaunchPrice {
     /// both evaluate_pool handlers before C2 can consume the price.
     pub base_mint: Pubkey,
 
-    /// Mint of the quote token (typically WSOL or USDC). Bound by the
-    /// attestation and re-checked alongside `base_mint`.
+    /// Mint of the quote token (`WSOL_MINT` in v1.0; non-WSOL quote pools
+    /// are v1.1 scope). Bound by the attestation and re-checked alongside
+    /// `base_mint`.
     pub quote_mint: Pubkey,
 
     /// Price in fixed-point Q64.64 representation. Sufficient for ≥99% drop math.

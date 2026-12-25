@@ -150,7 +150,7 @@ and the pre-mainnet checklist
 |----|-----------|-------------------|----------|
 | C1 | Trading inactivity | ≥ 90 days (7,776,000 s) since last swap | 112-byte activity-oracle attestation, SlotHashes-fresh |
 | C2 | Price collapse from launch | ≥ 99% (9,900 bps) decline | 168-byte launch-price attestation vs on-chain spot from reserves |
-| C3 | Minimum residual TVL | ≥ 500,000,000 raw units, quote-side (`pc_vault`) reserve | Read on-chain; raw units — see the unit-parity caveat in [`technical-documentation.md`](technical-documentation.md) §2 |
+| C3 | Minimum residual TVL | ≥ 500,000,000 lamports (0.5 SOL), WSOL quote reserve | Read on-chain; normalized across both `coin=WSOL` and `pc=WSOL` orientations (non-WSOL/both-WSOL revert `6003`) — see [`technical-documentation.md`](technical-documentation.md) §2 |
 | C4 | LP supply not burned | LP mint supply > 1,000 raw units | LP mint SPL supply, read on-chain |
 | C5 | LP not locked | Locked amount exactly zero | UNCX marker-PDA gate + strictly validated TokenLock evidence (errors 6020–6023) |
 | C6 | Multi-epoch confirmation | ≥ 2 consecutive epochs between Phase 1 and Phase 2; identical bitmaps | On-chain anchor/cert state |

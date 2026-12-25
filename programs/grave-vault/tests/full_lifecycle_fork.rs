@@ -1191,15 +1191,27 @@ async fn run_scanner_pipeline(
         assert_eq!(pool_acct.data.len(), 752, "canonical AmmInfo size");
         let coin_vault = read_pubkey(&pool_acct.data, AMM_COIN_VAULT_OFF);
         let pc_vault = read_pubkey(&pool_acct.data, AMM_PC_VAULT_OFF);
-        let base_mint = read_pubkey(&pool_acct.data, AMM_COIN_MINT_OFF);
-        let quote_mint = read_pubkey(&pool_acct.data, AMM_PC_MINT_OFF);
+        let coin_mint = read_pubkey(&pool_acct.data, AMM_COIN_MINT_OFF);
+        let pc_mint = read_pubkey(&pool_acct.data, AMM_PC_MINT_OFF);
         assert_eq!(coin_vault, env.coin_vault);
         assert_eq!(pc_vault, env.pc_vault);
         assert_eq!(read_pubkey(&pool_acct.data, AMM_LP_MINT_OFF), env.lp_mint);
-        let base_reserve = token_amount(&acct(client, &coin_vault).await);
-        let quote_reserve = token_amount(&acct(client, &pc_vault).await);
-        assert_eq!(base_reserve, env.coin_reserve);
-        assert_eq!(quote_reserve, env.pc_reserve);
+        let coin_reserve = token_amount(&acct(client, &coin_vault).await);
+        let pc_reserve = token_amount(&acct(client, &pc_vault).await);
+        assert_eq!(coin_reserve, env.coin_reserve);
+        assert_eq!(pc_reserve, env.pc_reserve);
+        // P1.2 WSOL orientation parity with grave-scanner: quote is ALWAYS
+        // WSOL (lamports for C3), base is ALWAYS the non-WSOL memecoin.
+        let (base_mint, quote_mint, base_reserve, quote_reserve) =
+            if coin_mint == WSOL_MINT && pc_mint != WSOL_MINT {
+                (pc_mint, coin_mint, pc_reserve, coin_reserve)
+            } else {
+                assert_eq!(pc_mint, WSOL_MINT, "pool must have exactly one WSOL side");
+                assert_ne!(coin_mint, WSOL_MINT, "pool must not have two WSOL sides");
+                (coin_mint, pc_mint, coin_reserve, pc_reserve)
+            };
+        assert_eq!(base_mint, env.memecoin_mint);
+        assert_eq!(quote_mint, WSOL_MINT);
         let current_price: u128 = ((quote_reserve as u128) << 64) / (base_reserve as u128);
         assert!(current_price > 0);
 
