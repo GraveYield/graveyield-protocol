@@ -64,7 +64,8 @@ pub fn swap<'a, 'info>(input: JupiterSwapInput<'a, 'info>) -> Result<JupiterSwap
         GraveVaultError::PreflightFailed
     );
 
-    // Snapshot destination token account balance.
+    // Snapshot destination token account balance + lamports.
+    let pre_lamports = input.destination_token_account.lamports();
     let pre_balance: u64 = {
         let data = input.destination_token_account.try_borrow_data()?;
         let acct = TokenAccount::try_deserialize(&mut &data[..])
@@ -113,17 +114,32 @@ pub fn swap<'a, 'info>(input: JupiterSwapInput<'a, 'info>) -> Result<JupiterSwap
     invoke_signed(&ix, &account_infos, &[signer_seeds])
         .map_err(|_| error!(GraveVaultError::JupiterSwapFailed))?;
 
-    // Snapshot post balance.
-    let post_balance: u64 = {
+    // Snapshot post balance + lamports.
+    let post_lamports = input.destination_token_account.lamports();
+    let (post_balance, is_native): (u64, bool) = {
         let data = input.destination_token_account.try_borrow_data()?;
         let acct = TokenAccount::try_deserialize(&mut &data[..])
             .map_err(|_| error!(GraveVaultError::JupiterSwapFailed))?;
-        acct.amount
+        (acct.amount, acct.is_native.is_some())
     };
 
-    let output_amount = post_balance
+    let token_delta = post_balance
         .checked_sub(pre_balance)
         .ok_or(error!(GraveVaultError::MathOverflow))?;
+
+    // P1.4(a) defense-in-depth (HIGH-01): for native WSOL destinations,
+    // real inflows increase BOTH `amount` and `lamports` by the exact swap
+    // output. Bounding by `min(token_delta, lamport_delta)` prevents any
+    // pre-existing unsynced native SOL lamports materialized via `sync_native`
+    // inside the swap CPI from inflating `output_amount`.
+    let output_amount = if is_native {
+        let lamport_delta = post_lamports
+            .checked_sub(pre_lamports)
+            .ok_or(error!(GraveVaultError::MathOverflow))?;
+        token_delta.min(lamport_delta)
+    } else {
+        token_delta
+    };
 
     Ok(JupiterSwapOutput { output_amount })
 }

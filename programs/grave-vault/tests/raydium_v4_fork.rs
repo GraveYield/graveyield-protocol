@@ -927,20 +927,15 @@ async fn real_v4_withdraw_burns_lp_and_settles_40_40_20() {
     );
     assert!(pc_delta >= pc_upper / 2, "pc payout implausibly small");
 
-    // -------- base side (WSOL) lands in the vault and unwraps exactly
+    // -------- base side (WSOL) lands in the vault, unwraps, and holding drains to 0 (P1.4(c))
     let base_received = coin_delta; // base_is_coin_side = true
     let memecoin_received = pc_delta;
     let rent0 = Rent::default().minimum_balance(0);
     let rent_ta = Rent::default().minimum_balance(165);
-    let holding = acct(&mut client, &h.vault_sol_holding).await;
-    // holding = its own rent (create_account) + WSOL amount + the closed
-    // base ATA's rent-reclaim - the three 40/40/20 transfers (which sum
-    // exactly back to the WSOL amount).
-    assert_eq!(
-        holding.lamports,
-        rent0 + rent_ta,
-        "vault_sol_holding must retain exactly the two rents after distribution"
-    );
+    // P1.4(c): vault_sol_holding distributes the exact 40/40/20 shares and
+    // sweeps the remaining WSOL ATA rent back to `salvor`, draining cleanly
+    // to 0 lamports (deleted by the runtime) with zero stranded rent.
+    expect_closed(&mut client, &h.vault_sol_holding, "vault_sol_holding").await;
 
     // -------- 40/40/20 settlement (exact)
     let total = base_received;
@@ -959,11 +954,11 @@ async fn real_v4_withdraw_burns_lp_and_settles_40_40_20() {
         "lp_holder_pool_vault must hold its rent + the 40% LP share"
     );
     let salvor_balance = acct(&mut client, &h.salvor.pubkey()).await;
-    // salvor got 40% but paid rents + fees; assert the inflow of at least the
-    // share minus every rent it could possibly have paid.
+    // salvor got 40% + reclaimed WSOL ATA rent (paid only LP vault rent,
+    // memecoin ATA rent, registry/receipt rents, and tx fees).
     assert!(
-        salvor_balance.lamports > 100 * LAMPORTS_PER_SOL - (rent0 * 2 + rent_ta * 3 + 20_000),
-        "salvor balance implausibly low — share not received"
+        salvor_balance.lamports > 100 * LAMPORTS_PER_SOL - (rent0 + rent_ta * 2 + 20_000),
+        "salvor balance implausibly low — share or rent reclaim not received"
     );
 
     // -------- memecoin stays in the vault ATA (dust path skipped the swap)
