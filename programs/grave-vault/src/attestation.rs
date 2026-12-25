@@ -392,6 +392,7 @@ mod tests {
     use anchor_lang::solana_program::instruction::Instruction;
     use proptest::prelude::*;
 
+    #[allow(clippy::too_many_arguments)]
     fn build_snapshot_msg(
         amm: &Pubkey,
         pool: &Pubkey,

@@ -236,10 +236,10 @@ distribution amounts.
 
 | Instruction | Purpose | Access / important behavior |
 |-------------|---------|------------------------------|
-| `initialize` | Creates the Vault singleton ProtocolConfig. | One-time config initialization. |
-| `update_protocol_config` | Updates allowed settlement/fee/slippage parameters and authority. | Authority-gated; protocol share ceiling is enforced on-chain. Parameter timelock remains multisig-process enforced. |
+| `initialize` | Creates the Vault singleton ProtocolConfig. | One-time config initialization (`snapshot_oracle` defaults to `authority`; rejects `Pubkey::default()`, 7022; `min_lp_burn_bps` defaults to `100`). |
+| `update_protocol_config` | Updates allowed settlement/fee/slippage parameters, `snapshot_oracle`, and `min_lp_burn_bps`. | Authority-gated; protocol share ceiling (2,000), non-zero `snapshot_oracle` (7022), and `min_lp_burn_bps` in `1..=10_000` (7022) enforced on-chain. Parameter timelock remains multisig-process enforced. |
 | `emergency_pause` | Sets or clears the Vault pause flag. | Authority-gated. Pauses new `salvage_pool` calls but leaves LP claims enabled. |
-| `salvage_pool` | Executes withdrawal, optional swap, 40/40/20 settlement and receipt/registry creation. | Permissionless entry point subject to all on-chain certificate and account checks. The salvor supplies their own LP amount. |
+| `salvage_pool` | Executes withdrawal, optional swap, 40/40/20 settlement and receipt/registry creation. | Permissionless entry point subject to all on-chain certificate, orientation, adjacent `ed25519_program` `GY_SNAP1` snapshot attestation (192B at fixed offset `128..320`, P1.1 CPI-wrapper defense, `SlotHashes` freshness, 7023–7029), live LP supply pin (7018), and minimum LP burn floor `max(ceil(supply * min_lp_burn_bps / 10_000).max(1), attested_min_lp_burn)` (7030) checks (`DR-014`). |
 | `claim_lp_proceeds` | Pays a holder their pro-rata portion of the LP bucket after Merkle proof verification. | Permissionless per holder; remains callable during emergency pause; duplicate claim is rejected by a ClaimRecord PDA. |
 | `sweep_dust` | Transfers retained memecoin from the Vault ATA to the protocol treasury ATA and closes the Vault token account. | Permissionless, mint-bound and one-shot. The account-close rent goes to the sweeper; LP-holder SOL proceeds are not affected. |
 
@@ -247,7 +247,7 @@ distribution amounts.
 
 | Account / PDA | Seeds | Purpose |
 |---------------|-------|---------|
-| ProtocolConfig | `["protocol_config"]` | Authority, split parameters, slippage/dust/fee policy values and pause flag. |
+| ProtocolConfig | `["protocol_config"]` | Authority, split parameters, slippage/dust/fee policy values, pause flag, `snapshot_oracle` (32B), `min_lp_burn_bps` (`u16`, default `100`), and `_reserved: [u8; 62]` (210-byte footprint preserved). |
 | PoolRegistry | `["pool_registry", pool_address]` | Immutable per-pool salvage record including snapshot root/supply, LP bucket totals, claimed amount and timestamps. |
 | `lp_holder_pool_vault` | `["lp_holder_pool", pool_address]` | System-owned PDA bucket containing the LP-holder SOL share. Only `claim_lp_proceeds` has a code path to debit it. |
 | SalvageReceipt | `["salvage_receipt", pool_address]` | Settlement amounts and times, associated memecoin mint, retained memecoin amount and dust sweep timestamp. |

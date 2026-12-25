@@ -153,9 +153,7 @@ pub fn vault_update_min_lp_burn_bps_ix(
     authority: &Pubkey,
 ) -> Instruction {
     let mut data = anchor_disc("update_protocol_config").to_vec();
-    for _ in 0..8 {
-        data.push(0); // 7 prior Option fields + snapshot_oracle: None
-    }
+    data.extend_from_slice(&[0u8; 8]); // 7 prior Option fields + snapshot_oracle: None
     data.push(1); // min_lp_burn_bps: Some
     data.extend_from_slice(&min_lp_burn_bps.to_le_bytes());
     let cfg_pda = Pubkey::find_program_address(&[b"protocol_config"], &vault_id).0;
@@ -176,9 +174,7 @@ pub fn vault_update_snapshot_oracle_ix(
     authority: &Pubkey,
 ) -> Instruction {
     let mut data = anchor_disc("update_protocol_config").to_vec();
-    for _ in 0..7 {
-        data.push(0); // 7 prior Option fields: None
-    }
+    data.extend_from_slice(&[0u8; 7]); // 7 prior Option fields: None
     data.push(1); // snapshot_oracle: Some
     data.extend_from_slice(snapshot_oracle.as_ref());
     data.push(0); // min_lp_burn_bps: None

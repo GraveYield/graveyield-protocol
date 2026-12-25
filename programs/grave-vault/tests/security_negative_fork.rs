@@ -112,6 +112,14 @@ const ERR_UNAUTHORIZED: u32 = 7000;
 const ERR_PROTOCOL_PAUSED: u32 = 7003;
 const ERR_PREFLIGHT_FAILED: u32 = 7013;
 const ERR_INVARIANT_VIOLATION: u32 = 7022;
+const ERR_SNAPSHOT_ATTESTATION_MISSING: u32 = 7023;
+const ERR_INVALID_SNAPSHOT_ATTESTATION_OFFSETS: u32 = 7024;
+const ERR_SNAPSHOT_ORACLE_MISMATCH: u32 = 7025;
+const ERR_SNAPSHOT_ATTESTATION_BINDING_MISMATCH: u32 = 7026;
+const ERR_SNAPSHOT_ATTESTATION_STALE: u32 = 7027;
+const ERR_SNAPSHOT_ATTESTATION_SLOT_HASH_MISMATCH: u32 = 7028;
+const ERR_SNAPSHOT_ATTESTATION_SLOT_INVALID: u32 = 7029;
+const ERR_INSUFFICIENT_LP_BURN: u32 = 7030;
 
 // Anchored timestamps: genesis clock is "now", so certs expiring in 2100 are
 // valid regardless of test time.
@@ -1429,4 +1437,1094 @@ async fn adv_fk03_vault_share_config_violations_rejected_7004_7005() {
     )
     .await
     .expect("40/40/20 must initialize");
+}
+
+// =====================================================================
+// P1.3 (OD-3 Option A / DR-014): Live SBF VM Snapshot Attestation &
+// Minimum LP Burn Floor Matrix (error codes 7022..=7030)
+// =====================================================================
+
+fn expect_custom_at(err: BanksClientError, want_ix: u8, want_code: u32, ctx: &str) {
+    match err {
+        BanksClientError::TransactionError(TransactionError::InstructionError(
+            ix_idx,
+            InstructionError::Custom(code),
+        )) => {
+            assert_eq!(
+                ix_idx, want_ix,
+                "{ctx}: expected custom {want_code} at ix {want_ix}, got ix {ix_idx} (code {code})"
+            );
+            assert_eq!(
+                code, want_code,
+                "{ctx}: expected custom {want_code}, got {code}"
+            );
+        }
+        other => panic!("{ctx}: expected custom {want_code} at ix {want_ix}, got {other:?}"),
+    }
+}
+
+/// Sign `msg` with `oracle` and send `[ed25519_verify_ix, salvage_ix]`.
+async fn send_salvage_custom(
+    client: &mut BanksClient,
+    payer: &Keypair,
+    oracle: &Keypair,
+    env: &PoolEnv,
+    opts: &SalvageOpts,
+    msg: &[u8; 192],
+) -> Result<(), BanksClientError> {
+    let snap_ix = snap_support::snapshot_attestation_ix(oracle, msg, 1);
+    let ix = salvage_ix(env, opts, msg);
+    send(client, payer, &[snap_ix, ix]).await
+}
+
+/// Build a valid 0-lamport SystemProgram::Transfer(payer -> payer) instruction
+/// as a benign spacer instruction for testing adjacency requirements.
+fn system_noop_ix(payer: &Pubkey) -> Instruction {
+    let mut data = Vec::with_capacity(12);
+    data.extend_from_slice(&2u32.to_le_bytes()); // Transfer discriminator
+    data.extend_from_slice(&0u64.to_le_bytes()); // 0 lamports
+    Instruction::new_with_bytes(
+        system_program::ID,
+        &data,
+        vec![
+            AccountMeta::new(*payer, true),
+            AccountMeta::new(*payer, false),
+        ],
+    )
+}
+
+/// Build an `update_protocol_config` instruction setting raw `Option` values
+/// for `snapshot_oracle` and `min_lp_burn_bps`.
+fn vault_update_p1_3_ix(
+    config: &Pubkey,
+    authority: &Pubkey,
+    snapshot_oracle: Option<Pubkey>,
+    min_lp_burn_bps: Option<u16>,
+) -> Instruction {
+    let mut data = anchor_disc("update_protocol_config").to_vec();
+    data.extend_from_slice(&[0u8; 7]); // 7 legacy Option fields = None
+    match snapshot_oracle {
+        Some(pk) => {
+            data.push(1);
+            data.extend_from_slice(pk.as_ref());
+        }
+        None => data.push(0),
+    }
+    match min_lp_burn_bps {
+        Some(bps) => {
+            data.push(1);
+            data.extend_from_slice(&bps.to_le_bytes());
+        }
+        None => data.push(0),
+    }
+    Instruction::new_with_bytes(
+        vault_id(),
+        &data,
+        vec![
+            AccountMeta::new(*config, false),
+            AccountMeta::new_readonly(*authority, true),
+        ],
+    )
+}
+
+fn vault_cpi_spoof_wrapper_process(
+    _program_id: &Pubkey,
+    accounts: &[anchor_lang::solana_program::account_info::AccountInfo],
+    data: &[u8],
+) -> anchor_lang::solana_program::entrypoint::ProgramResult {
+    if accounts.is_empty() || data.len() < 2 {
+        return Err(
+            anchor_lang::solana_program::program_error::ProgramError::InvalidInstructionData,
+        );
+    }
+    let decoy_len = u16::from_le_bytes([data[0], data[1]]) as usize;
+    if decoy_len > data.len() {
+        return Err(
+            anchor_lang::solana_program::program_error::ProgramError::InvalidInstructionData,
+        );
+    }
+    let target_program = *accounts[0].key;
+    let metas: Vec<AccountMeta> = accounts[1..]
+        .iter()
+        .map(|a| {
+            if a.is_writable {
+                AccountMeta::new(*a.key, a.is_signer)
+            } else {
+                AccountMeta::new_readonly(*a.key, a.is_signer)
+            }
+        })
+        .collect();
+    let cpi_ix = Instruction {
+        program_id: target_program,
+        accounts: metas,
+        data: data[decoy_len..].to_vec(),
+    };
+    anchor_lang::solana_program::program::invoke(&cpi_ix, accounts)
+}
+
+fn wrap_vault_cpi_spoof_ix(
+    wrapper_id: Pubkey,
+    decoy_msg_offset: usize,
+    decoy_signed_msg: &[u8; 192],
+    inner_vault_ix: &Instruction,
+) -> Instruction {
+    let decoy_len = decoy_msg_offset + decoy_signed_msg.len();
+    let mut data = vec![0u8; decoy_len];
+    data[0..2].copy_from_slice(&(decoy_len as u16).to_le_bytes());
+    data[decoy_msg_offset..decoy_len].copy_from_slice(decoy_signed_msg);
+    data.extend_from_slice(&inner_vault_ix.data);
+
+    let mut accounts = Vec::with_capacity(1 + inner_vault_ix.accounts.len());
+    accounts.push(AccountMeta::new_readonly(inner_vault_ix.program_id, false));
+    accounts.extend(inner_vault_ix.accounts.clone());
+
+    Instruction {
+        program_id: wrapper_id,
+        accounts,
+        data,
+    }
+}
+
+fn assert_no_pool_pdas_sync(
+    registry: Option<Account>,
+    receipt: Option<Account>,
+    lp_vault: Option<Account>,
+    label: &str,
+) {
+    assert!(registry.is_none(), "{label}: pool_registry must not exist");
+    assert!(receipt.is_none(), "{label}: salvage_receipt must not exist");
+    assert!(
+        lp_vault.is_none(),
+        "{label}: lp_holder_pool_vault must not exist"
+    );
+}
+
+async fn assert_no_pool_pdas(client: &mut BanksClient, env: &PoolEnv, label: &str) {
+    let registry = maybe_acct(client, &env.pool_registry).await;
+    let receipt = maybe_acct(client, &env.salvage_receipt).await;
+    let lp_vault = maybe_acct(client, &env.lp_holder_pool_vault).await;
+    assert_no_pool_pdas_sync(registry, receipt, lp_vault, label);
+}
+
+/// P1.3 (`7022`): config validation refuses zero `authority` at `initialize`,
+/// zero/over-ceiling `min_lp_burn_bps`, and default `snapshot_oracle` at
+/// `update_protocol_config`, leaving state untouched until valid inputs pass.
+#[tokio::test]
+async fn p1_3_config_validation_rejected_7022() {
+    let Some(mut boot) = build_genesis(vec![], Keypair::new(), &scanner_id()) else {
+        skip_or_fail!(
+            "required fork fixture ELF(s) missing — run scripts/build_fork_harness.sh for the explicit fork workflow"
+        );
+    };
+    let config = protocol_config_pda();
+    let payer = boot.salvor.pubkey();
+
+    let init_ix = |authority: Pubkey| {
+        let mut data = anchor_disc("initialize").to_vec();
+        data.extend_from_slice(authority.as_ref());
+        data.extend_from_slice(&0u16.to_le_bytes());
+        data.extend_from_slice(&0u16.to_le_bytes());
+        data.extend_from_slice(&0u16.to_le_bytes());
+        data.extend_from_slice(&0u64.to_le_bytes());
+        data.extend_from_slice(&0u16.to_le_bytes());
+        data.extend_from_slice(&u64::MAX.to_le_bytes());
+        data.extend_from_slice(&0i64.to_le_bytes());
+        Instruction::new_with_bytes(
+            vault_id(),
+            &data,
+            vec![
+                AccountMeta::new(config, false),
+                AccountMeta::new(payer, true),
+                AccountMeta::new_readonly(system_program::ID, false),
+            ],
+        )
+    };
+
+    // Subtest A: initialize with default authority -> 7022, config unborn.
+    let mut ctx = boot.pt.take().unwrap().start_with_context().await;
+    let slot = snap_support::read_clock_slot(&mut ctx.banks_client).await;
+    ctx.warp_to_slot(slot + 1).expect("warp to usable slot");
+    let mut client = ctx.banks_client.clone();
+    let err = send(&mut client, &boot.salvor, &[init_ix(Pubkey::default())])
+        .await
+        .expect_err("initialize with default authority must fail");
+    expect_custom_at(err, 0, ERR_INVARIANT_VIOLATION, "default authority init");
+    assert!(maybe_acct(&mut client, &config).await.is_none());
+
+    // Subtest B: valid initialize preserves defaults (100 bps, oracle = authority).
+    send(&mut client, &boot.salvor, &[init_ix(payer)])
+        .await
+        .expect("valid initialize must succeed");
+
+    for (label, oracle, bps) in [
+        ("min_lp_burn_bps == 0", None, Some(0)),
+        ("min_lp_burn_bps == 10_001", None, Some(10_001)),
+        (
+            "snapshot_oracle == Pubkey::default()",
+            Some(Pubkey::default()),
+            None,
+        ),
+    ] {
+        let ix = vault_update_p1_3_ix(&config, &payer, oracle, bps);
+        let err = send(&mut client, &boot.salvor, &[ix])
+            .await
+            .expect_err(label);
+        expect_custom_at(err, 0, ERR_INVARIANT_VIOLATION, label);
+    }
+
+    let cfg = grave_vault::state::ProtocolConfig::try_deserialize(
+        &mut &acct(&mut client, &config).await.data[..],
+    )
+    .expect("config must deserialize");
+    assert_eq!(cfg.min_lp_burn_bps, 100);
+    assert_eq!(cfg.snapshot_oracle, payer);
+
+    // Positive controls: boundary values 1 and 10_000 succeed.
+    send(
+        &mut client,
+        &boot.salvor,
+        &[vault_update_p1_3_ix(&config, &payer, None, Some(1))],
+    )
+    .await
+    .expect("min_lp_burn_bps == 1 must succeed");
+    send(
+        &mut client,
+        &boot.salvor,
+        &[vault_update_p1_3_ix(&config, &payer, None, Some(10_000))],
+    )
+    .await
+    .expect("min_lp_burn_bps == 10_000 must succeed");
+}
+
+/// P1.3 (`7023`): missing or non-adjacent `ed25519_program` precompile fails
+/// closed before any PDA creation.
+#[tokio::test]
+async fn p1_3_missing_precompile_rejected_7023() {
+    let Some(boot) = build_genesis(vec![], Keypair::new(), &scanner_id()) else {
+        skip_or_fail!(
+            "required fork fixture ELF(s) missing — run scripts/build_fork_harness.sh for the explicit fork workflow"
+        );
+    };
+    let (mut client, boot) = start(boot).await;
+    let env = &boot.env1;
+    let (issued_slot, slot_hash) = snap_support::newest_slot_hash(&mut client).await;
+    let msg = snap_support::snapshot_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &env.pool,
+        &env.lp_mint,
+        &[7u8; 32],
+        env.lp_supply,
+        1,
+        issued_slot,
+        &slot_hash,
+    );
+    let opts = SalvageOpts {
+        lp_amount: env.lp_burn_plan,
+        cpi_authority: None,
+        merkle_root: [7u8; 32],
+    };
+    let ix = salvage_ix(env, &opts, &msg);
+
+    // (a) No preceding instruction at all (current_index == 0).
+    let err = send(&mut client, &boot.salvor, std::slice::from_ref(&ix))
+        .await
+        .expect_err("salvage without precompile must fail");
+    expect_custom_at(err, 0, ERR_SNAPSHOT_ATTESTATION_MISSING, "no precompile");
+
+    // (b) Valid precompile at ix 0, but spacer ix at ix 1 breaks adjacency.
+    let precompile_ix = snap_support::snapshot_attestation_ix(&boot.salvor, &msg, 2);
+    let spacer = system_noop_ix(&boot.salvor.pubkey());
+    let err = send(&mut client, &boot.salvor, &[precompile_ix, spacer, ix])
+        .await
+        .expect_err("salvage with non-adjacent precompile must fail");
+    expect_custom_at(
+        err,
+        2,
+        ERR_SNAPSHOT_ATTESTATION_MISSING,
+        "non-adjacent precompile",
+    );
+
+    assert_no_pool_pdas(&mut client, env, "missing precompile").await;
+}
+
+/// P1.3 (`7024`): live SBF CPI-wrapper spoof defense (via `processor!`) and
+/// malformed canonical `ed25519_program` precompile offsets/counts.
+#[tokio::test]
+async fn p1_3_cpi_wrapper_spoof_and_malformed_offsets_rejected_7024() {
+    let Some(mut boot) = build_genesis(vec![], Keypair::new(), &scanner_id()) else {
+        skip_or_fail!(
+            "required fork fixture ELF(s) missing — run scripts/build_fork_harness.sh for the explicit fork workflow"
+        );
+    };
+    let wrapper_id = Pubkey::new_unique();
+    {
+        let pt = boot.pt.as_mut().unwrap();
+        pt.prefer_bpf(false);
+        pt.add_program(
+            "vault_cpi_spoof_wrapper",
+            wrapper_id,
+            processor!(vault_cpi_spoof_wrapper_process),
+        );
+        pt.prefer_bpf(true);
+    }
+    let (mut client, boot) = start(boot).await;
+    let env = &boot.env1;
+    let (issued_slot, slot_hash) = snap_support::newest_slot_hash(&mut client).await;
+
+    let real_msg = snap_support::snapshot_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &env.pool,
+        &env.lp_mint,
+        &[0x11u8; 32],
+        env.lp_supply,
+        1,
+        issued_slot,
+        &slot_hash,
+    );
+    let forged_msg = snap_support::snapshot_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &env.pool,
+        &env.lp_mint,
+        &[0xAAu8; 32],
+        env.lp_supply,
+        1,
+        issued_slot,
+        &slot_hash,
+    );
+
+    // (a) CPI-wrapper spoof with forged Merkle root in inner CPI payload.
+    let forged_vault_ix = salvage_ix(
+        env,
+        &SalvageOpts {
+            lp_amount: env.lp_burn_plan,
+            cpi_authority: None,
+            merkle_root: [0xAAu8; 32],
+        },
+        &forged_msg,
+    );
+    let spoof_precompile = snap_support::snapshot_attestation_ix(&boot.salvor, &real_msg, 1);
+    let spoof_wrapper_forged =
+        wrap_vault_cpi_spoof_ix(wrapper_id, 128, &real_msg, &forged_vault_ix);
+    let err = send(
+        &mut client,
+        &boot.salvor,
+        &[spoof_precompile, spoof_wrapper_forged],
+    )
+    .await
+    .expect_err("CPI-wrapper spoof (forged msg) must fail");
+    expect_custom_at(
+        err,
+        1,
+        ERR_INVALID_SNAPSHOT_ATTESTATION_OFFSETS,
+        "CPI wrapper forged msg",
+    );
+
+    // (b) CPI-wrapper spoof even when inner payload is IDENTICAL to signed msg.
+    let identical_vault_ix = salvage_ix(
+        env,
+        &SalvageOpts {
+            lp_amount: env.lp_burn_plan,
+            cpi_authority: None,
+            merkle_root: [0x11u8; 32],
+        },
+        &real_msg,
+    );
+    let spoof_precompile_id = snap_support::snapshot_attestation_ix(&boot.salvor, &real_msg, 1);
+    let spoof_wrapper_id = wrap_vault_cpi_spoof_ix(wrapper_id, 128, &real_msg, &identical_vault_ix);
+    let err = send(
+        &mut client,
+        &boot.salvor,
+        &[spoof_precompile_id, spoof_wrapper_id],
+    )
+    .await
+    .expect_err("CPI-wrapper spoof (identical msg) must fail");
+    expect_custom_at(
+        err,
+        1,
+        ERR_INVALID_SNAPSHOT_ATTESTATION_OFFSETS,
+        "CPI wrapper identical msg",
+    );
+
+    // (c) Direct top-level salvage_pool with precompile verifying inline message
+    //     at msg_ix_index == 0xFFFF (CUR_INSTRUCTION_INDEX) instead of ix 1.
+    let inline_precompile = {
+        let sig: [u8; 64] = boot
+            .salvor
+            .sign_message(&real_msg)
+            .as_ref()
+            .try_into()
+            .unwrap();
+        let mut d = Vec::with_capacity(112 + 192);
+        d.push(1u8);
+        d.push(0u8);
+        d.extend_from_slice(&48u16.to_le_bytes()); // sig offset
+        d.extend_from_slice(&0xFFFFu16.to_le_bytes()); // sig ix = self
+        d.extend_from_slice(&16u16.to_le_bytes()); // pk offset
+        d.extend_from_slice(&0xFFFFu16.to_le_bytes()); // pk ix = self
+        d.extend_from_slice(&112u16.to_le_bytes()); // msg offset (inline)
+        d.extend_from_slice(&192u16.to_le_bytes()); // msg size
+        d.extend_from_slice(&0xFFFFu16.to_le_bytes()); // msg ix = self (bad!)
+        d.extend_from_slice(boot.salvor.pubkey().as_ref());
+        d.extend_from_slice(&sig);
+        d.extend_from_slice(&real_msg);
+        Instruction::new_with_bytes(snap_support::ed25519_id(), &d, vec![])
+    };
+    let err = send(
+        &mut client,
+        &boot.salvor,
+        &[inline_precompile, identical_vault_ix.clone()],
+    )
+    .await
+    .expect_err("inline msg_ix_index must fail");
+    expect_custom_at(
+        err,
+        1,
+        ERR_INVALID_SNAPSHOT_ATTESTATION_OFFSETS,
+        "inline msg_ix_index",
+    );
+
+    // (d) Direct top-level with shifted msg_offset (129) and size (191) —
+    //     valid runtime signature over that slice so precompile PASSES.
+    let shifted_sig: [u8; 64] = boot
+        .salvor
+        .sign_message(&identical_vault_ix.data[129..320])
+        .as_ref()
+        .try_into()
+        .unwrap();
+    let shifted_precompile = snap_support::ed25519_verify_ix(
+        &shifted_sig,
+        &boot.salvor.pubkey().to_bytes(),
+        129,
+        191,
+        1,
+    );
+    let err = send(
+        &mut client,
+        &boot.salvor,
+        &[shifted_precompile, identical_vault_ix.clone()],
+    )
+    .await
+    .expect_err("shifted msg_offset/size must fail");
+    expect_custom_at(
+        err,
+        1,
+        ERR_INVALID_SNAPSHOT_ATTESTATION_OFFSETS,
+        "shifted msg_offset/size",
+    );
+
+    // (e) Direct top-level with num_signatures == 2 (both valid so runtime passes).
+    let two_sig_precompile = {
+        let sig: [u8; 64] = boot
+            .salvor
+            .sign_message(&real_msg)
+            .as_ref()
+            .try_into()
+            .unwrap();
+        let mut d = Vec::with_capacity(2 + 28 + 96);
+        d.push(2u8); // num_signatures == 2 (bad!)
+        d.push(0u8);
+        for _ in 0..2 {
+            d.extend_from_slice(&62u16.to_le_bytes()); // sig offset = 2 + 28 + 32
+            d.extend_from_slice(&0xFFFFu16.to_le_bytes());
+            d.extend_from_slice(&30u16.to_le_bytes()); // pk offset = 2 + 28
+            d.extend_from_slice(&0xFFFFu16.to_le_bytes());
+            d.extend_from_slice(&128u16.to_le_bytes());
+            d.extend_from_slice(&192u16.to_le_bytes());
+            d.extend_from_slice(&1u16.to_le_bytes());
+        }
+        d.extend_from_slice(boot.salvor.pubkey().as_ref());
+        d.extend_from_slice(&sig);
+        Instruction::new_with_bytes(snap_support::ed25519_id(), &d, vec![])
+    };
+    let err = send(
+        &mut client,
+        &boot.salvor,
+        &[two_sig_precompile, identical_vault_ix.clone()],
+    )
+    .await
+    .expect_err("num_signatures == 2 must fail");
+    expect_custom_at(
+        err,
+        1,
+        ERR_INVALID_SNAPSHOT_ATTESTATION_OFFSETS,
+        "num_signatures == 2",
+    );
+
+    // (f) Non-canonical pk_offset (17 instead of 16, valid runtime precompile).
+    let noncanon_pk_precompile = {
+        let sig: [u8; 64] = boot
+            .salvor
+            .sign_message(&real_msg)
+            .as_ref()
+            .try_into()
+            .unwrap();
+        let mut d = Vec::with_capacity(113);
+        d.push(1u8);
+        d.push(0u8);
+        d.extend_from_slice(&49u16.to_le_bytes()); // sig offset shifted +1
+        d.extend_from_slice(&0xFFFFu16.to_le_bytes());
+        d.extend_from_slice(&17u16.to_le_bytes()); // pk offset shifted +1 (non-canonical)
+        d.extend_from_slice(&0xFFFFu16.to_le_bytes());
+        d.extend_from_slice(&128u16.to_le_bytes());
+        d.extend_from_slice(&192u16.to_le_bytes());
+        d.extend_from_slice(&1u16.to_le_bytes());
+        d.push(0u8); // padding byte before pk
+        d.extend_from_slice(boot.salvor.pubkey().as_ref());
+        d.extend_from_slice(&sig);
+        Instruction::new_with_bytes(snap_support::ed25519_id(), &d, vec![])
+    };
+    let err = send(
+        &mut client,
+        &boot.salvor,
+        &[noncanon_pk_precompile, identical_vault_ix],
+    )
+    .await
+    .expect_err("non-canonical pk_offset must fail");
+    expect_custom_at(
+        err,
+        1,
+        ERR_INVALID_SNAPSHOT_ATTESTATION_OFFSETS,
+        "non-canonical pk_offset",
+    );
+
+    assert_no_pool_pdas(&mut client, env, "CPI spoof and malformed offsets").await;
+}
+
+/// P1.3 (`7025`): wrong signer is rejected, and live `snapshot_oracle`
+/// rotation via `update_protocol_config` immediately invalidates the old
+/// oracle and accepts the new oracle.
+#[tokio::test]
+async fn p1_3_oracle_mismatch_and_live_rotation_7025() {
+    let Some(boot) = build_genesis(vec![], Keypair::new(), &scanner_id()) else {
+        skip_or_fail!(
+            "required fork fixture ELF(s) missing — run scripts/build_fork_harness.sh for the explicit fork workflow"
+        );
+    };
+    let (mut client, boot) = start(boot).await;
+    let env = &boot.env1;
+    let rogue = Keypair::new();
+    let new_oracle = Keypair::new();
+    let root = [0x33u8; 32];
+    let opts = SalvageOpts {
+        lp_amount: env.lp_burn_plan,
+        cpi_authority: None,
+        merkle_root: root,
+    };
+
+    let (issued_slot, slot_hash) = snap_support::newest_slot_hash(&mut client).await;
+    let msg = snap_support::snapshot_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &env.pool,
+        &env.lp_mint,
+        &root,
+        env.lp_supply,
+        1,
+        issued_slot,
+        &slot_hash,
+    );
+
+    // Rogue signer -> 7025.
+    let err = send_salvage_custom(&mut client, &boot.salvor, &rogue, env, &opts, &msg)
+        .await
+        .expect_err("rogue oracle must fail");
+    expect_custom_at(err, 1, ERR_SNAPSHOT_ORACLE_MISMATCH, "rogue oracle");
+
+    // Rotate snapshot_oracle live to `new_oracle`.
+    send(
+        &mut client,
+        &boot.salvor,
+        &[snap_support::vault_update_snapshot_oracle_ix(
+            vault_id(),
+            &new_oracle.pubkey(),
+            &boot.salvor.pubkey(),
+        )],
+    )
+    .await
+    .expect("oracle rotation must succeed");
+
+    let cfg = grave_vault::state::ProtocolConfig::try_deserialize(
+        &mut &acct(&mut client, &protocol_config_pda()).await.data[..],
+    )
+    .expect("config must deserialize");
+    assert_eq!(cfg.snapshot_oracle, new_oracle.pubkey());
+
+    // Old oracle (`boot.salvor`) is now rejected with 7025.
+    let err = send_salvage_custom(&mut client, &boot.salvor, &boot.salvor, env, &opts, &msg)
+        .await
+        .expect_err("old oracle after rotation must fail");
+    expect_custom_at(err, 1, ERR_SNAPSHOT_ORACLE_MISMATCH, "old oracle rotated");
+    assert_no_pool_pdas(&mut client, env, "old oracle rejected").await;
+
+    // New oracle succeeds (tx payer remains `boot.salvor`).
+    send_salvage_custom(&mut client, &boot.salvor, &new_oracle, env, &opts, &msg)
+        .await
+        .expect("new oracle must succeed");
+    assert_eq!(sealed_root(&mut client, &env.pool_registry).await, root);
+}
+
+/// P1.3 (`7026`): forged Merkle root, zero Merkle root, wrong domain tag,
+/// mismatched pool/LP mint/AMM, and out-of-range attested `min_lp_burn_amount`
+/// all revert with `SnapshotAttestationBindingMismatch` (7026).
+#[tokio::test]
+async fn p1_3_binding_mismatches_rejected_7026() {
+    let Some(boot) = build_genesis(vec![], Keypair::new(), &scanner_id()) else {
+        skip_or_fail!(
+            "required fork fixture ELF(s) missing — run scripts/build_fork_harness.sh for the explicit fork workflow"
+        );
+    };
+    let (mut client, boot) = start(boot).await;
+    let env = &boot.env1;
+    let (issued_slot, slot_hash) = snap_support::newest_slot_hash(&mut client).await;
+    let root_a = [0x44u8; 32];
+    let root_b = [0x55u8; 32];
+
+    let base_msg = |amm: &Pubkey, pool: &Pubkey, lp: &Pubkey, root: &[u8; 32], min_burn: u64| {
+        snap_support::snapshot_msg(
+            amm,
+            pool,
+            lp,
+            root,
+            env.lp_supply,
+            min_burn,
+            issued_slot,
+            &slot_hash,
+        )
+    };
+
+    let mut bad_domain_msg = base_msg(&RAYDIUM_V4_PROGRAM_ID, &env.pool, &env.lp_mint, &root_a, 1);
+    bad_domain_msg[0..8].copy_from_slice(b"GY_SNAP2");
+
+    let cases: Vec<(&str, [u8; 32], [u8; 192])> = vec![
+        (
+            "forged merkle root",
+            root_b,
+            base_msg(&RAYDIUM_V4_PROGRAM_ID, &env.pool, &env.lp_mint, &root_a, 1),
+        ),
+        (
+            "zero merkle root",
+            [0u8; 32],
+            base_msg(
+                &RAYDIUM_V4_PROGRAM_ID,
+                &env.pool,
+                &env.lp_mint,
+                &[0u8; 32],
+                1,
+            ),
+        ),
+        ("wrong domain tag", root_a, bad_domain_msg),
+        (
+            "wrong lp_mint",
+            root_a,
+            base_msg(
+                &RAYDIUM_V4_PROGRAM_ID,
+                &env.pool,
+                &Pubkey::new_unique(),
+                &root_a,
+                1,
+            ),
+        ),
+        (
+            "wrong pool_address",
+            root_a,
+            base_msg(
+                &RAYDIUM_V4_PROGRAM_ID,
+                &Pubkey::new_unique(),
+                &env.lp_mint,
+                &root_a,
+                1,
+            ),
+        ),
+        (
+            "wrong amm_program_id",
+            root_a,
+            base_msg(&Pubkey::new_unique(), &env.pool, &env.lp_mint, &root_a, 1),
+        ),
+        (
+            "attested min_lp_burn_amount == 0",
+            root_a,
+            base_msg(&RAYDIUM_V4_PROGRAM_ID, &env.pool, &env.lp_mint, &root_a, 0),
+        ),
+        (
+            "attested min_lp_burn_amount > lp_supply",
+            root_a,
+            base_msg(
+                &RAYDIUM_V4_PROGRAM_ID,
+                &env.pool,
+                &env.lp_mint,
+                &root_a,
+                env.lp_supply.checked_add(1).unwrap(),
+            ),
+        ),
+        (
+            "mismatched lp_total_supply_at_snapshot",
+            root_a,
+            snap_support::snapshot_msg(
+                &RAYDIUM_V4_PROGRAM_ID,
+                &env.pool,
+                &env.lp_mint,
+                &root_a,
+                env.lp_supply.checked_add(1).unwrap(),
+                1,
+                issued_slot,
+                &slot_hash,
+            ),
+        ),
+    ];
+
+    for (label, param_root, msg) in cases {
+        let opts = SalvageOpts {
+            lp_amount: env.lp_burn_plan,
+            cpi_authority: None,
+            merkle_root: param_root,
+        };
+        let err = send_salvage_custom(&mut client, &boot.salvor, &boot.salvor, env, &opts, &msg)
+            .await
+            .expect_err(label);
+        expect_custom_at(err, 1, ERR_SNAPSHOT_ATTESTATION_BINDING_MISMATCH, label);
+    }
+
+    assert_no_pool_pdas(&mut client, env, "binding mismatches").await;
+}
+
+/// P1.3 (`7027`, `7028`, `7029`): `issued_slot == 0` / future slot -> `7029`,
+/// tampered `slot_hash` -> `7028`, and slot aged out of `SlotHashes` -> `7027`.
+#[tokio::test]
+async fn p1_3_slot_hashes_freshness_7027_7028_7029() {
+    let Some(boot) = build_genesis(vec![], Keypair::new(), &scanner_id()) else {
+        skip_or_fail!(
+            "required fork fixture ELF(s) missing — run scripts/build_fork_harness.sh for the explicit fork workflow"
+        );
+    };
+    let (mut client, mut boot) = start(boot).await;
+    let env = &boot.env1;
+    let root = [0x66u8; 32];
+    let opts = SalvageOpts {
+        lp_amount: env.lp_burn_plan,
+        cpi_authority: None,
+        merkle_root: root,
+    };
+
+    let (old_slot, old_hash) = snap_support::newest_slot_hash(&mut client).await;
+    let now_slot = snap_support::read_clock_slot(&mut client).await;
+
+    // 7029: issued_slot == 0.
+    let zero_slot_msg = snap_support::snapshot_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &env.pool,
+        &env.lp_mint,
+        &root,
+        env.lp_supply,
+        1,
+        0,
+        &old_hash,
+    );
+    let err = send_salvage_custom(
+        &mut client,
+        &boot.salvor,
+        &boot.salvor,
+        env,
+        &opts,
+        &zero_slot_msg,
+    )
+    .await
+    .expect_err("issued_slot == 0 must fail");
+    expect_custom_at(err, 1, ERR_SNAPSHOT_ATTESTATION_SLOT_INVALID, "slot 0");
+
+    // 7029: future issued_slot.
+    let future_slot_msg = snap_support::snapshot_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &env.pool,
+        &env.lp_mint,
+        &root,
+        env.lp_supply,
+        1,
+        now_slot + 10,
+        &old_hash,
+    );
+    let err = send_salvage_custom(
+        &mut client,
+        &boot.salvor,
+        &boot.salvor,
+        env,
+        &opts,
+        &future_slot_msg,
+    )
+    .await
+    .expect_err("future issued_slot must fail");
+    expect_custom_at(err, 1, ERR_SNAPSHOT_ATTESTATION_SLOT_INVALID, "future slot");
+
+    // 7028: tampered slot_hash for a live issued_slot.
+    let mut bad_hash = old_hash;
+    bad_hash[0] ^= 0xFF;
+    let bad_hash_msg = snap_support::snapshot_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &env.pool,
+        &env.lp_mint,
+        &root,
+        env.lp_supply,
+        1,
+        old_slot,
+        &bad_hash,
+    );
+    let err = send_salvage_custom(
+        &mut client,
+        &boot.salvor,
+        &boot.salvor,
+        env,
+        &opts,
+        &bad_hash_msg,
+    )
+    .await
+    .expect_err("tampered slot_hash must fail");
+    expect_custom_at(
+        err,
+        1,
+        ERR_SNAPSHOT_ATTESTATION_SLOT_HASH_MISMATCH,
+        "tampered slot_hash",
+    );
+
+    // 7027: age `old_slot` out of `SlotHashes` by stepping slot-by-slot.
+    let ctx = boot._ctx.as_mut().expect("context kept alive on Boot");
+    let mut aged_out = false;
+    for s in (now_slot + 1)..=(now_slot + 530) {
+        ctx.warp_to_slot(s).expect("warp slot forward");
+        if s >= now_slot + 512 {
+            let sh = ctx
+                .banks_client
+                .get_account(slot_hashes_sysvar::id())
+                .await
+                .unwrap()
+                .expect("SlotHashes sysvar missing");
+            if grave_vault::attestation::slot_hash_lookup(&sh.data, old_slot).is_none() {
+                aged_out = true;
+                break;
+            }
+        }
+    }
+    assert!(aged_out, "old_slot {old_slot} must age out of SlotHashes");
+    let mut client = ctx.banks_client.clone();
+    assert!(old_slot < snap_support::read_clock_slot(&mut client).await);
+
+    let stale_msg = snap_support::snapshot_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &env.pool,
+        &env.lp_mint,
+        &root,
+        env.lp_supply,
+        1,
+        old_slot,
+        &old_hash,
+    );
+    let err = send_salvage_custom(
+        &mut client,
+        &boot.salvor,
+        &boot.salvor,
+        env,
+        &opts,
+        &stale_msg,
+    )
+    .await
+    .expect_err("stale issued_slot must fail");
+    expect_custom_at(err, 1, ERR_SNAPSHOT_ATTESTATION_STALE, "stale slot");
+    assert_no_pool_pdas(&mut client, env, "freshness rejections").await;
+
+    // Positive control: fresh SlotHashes entry after warp succeeds.
+    send_salvage(&mut client, &boot.salvor, env, &opts)
+        .await
+        .expect("fresh attestation after warp must succeed");
+    assert_eq!(sealed_root(&mut client, &env.pool_registry).await, root);
+}
+
+/// P1.3 (`7030`): enforces both the untouched default `min_lp_burn_bps = 100`
+/// (1.00%) ceiling floor AND oracle-attested `min_lp_burn_amount` when higher,
+/// closing 1-LP-unit griefing at exact single-unit boundaries.
+#[tokio::test]
+async fn p1_3_min_lp_burn_floor_default_and_attested_7030() {
+    let Some(manifest) = load_manifest() else {
+        skip_or_fail!(
+            "required fork fixture ELF(s) missing — run scripts/build_fork_harness.sh for the explicit fork workflow"
+        );
+    };
+    let (_, pool_acct) = load_real_account(&manifest["accounts"], "pool");
+    let amm_lp_amount = read_u64(&pool_acct.data, AMM_LP_AMOUNT_OFF);
+    let (_, lp_mint_acct) = load_real_account(&manifest["accounts"], "lp_mint");
+    let lp_supply = mint_supply(&lp_mint_acct);
+    let default_floor = ((lp_supply as u128 * 100).div_ceil(10_000) as u64).max(1);
+    let attested_floor = default_floor.checked_add(500).unwrap();
+    assert!(
+        attested_floor < amm_lp_amount,
+        "attested_floor {attested_floor} must be < amm_lp_amount {amm_lp_amount}"
+    );
+    let salvor_lp_fund = attested_floor + 1_000;
+
+    // Subtest A: untouched default 100 bps floor (consumes start_with_defaults).
+    {
+        let salvor = Keypair::new();
+        let env_tmp = PoolEnv::load(&manifest, &salvor);
+        let extra = vec![(
+            env_tmp.salvor_lp_ata,
+            forged_token_account(&env_tmp.lp_mint, &salvor.pubkey(), salvor_lp_fund),
+        )];
+        let Some(boot) = build_genesis(extra, salvor, &scanner_id()) else {
+            skip_or_fail!("required fork fixture ELF(s) missing");
+        };
+        let (mut client, boot) = start_with_defaults(boot).await;
+        let env = &boot.env1;
+
+        let cfg = grave_vault::state::ProtocolConfig::try_deserialize(
+            &mut &acct(&mut client, &protocol_config_pda()).await.data[..],
+        )
+        .expect("config must deserialize");
+        assert_eq!(cfg.min_lp_burn_bps, 100, "default floor must stay 100 bps");
+
+        let (issued_slot, slot_hash) = snap_support::newest_slot_hash(&mut client).await;
+        let root = [0x77u8; 32];
+        let msg = snap_support::snapshot_msg(
+            &RAYDIUM_V4_PROGRAM_ID,
+            &env.pool,
+            &env.lp_mint,
+            &root,
+            env.lp_supply,
+            1,
+            issued_slot,
+            &slot_hash,
+        );
+
+        // 1-LP-unit griefing -> 7030.
+        let err = send_salvage_custom(
+            &mut client,
+            &boot.salvor,
+            &boot.salvor,
+            env,
+            &SalvageOpts {
+                lp_amount: 1,
+                cpi_authority: None,
+                merkle_root: root,
+            },
+            &msg,
+        )
+        .await
+        .expect_err("1-LP-unit griefing must fail under default 100 bps floor");
+        expect_custom_at(err, 1, ERR_INSUFFICIENT_LP_BURN, "1-LP-unit griefing");
+
+        // Exact single-unit below default 100 bps floor -> 7030.
+        let err = send_salvage_custom(
+            &mut client,
+            &boot.salvor,
+            &boot.salvor,
+            env,
+            &SalvageOpts {
+                lp_amount: default_floor - 1,
+                cpi_authority: None,
+                merkle_root: root,
+            },
+            &msg,
+        )
+        .await
+        .expect_err("default_floor - 1 must fail");
+        expect_custom_at(err, 1, ERR_INSUFFICIENT_LP_BURN, "default_floor - 1");
+        assert_no_pool_pdas(&mut client, env, "default floor rejected").await;
+
+        // Exact threshold -> PASS.
+        send_salvage_custom(
+            &mut client,
+            &boot.salvor,
+            &boot.salvor,
+            env,
+            &SalvageOpts {
+                lp_amount: default_floor,
+                cpi_authority: None,
+                merkle_root: root,
+            },
+            &msg,
+        )
+        .await
+        .expect("exact default_floor must succeed");
+        assert_eq!(sealed_root(&mut client, &env.pool_registry).await, root);
+    }
+
+    // Subtest B: oracle-attested min_lp_burn_amount > default 100 bps floor.
+    {
+        let salvor = Keypair::new();
+        let env_tmp = PoolEnv::load(&manifest, &salvor);
+        let extra = vec![(
+            env_tmp.salvor_lp_ata,
+            forged_token_account(&env_tmp.lp_mint, &salvor.pubkey(), salvor_lp_fund),
+        )];
+        let Some(boot) = build_genesis(extra, salvor, &scanner_id()) else {
+            skip_or_fail!("required fork fixture ELF(s) missing");
+        };
+        let (mut client, boot) = start_with_defaults(boot).await;
+        let env = &boot.env1;
+
+        let (issued_slot, slot_hash) = snap_support::newest_slot_hash(&mut client).await;
+        let root = [0x88u8; 32];
+        let msg = snap_support::snapshot_msg(
+            &RAYDIUM_V4_PROGRAM_ID,
+            &env.pool,
+            &env.lp_mint,
+            &root,
+            env.lp_supply,
+            attested_floor,
+            issued_slot,
+            &slot_hash,
+        );
+
+        // Satisfies config bps (default_floor) but fails attested floor -> 7030.
+        let err = send_salvage_custom(
+            &mut client,
+            &boot.salvor,
+            &boot.salvor,
+            env,
+            &SalvageOpts {
+                lp_amount: default_floor,
+                cpi_authority: None,
+                merkle_root: root,
+            },
+            &msg,
+        )
+        .await
+        .expect_err("default_floor below attested_floor must fail");
+        expect_custom_at(
+            err,
+            1,
+            ERR_INSUFFICIENT_LP_BURN,
+            "default_floor < attested_floor",
+        );
+
+        // Exact single-unit below attested_floor -> 7030.
+        let err = send_salvage_custom(
+            &mut client,
+            &boot.salvor,
+            &boot.salvor,
+            env,
+            &SalvageOpts {
+                lp_amount: attested_floor - 1,
+                cpi_authority: None,
+                merkle_root: root,
+            },
+            &msg,
+        )
+        .await
+        .expect_err("attested_floor - 1 must fail");
+        expect_custom_at(err, 1, ERR_INSUFFICIENT_LP_BURN, "attested_floor - 1");
+        assert_no_pool_pdas(&mut client, env, "attested floor rejected").await;
+
+        // Exact attested_floor -> PASS.
+        send_salvage_custom(
+            &mut client,
+            &boot.salvor,
+            &boot.salvor,
+            env,
+            &SalvageOpts {
+                lp_amount: attested_floor,
+                cpi_authority: None,
+                merkle_root: root,
+            },
+            &msg,
+        )
+        .await
+        .expect("exact attested_floor must succeed");
+        assert_eq!(sealed_root(&mut client, &env.pool_registry).await, root);
+    }
 }
