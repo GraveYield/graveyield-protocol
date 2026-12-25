@@ -59,7 +59,7 @@ describe("provenance manifest validation (fail-closed)", () => {
     );
     assert.equal(
       m.programs.grave_vault.sha256,
-      "8c71fe9d8d02c0adc8006f3616b984fc57b4a6c01f37f371b850bfd2ec033e83",
+      "ce9f880e43c86eb1a4404b3dd6d739d96ad86e6db329c6e64108f8db9905c8ce",
     );
     assert.equal(
       m.toolchain.platform_tools.sha256,
