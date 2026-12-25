@@ -259,9 +259,14 @@ evaluate_pool_phase_2 ── six criteria re-pass AND bitmap == anchor? ──> 
 salvage_pool:
   pre-flight: !paused; cert fresh; cert bitmap == 0x3F;
               cert binds (amm_program_id, pool_address); pool key matches
-  execute:   lazy-init system PDAs -> derive base orientation from the
-             pool's own mints (7019 if neither/both side is WSOL) + bind
-             submitted lp_mint/memecoin_mint to the pool bytes ->
+  execute:   derive base orientation from the pool's own mints
+             (7019 if neither/both side is WSOL) + bind submitted
+             lp_mint/memecoin_mint to the pool bytes ->
+             verify adjacent ed25519_program GY_SNAP1 (192B @ offset 128)
+             snapshot attestation with P1.1 CPI-wrapper defense + SlotHashes
+             freshness (7023-7029) -> pin lp_mint.supply (7018) -> enforce
+             salvor_lp_amount >= max(ceil(supply * min_lp_burn_bps / 10_000).max(1),
+             attested_min_lp_burn) (7030) -> lazy-init system PDAs ->
              Raydium V4 withdraw (burns the salvor's LP in place) ->
              [memecoin >= dust threshold ? route-account vetting +
               slippage ceiling on the submitted floor + Jupiter v6 swap
@@ -527,6 +532,7 @@ violate it).
 | C1 inactivity evidence is oracle-signed | 112-byte Ed25519 attestation verified in-transaction via the `ed25519_program` precompile: signature bound to exactly the embedded message, oracle key = `ProtocolConfig.activity_oracle`, pool/AMM binding, non-future timestamp, `issued_slot` re-anchored in `SlotHashes` (errors 6024–6031). A caller-supplied timestamp is no longer an accepted input. |
 | C2 launch-price baseline is oracle-signed | 168-byte Ed25519 attestation verified in-transaction at `record_launch_price`: signature bound to exactly the embedded message, oracle key = `ProtocolConfig.launch_price_oracle`, pool/mint/price echo binding, positive price, first-swap timestamp/slot sanity (errors 6024–6027, 6032). Both evaluation handlers additionally reject a baseline whose recorded mint pair differs from the live pool's parsed mints (6033). A caller-supplied price is no longer an accepted input. |
 | Locker evidence is sound (UNCX v4) | Every supplied TokenLock is ownership-, discriminator-, size-, PDA-re-derivation- and binding-checked before its amount is summed; marker gate forbids silent omission (errors 6020–6023). |
+| LP-holder snapshot root is oracle-signed & minimum LP burn enforced (`P1.3` / `DR-014`) | `salvage_pool` requires an immediately-preceding `ed25519_program` precompile verifying a 192-byte domain-separated `GY_SNAP1` payload at fixed offset `128..320`, with P1.1 top-level non-CPI defense (`vault_ix.program_id == crate::ID` and byte-exact `data[128..320]`), non-zero `ProtocolConfig.snapshot_oracle` match, non-zero root and pool/mint/AMM binding, `0 < issued_slot <= Clock::slot`, and `SlotHashes` ~512-slot freshness (`7023–7029`). `salvor_lp_amount` must satisfy `>= max(ceil(lp_mint.supply * min_lp_burn_bps / 10_000).max(1), attested_min_lp_burn_amount)` (`7030`, default `100` bps = `1.00%`). |
 
 ### 6.2 Governance enforced (multisig process, not program code)
 

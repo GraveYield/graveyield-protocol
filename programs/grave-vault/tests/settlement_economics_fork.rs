@@ -62,7 +62,7 @@ use grave_vault::constants::{
 };
 use grave_vault::merkle::compute_leaf;
 use serde_json::Value;
-use solana_program_test::{BanksClient, BanksClientError, ProgramTest};
+use solana_program_test::{BanksClient, BanksClientError, ProgramTest, ProgramTestContext};
 use solana_sdk::{
     account::Account,
     hash::hash,
@@ -75,6 +75,9 @@ use solana_sdk::{
     transaction::{Transaction, TransactionError},
 };
 use solana_sdk_ids::system_program;
+use solana_sdk_ids::sysvar::{
+    instructions as instructions_sysvar, slot_hashes as slot_hashes_sysvar,
+};
 
 // Shared fixture-loading + skip-integrity plumbing (see common/fork_support.rs
 // for the Workflow A vs Workflow B contract).
@@ -82,6 +85,9 @@ use solana_sdk_ids::system_program;
 #[path = "common/fork_support.rs"]
 mod fork_support;
 use fork_support::{fixtures_dir, load_manifest, post_settlement_v4_pool_fixture};
+
+#[path = "common/snapshot_attestation_support.rs"]
+mod snap_support;
 
 fn vault_id() -> Pubkey {
     grave_vault::ID
@@ -259,7 +265,7 @@ impl PoolEnv {
         let pc_reserve = token_amount(&pc_vault_acct);
         let lp_supply = mint_supply(&lp_mint_acct);
         let amm_lp_amount = read_u64(&pool_acct.data, AMM_LP_AMOUNT_OFF);
-        let lp_burn_plan = (lp_supply / 10_000).max(1);
+        let lp_burn_plan = lp_supply.div_ceil(10_000);
         assert!(lp_burn_plan < amm_lp_amount);
 
         let ata = |wallet: &Pubkey, mint: &Pubkey| {
@@ -414,6 +420,7 @@ fn add_forged_pool_side(pt: &mut ProgramTest, env: &PoolEnv, salvor: &Keypair) {
 
 struct Boot {
     pt: Option<ProgramTest>,
+    _ctx: Option<ProgramTestContext>,
     env1: PoolEnv,
     salvor: Keypair,
     /// `u64::MAX` = conversion leg always skipped (dry-run shape); `0` =
@@ -513,6 +520,7 @@ fn build_genesis_with(
 
     Some(Boot {
         pt: Some(pt),
+        _ctx: None,
         env1,
         salvor,
         dust,
@@ -529,6 +537,8 @@ async fn start(boot: Boot) -> (BanksClient, Boot) {
 
 /// Same, with an explicit share split (0 = default for each leg) — the
 /// settlement-rounding test uses a custom (4001, 4000, 1999) config.
+/// Also configures `min_lp_burn_bps = 1` (0.01%) to match this suite's 1-bp
+/// fixture burn plan and warps 1 slot so `SlotHashes` holds a positive slot.
 async fn start_with(boot: Boot, shares: (u16, u16, u16)) -> (BanksClient, Boot) {
     let mut boot = boot;
     let payer = boot.salvor.pubkey();
@@ -553,8 +563,15 @@ async fn start_with(boot: Boot, shares: (u16, u16, u16)) -> (BanksClient, Boot) 
             AccountMeta::new_readonly(system_program::ID, false),
         ],
     );
-    let (mut client, _payer, _bh) = boot.pt.take().unwrap().start().await;
-    send(&mut client, &boot.salvor, &[init]).await.unwrap();
+    let mut ctx = boot.pt.take().unwrap().start_with_context().await;
+    let slot = snap_support::read_clock_slot(&mut ctx.banks_client).await;
+    ctx.warp_to_slot(slot + 1).expect("warp to usable slot");
+    let mut client = ctx.banks_client.clone();
+    let set_min_burn = snap_support::vault_update_min_lp_burn_bps_ix(vault_id(), 1, &payer);
+    send(&mut client, &boot.salvor, &[init, set_min_burn])
+        .await
+        .unwrap();
+    boot._ctx = Some(ctx);
     (client, boot)
 }
 
@@ -638,7 +655,7 @@ struct SalvageOpts {
     merkle_root: [u8; 32],
 }
 
-fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts) -> Instruction {
+fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts, snapshot_msg: &[u8; 192]) -> Instruction {
     let route = opts.route.as_ref();
     let route_data: &[u8] = route.map(|r| r.data.as_slice()).unwrap_or(&[]);
     let route_len = route.map(|r| r.accounts.len()).unwrap_or(0);
@@ -650,6 +667,7 @@ fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts) -> Instruction {
     data.extend_from_slice(&env.lp_supply.to_le_bytes()); // lp_total_supply_at_snapshot
     data.extend_from_slice(&opts.min_quote_output_lamports.to_le_bytes());
     data.extend_from_slice(&opts.lp_amount.to_le_bytes());
+    data.extend_from_slice(snapshot_msg); // P1.3: fixed offset 128..320
     data.extend_from_slice(&(route_data.len() as u32).to_le_bytes());
     data.extend_from_slice(route_data);
     match opts.slippage_override {
@@ -689,6 +707,8 @@ fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts) -> Instruction {
         AccountMeta::new_readonly(spl_token_id(), false),
         AccountMeta::new_readonly(spl_ata_id(), false),
         AccountMeta::new_readonly(system_program::ID, false),
+        AccountMeta::new_readonly(instructions_sysvar::id(), false),
+        AccountMeta::new_readonly(slot_hashes_sysvar::id(), false),
     ];
     for (k, w) in env.remaining().iter().zip(env.remaining_writable()) {
         metas.push(if w {
@@ -707,6 +727,30 @@ fn salvage_ix(env: &PoolEnv, opts: &SalvageOpts) -> Instruction {
         }
     }
     Instruction::new_with_bytes(vault_id(), &data, metas)
+}
+
+/// Sign a live `GY_SNAP1` snapshot attestation against the VM's current
+/// `SlotHashes` sysvar and submit `[ed25519_verify_ix, salvage_ix]`.
+async fn send_salvage(
+    client: &mut BanksClient,
+    salvor: &Keypair,
+    env: &PoolEnv,
+    opts: &SalvageOpts,
+) -> Result<(), BanksClientError> {
+    let (issued_slot, slot_hash) = snap_support::newest_slot_hash(client).await;
+    let msg = snap_support::snapshot_msg(
+        &RAYDIUM_V4_PROGRAM_ID,
+        &env.pool,
+        &opts.lp_mint,
+        &opts.merkle_root,
+        env.lp_supply,
+        1,
+        issued_slot,
+        &slot_hash,
+    );
+    let snap_ix = snap_support::snapshot_attestation_ix(salvor, &msg, 1);
+    let ix = salvage_ix(env, opts, &msg);
+    send(client, salvor, &[snap_ix, ix]).await
 }
 
 /// `sweep_dust` (Phase 4): pool address is the only param.
@@ -862,7 +906,7 @@ async fn dry_run_withdraw() -> Option<(u64, u64, u64)> {
         route: None,
         merkle_root: [7u8; 32],
     };
-    send(&mut client, &boot.salvor, &[salvage_ix(env, &opts)])
+    send_salvage(&mut client, &boot.salvor, env, &opts)
         .await
         .unwrap_or_else(|e| panic!("dry-run salvage failed: {e:?}"));
 
@@ -898,11 +942,11 @@ fn harness_floor(implied: u128) -> u64 {
 /// memecoin payout, initialize with the dust threshold ABOVE it, then salvage
 /// with NO route. The `sweeper` keypair is funded in genesis (it pays for
 /// the sweep leg later). Returns the VM plus the exact numbers.
-/// Returns (client, env, p_mem retained, W withdraw WSOL).
+/// Returns (ctx, client, env, p_mem retained, W withdraw WSOL).
 async fn run_dust_skip_salvage(
     extra: Vec<(Pubkey, Account)>,
     sweeper: &Keypair,
-) -> Option<(BanksClient, PoolEnv, u64, u64)> {
+) -> Option<(Option<ProgramTestContext>, BanksClient, PoolEnv, u64, u64)> {
     // Propagated, not fabricated: a (0, 0, 0) fallback here would both
     // fake the measurement and corrupt the dust threshold below.
     let (p_mem, wsol_after, mem_after) = dry_run_withdraw().await?;
@@ -961,7 +1005,7 @@ async fn run_dust_skip_salvage(
         route: None,
         merkle_root: [7u8; 32],
     };
-    send(&mut client, &boot.salvor, &[salvage_ix(&env, &opts)])
+    send_salvage(&mut client, &boot.salvor, &env, &opts)
         .await
         .unwrap_or_else(|e| panic!("dust-skip salvage failed: {e:?}"));
     // The settled total must equal the withdraw-side WSOL: reserve delta on
@@ -971,17 +1015,26 @@ async fn run_dust_skip_salvage(
     } else {
         env.pc_reserve - wsol_after
     };
-    Some((client, env, p_mem, w))
+    Some((boot._ctx, client, env, p_mem, w))
 }
 
 /// The full-pipeline salvage (withdraw + conversion + settlement) on pool 1,
 /// with a custom share split, optional real Merkle root and genesis extras.
-/// Returns (client, env, total, salvor_amt, lp_amt, protocol_amt).
+/// Returns (ctx, client, salvor, env, total, salvor_amt, lp_amt, protocol_amt).
 async fn run_full_pipeline_custom(
     shares: (u16, u16, u16),
     merkle_root: [u8; 32],
     extra: Vec<(Pubkey, Account)>,
-) -> Option<(BanksClient, Keypair, PoolEnv, u64, u64, u64, u64)> {
+) -> Option<(
+    Option<ProgramTestContext>,
+    BanksClient,
+    Keypair,
+    PoolEnv,
+    u64,
+    u64,
+    u64,
+    u64,
+)> {
     let boot = build_genesis_with(0, shares, extra, Keypair::new())?;
     let (p_mem, wsol_after, mem_after) = dry_run_withdraw().await?;
     let implied = implied_wsol(p_mem, wsol_after, mem_after);
@@ -1015,7 +1068,7 @@ async fn run_full_pipeline_custom(
     // program-test installs a default logger (message_processor=debug)
     // that prints all program logs to stderr, and the panic carries the
     // error payload.
-    send(&mut client, &boot.salvor, &[salvage_ix(&env, &opts)])
+    send_salvage(&mut client, &boot.salvor, &env, &opts)
         .await
         .unwrap_or_else(|e| panic!("full-pipeline salvage failed: {e:?}"));
 
@@ -1025,6 +1078,7 @@ async fn run_full_pipeline_custom(
     let protocol_amt = read_u64(rd, R_PROTOCOL);
     let total = read_u64(rd, R_TOTAL);
     Some((
+        boot._ctx,
         client,
         boot.salvor,
         env,
@@ -1075,7 +1129,8 @@ fn build_three_leaf_tree(
 #[tokio::test]
 async fn dust_skip_records_dust_and_settles_withdraw_only() {
     let sweeper = Keypair::new();
-    let Some((mut client, env, p_mem, w)) = run_dust_skip_salvage(vec![], &sweeper).await else {
+    let Some((_ctx, mut client, env, p_mem, w)) = run_dust_skip_salvage(vec![], &sweeper).await
+    else {
         skip_or_fail!("required fork fixture ELF(s) missing");
     };
     let rent0 = Rent::default().minimum_balance(0);
@@ -1158,7 +1213,7 @@ async fn sweep_moves_dust_to_treasury_and_closes_ata() {
     )
     .0;
     let sweeper = Keypair::new();
-    let Some((mut client, env, p_mem, _w)) = run_dust_skip_salvage(
+    let Some((_ctx, mut client, env, p_mem, _w)) = run_dust_skip_salvage(
         vec![(
             treasury_ata,
             forged_token_account(&env_memecoin_mint(&manifest), &protocol_treasury, 0),
@@ -1234,7 +1289,7 @@ async fn second_sweep_reverts_dust_already_swept() {
     )
     .0;
     let sweeper = Keypair::new();
-    let Some((mut client, env, p_mem, _w)) = run_dust_skip_salvage(
+    let Some((_ctx, mut client, env, p_mem, _w)) = run_dust_skip_salvage(
         vec![(
             treasury_ata,
             forged_token_account(&mint, &protocol_treasury, 0),
@@ -1308,7 +1363,7 @@ async fn sweep_on_fully_converted_pool_reverts_nothing_to_sweep() {
             rent_epoch: u64::MAX,
         },
     )];
-    let Some((mut client, _salvor, env, total, salvor_amt, lp_amt, protocol_amt)) =
+    let Some((_ctx, mut client, _salvor, env, total, salvor_amt, lp_amt, protocol_amt)) =
         run_full_pipeline_custom((0, 0, 0), [7u8; 32], funded).await
     else {
         skip_or_fail!("required fork fixture ELF(s) missing");
@@ -1384,7 +1439,7 @@ async fn sweep_destination_cannot_be_hijacked() {
     )
     .0;
     let sweeper = Keypair::new();
-    let Some((mut client, env, p_mem, _w)) = run_dust_skip_salvage(
+    let Some((_ctx, mut client, env, p_mem, _w)) = run_dust_skip_salvage(
         vec![
             (
                 treasury_ata,
@@ -1447,7 +1502,7 @@ async fn sweep_destination_cannot_be_hijacked() {
 /// protocol share — D7's "explicitly accounted remainder", end-to-end.
 #[tokio::test]
 async fn settlement_shares_follow_custom_config_and_rounding() {
-    let Some((mut client, _salvor, env, total, salvor_amt, lp_amt, protocol_amt)) =
+    let Some((_ctx, mut client, _salvor, env, total, salvor_amt, lp_amt, protocol_amt)) =
         run_full_pipeline_custom((4_001, 4_000, 1_999), [7u8; 32], vec![]).await
     else {
         skip_or_fail!("required fork fixture ELF(s) missing");
@@ -1538,7 +1593,7 @@ async fn claims_drain_lp_holder_pool_exactly() {
         })
         .collect();
 
-    let Some((mut client, salvor, env, _total, _s, lp_amt, _p)) =
+    let Some((_ctx, mut client, salvor, env, _total, _s, lp_amt, _p)) =
         run_full_pipeline_custom((0, 0, 0), root, funded).await
     else {
         skip_or_fail!("required fork fixture ELF(s) missing");

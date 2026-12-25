@@ -164,10 +164,10 @@ score; the resulting bitmap must be `0x3F` for settlement.
 
 | Instruction | Access | Behavior summary |
 |-------------|--------|------------------|
-| `initialize` | Authority (one-time) | Creates the Vault ProtocolConfig: split parameters, slippage/dust/fee policy, pause flag. |
-| `update_protocol_config` | Authority | Updates bounded parameters; `protocol_share_bps` can never exceed 2,000 (ceiling enforced on-chain, 7005). |
+| `initialize` | Authority (one-time) | Creates the Vault ProtocolConfig: split parameters, slippage/dust/fee policy, pause flag, `snapshot_oracle` (defaults to `authority`; rejects `Pubkey::default()`, 7022), and `min_lp_burn_bps` (default `100` = 1.00%). |
+| `update_protocol_config` | Authority | Updates bounded parameters; `protocol_share_bps` can never exceed 2,000 (7005); `snapshot_oracle` (non-zero) and `min_lp_burn_bps` (`1..=10_000`) validated with 7022. |
 | `emergency_pause` | Authority | Pauses new `salvage_pool` calls; `claim_lp_proceeds` stays live (Charter). |
-| `salvage_pool` | Permissionless | Full settlement path: cert validation → init-once registry/receipt → orientation check → Raydium V4 withdraw CPI (LP burned in the salvor's own account) → guarded Jupiter conversion → WSOL→SOL → 40/40/20 → receipt + events. |
+| `salvage_pool` | Permissionless | Full settlement path: cert validation → orientation check → oracle-attested 192-byte `GY_SNAP1` snapshot Merkle root via adjacent `ed25519_program` precompile (P1.1 CPI-wrapper defense + `SlotHashes` freshness, 7023–7029) → live LP supply pin (7018) → minimum LP burn floor `max(ceil(supply * min_lp_burn_bps / 10_000).max(1), attested_min_lp_burn)` (7030) → lazy-init system PDAs → Raydium V4 withdraw CPI (LP burned in the salvor's own account) → guarded Jupiter conversion → WSOL→SOL → 40/40/20 → init-once registry/receipt + events. |
 | `claim_lp_proceeds` | Permissionless per holder | Merkle-verified pro-rata payout from `lp_holder_pool_vault`; ClaimRecord prevents double claims; callable during pause; no expiration. |
 | `sweep_dust` | Permissionless | One-shot, mint-bound transfer of retained memecoin to the treasury ATA; closes the Vault token account; rent goes to the sweeper. |
 
@@ -183,7 +183,7 @@ score; the resulting bitmap must be `0x3F` for settlement.
 
 | Account | Seeds | Contents |
 |---------|-------|----------|
-| ProtocolConfig | `["protocol_config"]` | Authority, splits, slippage/dust/fee policy, pause flag. |
+| ProtocolConfig | `["protocol_config"]` | Authority, splits, slippage/dust/fee policy, pause flag, `snapshot_oracle` (32B), `min_lp_burn_bps` (`u16`, default `100`), `_reserved: [u8; 62]` (210B total). |
 | PoolRegistry | `["pool_registry", pool_address]` | Immutable salvage record: snapshot root/supply, bucket totals, claimed amount, timestamps. Init-once. |
 | `lp_holder_pool_vault` | `["lp_holder_pool", pool_address]` | System-owned SOL bucket for the LP-holder share. No admin sweep path exists (`LpHolderPoolUnsweepable`, 7006, is a reserved tripwire). |
 | SalvageReceipt | `["salvage_receipt", pool_address]` | Settlement amounts/times, memecoin mint, retained amount, `dust_swept_at_ts`. Init-once. |

@@ -120,12 +120,58 @@ pub enum GraveVaultError {
     DustAlreadySwept = 21,
 
     /// On-chain code 7022. A no-op `emergency_pause` toggle (requested
-    /// state equals current state). Mirrors the GraveScanner
-    /// `InvariantViolation` (6006) refuses-first discipline: a redundant
-    /// toggle would emit a second `ProtocolPauseChanged` indistinguishable
-    /// from a real transition and pollute the pause audit trail.
-    #[msg("InvariantViolation: emergency_pause toggle is a no-op (requested state equals current state).")]
+    /// state equals current state) or a `ProtocolConfig` invariant violation
+    /// (zero authority/snapshot_oracle or out-of-range `min_lp_burn_bps`).
+    /// Mirrors GraveScanner `InvariantViolation` (6006).
+    #[msg("InvariantViolation: operation violates a locked protocol invariant.")]
     InvariantViolation = 22,
+
+    // ----- Roadmap v2.0 Phase 1 P1.3 additions (OD-3 Option A / DR-014) -----
+    /// On-chain code 7023. No `ed25519_program` verify instruction immediately
+    /// precedes `salvage_pool` (or the instructions/SlotHashes sysvar read failed).
+    #[msg("Snapshot attestation missing: expected ed25519_program verify instruction immediately before salvage_pool.")]
+    SnapshotAttestationMissing = 23,
+
+    /// On-chain code 7024. The `ed25519_program` precompile offsets are
+    /// malformed, non-canonical, invoked via a CPI wrapper (`ix.program_id !=
+    /// crate::ID`), or do not bind byte-exactly to `params.snapshot_msg` at
+    /// offset 128 (192 bytes).
+    #[msg("Invalid snapshot attestation offsets or CPI-wrapper invocation.")]
+    InvalidSnapshotAttestationOffsets = 24,
+
+    /// On-chain code 7025. The public key covered by the runtime-verified
+    /// Ed25519 signature does not equal `ProtocolConfig.snapshot_oracle` (or
+    /// the configured oracle is zeroed).
+    #[msg("Snapshot attestation oracle public key mismatch.")]
+    SnapshotOracleMismatch = 25,
+
+    /// On-chain code 7026. The attested snapshot message disagrees with the
+    /// salvage context (wrong `GY_SNAP1` domain tag, mismatched
+    /// amm/pool/lp_mint/merkle_root/supply, zero merkle root, or invalid
+    /// `min_lp_burn_amount`).
+    #[msg("Snapshot attestation message binding mismatch.")]
+    SnapshotAttestationBindingMismatch = 26,
+
+    /// On-chain code 7027. The snapshot attestation's `issued_slot` aged out
+    /// of the `SlotHashes` sysvar (~512-slot freshness window).
+    #[msg("Snapshot attestation is stale (issued_slot aged out of SlotHashes).")]
+    SnapshotAttestationStale = 27,
+
+    /// On-chain code 7028. The attested `slot_hash` does not match the chain's
+    /// `SlotHashes` entry for `issued_slot`.
+    #[msg("Snapshot attestation slot hash mismatch.")]
+    SnapshotAttestationSlotHashMismatch = 28,
+
+    /// On-chain code 7029. The snapshot attestation's `issued_slot` is zero
+    /// or lies in the future relative to `Clock::slot`.
+    #[msg("Snapshot attestation issued_slot is zero or in the future.")]
+    SnapshotAttestationSlotInvalid = 29,
+
+    /// On-chain code 7030. `params.salvor_lp_amount` is below the required
+    /// minimum LP burn floor (`max(ceil(lp_supply * min_lp_burn_bps / 10_000),
+    /// attested_min_lp_burn_amount)`). Closes 1-LP-unit griefing.
+    #[msg("Insufficient LP burn: salvor_lp_amount is below the required minimum LP burn floor.")]
+    InsufficientLpBurn = 30,
 }
 
 #[cfg(test)]
@@ -134,7 +180,7 @@ mod tests {
 
     /// Locks down the on-chain error code numbering against accidental drift.
     ///
-    /// `docs/error_codes.md` documents 7000..=7014 as the canonical GraveVault
+    /// `docs/error_codes.md` documents 7000..=7030 as the canonical GraveVault
     /// range. Without `#[error_code(offset = 7000)]`, Anchor would add the
     /// default 6000 offset on top of any explicit discriminant — silently
     /// shifting every code by +6000 and breaking downstream consumers.
@@ -164,6 +210,14 @@ mod tests {
             (GraveVaultError::DustNothingToSweep, 7020),
             (GraveVaultError::DustAlreadySwept, 7021),
             (GraveVaultError::InvariantViolation, 7022),
+            (GraveVaultError::SnapshotAttestationMissing, 7023),
+            (GraveVaultError::InvalidSnapshotAttestationOffsets, 7024),
+            (GraveVaultError::SnapshotOracleMismatch, 7025),
+            (GraveVaultError::SnapshotAttestationBindingMismatch, 7026),
+            (GraveVaultError::SnapshotAttestationStale, 7027),
+            (GraveVaultError::SnapshotAttestationSlotHashMismatch, 7028),
+            (GraveVaultError::SnapshotAttestationSlotInvalid, 7029),
+            (GraveVaultError::InsufficientLpBurn, 7030),
         ];
         for (variant, expected) in cases {
             let actual: u32 = u32::from(*variant);

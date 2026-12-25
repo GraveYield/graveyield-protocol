@@ -95,7 +95,15 @@ source per the sync convention.
 | 7019 | `UnsupportedBaseToken` | Pool base token is not WSOL. Raised by `salvage_pool` when the pool's on-chain AmmInfo mints (coin@400 / pc@432) show neither — or both — sides as WSOL, BEFORE any CPI. Exactly one WSOL side is required in v1.0; both orientations (coin=WSOL, pc=WSOL) are supported and fork-proven (Phase 3, CPI-010 retired). USDC/USDT-style settlement (no WSOL side) remains a v1.1 deliverable. |
 | 7020 | `DustNothingToSweep` | `sweep_dust` found no retained memecoin: the vault memecoin ATA is empty (the conversion leg fully drained it) or the pool was fully converted. Phase 4, D6. |
 | 7021 | `DustAlreadySwept` | `sweep_dust` already ran for this pool: the receipt stamps `dust_swept_at_ts` and a second sweep would double-credit the treasury. One-shot by design (Phase 4, D6). |
-| 7022 | `InvariantViolation` | `emergency_pause` was called with a `paused` value equal to the current state — a no-op toggle. Refuses-first: reverts instead of performing a redundant write and a second `ProtocolPauseChanged` emission indistinguishable from a real transition. Mirrors GraveScanner `InvariantViolation` (6006). |
+| 7022 | `InvariantViolation` | On-chain invariant violated: no-op `emergency_pause` toggle (refuses-first instead of redundant write and duplicate `ProtocolPauseChanged` event), `initialize` with `Pubkey::default()` authority, or `update_protocol_config` with `snapshot_oracle == Pubkey::default()` or `min_lp_burn_bps` outside `1..=10_000`. Mirrors GraveScanner `InvariantViolation` (6006). |
+| 7023 | `SnapshotAttestationMissing` | `salvage_pool` was not immediately preceded by an `ed25519_program` precompile verify instruction (`current_index == 0`, sysvar load failure, or adjacent instruction program ID mismatch). Phase 1 `P1.3` / `DR-014`. |
+| 7024 | `InvalidSnapshotAttestationOffsets` | The preceding `ed25519_program` verify instruction failed canonical layout checks (`num_signatures != 1`, non-canonical pk/sig offsets, wrong `msg_ix_index`, `msg_data_offset != 128`, `msg_data_size != 192`), or the top-level instruction at `current_index` is not `grave_vault::ID` (CPI-wrapper spoof defense), or `&vault_ix.data[128..320] != params.snapshot_msg`. Phase 1 `P1.3` / `DR-014`. |
+| 7025 | `SnapshotOracleMismatch` | The `ed25519_program` signer pubkey does not match the configured non-zero `ProtocolConfig.snapshot_oracle` (or `snapshot_oracle` is `Pubkey::default()`). Phase 1 `P1.3` / `DR-014`. |
+| 7026 | `SnapshotAttestationBindingMismatch` | The signed 192-byte `GY_SNAP1` snapshot attestation failed domain-tag, `amm_program_id`, `pool_address`, `lp_mint`, non-zero `lp_snapshot_merkle_root`, positive `lp_total_supply_at_snapshot`, or `min_lp_burn_amount` (`0 < x <= lp_total_supply_at_snapshot`) binding checks. Phase 1 `P1.3` / `DR-014`. |
+| 7027 | `SnapshotAttestationStale` | The snapshot attestation's `issued_slot` aged out of the `SlotHashes` sysvar (~512-slot freshness window). Phase 1 `P1.3` / `DR-014`. |
+| 7028 | `SnapshotAttestationSlotHashMismatch` | The attested `slot_hash` does not match the chain's `SlotHashes` entry for `issued_slot`. Phase 1 `P1.3` / `DR-014`. |
+| 7029 | `SnapshotAttestationSlotInvalid` | The snapshot attestation's `issued_slot` is zero or lies in the future relative to `Clock::slot`. Phase 1 `P1.3` / `DR-014`. |
+| 7030 | `InsufficientLpBurn` | `params.salvor_lp_amount` is below the required minimum LP burn floor `max(ceil(lp_mint.supply * min_lp_burn_bps / 10_000).max(1), attested_min_lp_burn_amount)`. Closes 1-LP-unit griefing. Phase 1 `P1.3` / `DR-014`. |
 
 ## Drift from the v3.0 .docx snapshot
 
@@ -118,4 +126,4 @@ contract requires.
 
 ---
 
-*Mirrored from `errors.rs` files on 2026-05-16. Last verified at Phase 1.4 (GraveScanner 6000-6034, GraveVault 7000-7022).*
+*Mirrored from `errors.rs` files on 2026-05-16. Last verified at Phase 1 `P1.3` / `DR-014` (GraveScanner 6000-6034, GraveVault 7000-7030).*

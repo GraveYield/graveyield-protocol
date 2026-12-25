@@ -53,7 +53,7 @@ use grave_vault::constants::{
     RAYDIUM_V4_AMM_AUTHORITY, RAYDIUM_V4_PROGRAM_ID, VAULT_AUTHORITY_SEED, WSOL_MINT,
 };
 use serde_json::Value;
-use solana_program_test::{BanksClient, BanksClientError, ProgramTest};
+use solana_program_test::{BanksClient, BanksClientError, ProgramTest, ProgramTestContext};
 use solana_sdk::{
     account::Account,
     instruction::{AccountMeta, Instruction, InstructionError},
@@ -64,13 +64,18 @@ use solana_sdk::{
     signer::Signer,
     transaction::{Transaction, TransactionError},
 };
-use solana_sdk_ids::system_program;
+use solana_sdk_ids::{
+    system_program,
+    sysvar::{instructions as instructions_sysvar, slot_hashes as slot_hashes_sysvar},
+};
 
 // Shared fixture-loading + skip-integrity plumbing (see common/fork_support.rs
 // for the Workflow A vs Workflow B contract).
 #[macro_use]
 #[path = "common/fork_support.rs"]
 mod fork_support;
+#[path = "common/snapshot_attestation_support.rs"]
+mod snap_support;
 use fork_support::{
     fixtures_dir, load_manifest, post_settlement_v4_pool_fixture, stale_v4_pnl_mark_status,
     synthetic_stale_v4_pool_fixture, PostSettlementDelta, SyntheticStaleDelta, V4StalePnlStatus,
@@ -209,6 +214,7 @@ fn forged_token_account(mint: &Pubkey, owner: &Pubkey, amount: u64) -> Account {
 
 struct ForkHarness {
     pt: Option<ProgramTest>,
+    _ctx: Option<ProgramTestContext>,
     // Real mainnet pubkeys.
     pool: Pubkey,
     amm_program: Pubkey,
@@ -372,7 +378,7 @@ impl ForkHarness {
         assert!(amm_lp_amount > 0);
         // Burn 0.01% of supply — both sides must yield non-zero amounts (the
         // real V4 rejects zero outputs) and stay below the pool's tracked LP.
-        let lp_burn_plan = (lp_supply / 10_000).max(1);
+        let lp_burn_plan = lp_supply.div_ceil(10_000);
         assert!(
             lp_burn_plan < amm_lp_amount,
             "planned burn must be < amm.lp_amount"
@@ -549,6 +555,7 @@ impl ForkHarness {
         Some((
             Self {
                 pt: Some(pt),
+                _ctx: None,
                 pool,
                 amm_program,
                 coin_vault,
@@ -674,7 +681,7 @@ struct SalvageOpts {
     remaining_writable: Vec<bool>,
 }
 
-fn salvage_ix(h: &ForkHarness, opts: &SalvageOpts) -> Instruction {
+fn salvage_ix(h: &ForkHarness, opts: &SalvageOpts, snapshot_msg: &[u8; 192]) -> Instruction {
     let mut data = anchor_disc("salvage_pool").to_vec();
     data.extend_from_slice(h.amm_program.as_ref());
     data.extend_from_slice(h.pool.as_ref());
@@ -682,6 +689,7 @@ fn salvage_ix(h: &ForkHarness, opts: &SalvageOpts) -> Instruction {
     data.extend_from_slice(&h.lp_supply.to_le_bytes()); // lp_total_supply_at_snapshot
     data.extend_from_slice(&0u64.to_le_bytes()); // min_quote_output_lamports (swap leg skipped)
     data.extend_from_slice(&opts.lp_amount.to_le_bytes());
+    data.extend_from_slice(snapshot_msg); // P1.3: fixed offset 128..320
     data.extend_from_slice(&0u32.to_le_bytes()); // jupiter_route_data: len 0
     data.push(0); // max_slippage_bps_override: None
     data.push(0); // jupiter_route_accounts_len: 0
@@ -708,6 +716,8 @@ fn salvage_ix(h: &ForkHarness, opts: &SalvageOpts) -> Instruction {
         AccountMeta::new_readonly(spl_token_id(), false),
         AccountMeta::new_readonly(spl_ata_id(), false),
         AccountMeta::new_readonly(system_program::ID, false),
+        AccountMeta::new_readonly(instructions_sysvar::id(), false),
+        AccountMeta::new_readonly(slot_hashes_sysvar::id(), false),
     ];
     for (k, w) in opts.remaining.iter().zip(&opts.remaining_writable) {
         metas.push(if *w {
@@ -717,6 +727,29 @@ fn salvage_ix(h: &ForkHarness, opts: &SalvageOpts) -> Instruction {
         });
     }
     Instruction::new_with_bytes(vault_id(), &data, metas)
+}
+
+/// Sign a live `GY_SNAP1` snapshot attestation against the VM's current
+/// `SlotHashes` sysvar and submit `[ed25519_verify_ix, salvage_ix]`.
+async fn send_salvage(
+    client: &mut BanksClient,
+    h: &ForkHarness,
+    opts: &SalvageOpts,
+) -> Result<(), BanksClientError> {
+    let (issued_slot, slot_hash) = snap_support::newest_slot_hash(client).await;
+    let msg = snap_support::snapshot_msg(
+        &h.amm_program,
+        &h.pool,
+        &h.lp_mint,
+        &[7u8; 32],
+        h.lp_supply,
+        1,
+        issued_slot,
+        &slot_hash,
+    );
+    let snap_ix = snap_support::snapshot_attestation_ix(&h.salvor, &msg, 1);
+    let ix = salvage_ix(h, opts, &msg);
+    send(client, &h.salvor, &[snap_ix, ix]).await
 }
 
 fn default_salvage_opts(h: &ForkHarness, lp_amount: u64) -> SalvageOpts {
@@ -798,14 +831,24 @@ fn expect_custom(err: BanksClientError, want: u32, ctx: &str) {
     }
 }
 
-/// Boots the genesis + runs `initialize`. Returns the client for salvage.
+/// Boots the genesis + runs `initialize` + sets `min_lp_burn_bps = 1`
+/// (0.01%) to match this suite's 1-bp fixture burn plan; warps 1 slot so
+/// `SlotHashes` holds a positive slot. Returns the client for salvage.
 async fn setup(mut h: ForkHarness) -> (BanksClient, ForkHarness) {
-    let init_ix = initialize_ix(&h, &h.salvor.pubkey());
-    let (mut client, _genesis_payer, _bh) = h.pt.take().unwrap().start().await;
+    let payer = h.salvor.pubkey();
+    let init_ix = initialize_ix(&h, &payer);
+    let set_min_burn = snap_support::vault_update_min_lp_burn_bps_ix(vault_id(), 1, &payer);
+    let mut ctx = h.pt.take().unwrap().start_with_context().await;
+    let slot = snap_support::read_clock_slot(&mut ctx.banks_client).await;
+    ctx.warp_to_slot(slot + 1).expect("warp to usable slot");
+    let mut client = ctx.banks_client.clone();
     // Every tx (including initialize) is paid and signed by the harness
     // salvor keypair — it is the funded fee payer and the instruction's
     // only required signer.
-    send(&mut client, &h.salvor, &[init_ix]).await.unwrap();
+    send(&mut client, &h.salvor, &[init_ix, set_min_burn])
+        .await
+        .unwrap();
+    h._ctx = Some(ctx);
     (client, h)
 }
 
@@ -878,13 +921,9 @@ async fn real_v4_withdraw_burns_lp_and_settles_40_40_20() {
     // program-test installs a default logger (message_processor=debug)
     // that prints all program logs to stderr, and the panic carries the
     // error payload.
-    send(
-        &mut client,
-        &h.salvor,
-        &[salvage_ix(&h, &default_salvage_opts(&h, h.lp_burn_plan))],
-    )
-    .await
-    .unwrap_or_else(|e| panic!("salvage_pool against real Raydium V4 bytecode failed: {e:?}"));
+    send_salvage(&mut client, &h, &default_salvage_opts(&h, h.lp_burn_plan))
+        .await
+        .unwrap_or_else(|e| panic!("salvage_pool against real Raydium V4 bytecode failed: {e:?}"));
 
     // -------- LP burn is real and exact
     let supply_after = mint_supply(&acct(&mut client, &h.lp_mint).await);
@@ -1033,11 +1072,7 @@ async fn untouched_stale_mainnet_state_surfaces_calc_pnl_error_37() {
                  withdraw on this state is expected to FAIL; this failure is reported as the EXPECTED \
                  result, not rewritten away."
             );
-            let err = send(
-                &mut client,
-                &h.salvor,
-                &[salvage_ix(&h, &default_salvage_opts(&h, h.lp_burn_plan))],
-            )
+            let err = send_salvage(&mut client, &h, &default_salvage_opts(&h, h.lp_burn_plan))
             .await
             .expect_err(
                 "a real withdraw on the UNTOUCHED stale-PNL state must fail with the real V4 CalcPnlError — if this succeeds, the captured state was silently modified",
@@ -1170,13 +1205,11 @@ async fn post_settlement_withdraw_succeeds_and_rewrites_only_calc_pnl() {
 
     // The post-settlement withdraw succeeds (economics assertions mirror
     // the main happy-path test in condensed form).
-    send(
-        &mut client,
-        &h.salvor,
-        &[salvage_ix(&h, &default_salvage_opts(&h, h.lp_burn_plan))],
-    )
-    .await
-    .unwrap_or_else(|e| panic!("salvage_pool on the post-settlement state must succeed: {e:?}"));
+    send_salvage(&mut client, &h, &default_salvage_opts(&h, h.lp_burn_plan))
+        .await
+        .unwrap_or_else(|e| {
+            panic!("salvage_pool on the post-settlement state must succeed: {e:?}")
+        });
 
     let supply_after = mint_supply(&acct(&mut client, &h.lp_mint).await);
     assert_eq!(
@@ -1324,11 +1357,7 @@ async fn synthetic_stale_pnl_fixture_reverts_real_v4_withdraw_with_calc_pnl_erro
     // ---- the REAL withdraw on the VM's stale state reverts with the REAL
     // V4 CalcPnlError 37: deterministic production-relevant failure
     // evidence, established by construction instead of by capture luck.
-    let err = send(
-        &mut client,
-        &h.salvor,
-        &[salvage_ix(&h, &default_salvage_opts(&h, h.lp_burn_plan))],
-    )
+    let err = send_salvage(&mut client, &h, &default_salvage_opts(&h, h.lp_burn_plan))
     .await
     .expect_err(
         "a real withdraw on the SYNTHETIC stale-PNL state must revert with the real V4 CalcPnlError 37 — if this succeeds, the stale mark did not reach the VM",
@@ -1359,9 +1388,7 @@ async fn wrong_amm_program_rejected_by_vault_preflight() {
     // A real, executable program account that is NOT the pool's owner.
     let mut opts = default_salvage_opts(&h, h.lp_burn_plan);
     opts.amm_program_override = Some(h.market_program);
-    let err = send(&mut client, &h.salvor, &[salvage_ix(&h, &opts)])
-        .await
-        .unwrap_err();
+    let err = send_salvage(&mut client, &h, &opts).await.unwrap_err();
     expect_custom(
         err,
         ERR_PREFLIGHT_FAILED,
@@ -1387,9 +1414,7 @@ async fn scrambled_open_orders_vs_target_rejected_by_real_v4() {
     remaining.swap(1, 2); // open_orders <-> target_orders
     let mut opts = default_salvage_opts(&h, h.lp_burn_plan);
     opts.remaining = remaining;
-    let err = send(&mut client, &h.salvor, &[salvage_ix(&h, &opts)])
-        .await
-        .unwrap_err();
+    let err = send_salvage(&mut client, &h, &opts).await.unwrap_err();
     // Raw deployed-AMM code: 25 = AmmError::InvalidTargetAccountOwner (the
     // serum-owned open orders account lands in the target-orders slot).
     expect_custom(
@@ -1417,9 +1442,7 @@ async fn scrambled_coin_vs_pc_vaults_rejected_by_real_v4() {
     remaining.swap(3, 4); // amm coin vault <-> amm pc vault
     let mut opts = default_salvage_opts(&h, h.lp_burn_plan);
     opts.remaining = remaining;
-    let err = send(&mut client, &h.salvor, &[salvage_ix(&h, &opts)])
-        .await
-        .unwrap_err();
+    let err = send_salvage(&mut client, &h, &opts).await.unwrap_err();
     // Raw deployed-AMM code: 4 = AmmError::InvalidCoinVault.
     expect_custom(
         err,
@@ -1450,9 +1473,7 @@ async fn unbound_pool_account_rejected_by_preflight() {
     let (mut client, h) = setup(h).await;
     let mut opts = default_salvage_opts(&h, h.lp_burn_plan);
     opts.pool_account = fake_pool;
-    let err = send(&mut client, &h.salvor, &[salvage_ix(&h, &opts)])
-        .await
-        .unwrap_err();
+    let err = send_salvage(&mut client, &h, &opts).await.unwrap_err();
     expect_custom(
         err,
         ERR_PREFLIGHT_FAILED,
@@ -1469,9 +1490,7 @@ async fn insufficient_lp_rejected_by_token_program() {
     };
     let (mut client, h) = setup(h).await;
     let opts = default_salvage_opts(&h, h.lp_burn_plan + 1); // one more than owned
-    let err = send(&mut client, &h.salvor, &[salvage_ix(&h, &opts)])
-        .await
-        .unwrap_err();
+    let err = send_salvage(&mut client, &h, &opts).await.unwrap_err();
     expect_custom(
         err,
         AMM_ERR_INSUFFICIENT_FUNDS,
@@ -1488,9 +1507,7 @@ async fn zero_lp_rejected_by_preflight() {
     };
     let (mut client, h) = setup(h).await;
     let opts = default_salvage_opts(&h, 0);
-    let err = send(&mut client, &h.salvor, &[salvage_ix(&h, &opts)])
-        .await
-        .unwrap_err();
+    let err = send_salvage(&mut client, &h, &opts).await.unwrap_err();
     expect_custom(
         err,
         ERR_PREFLIGHT_FAILED,
@@ -1511,9 +1528,7 @@ async fn extra_remaining_accounts_rejected_by_preflight() {
     let mut opts = default_salvage_opts(&h, h.lp_burn_plan);
     opts.remaining = remaining;
     opts.remaining_writable.push(false);
-    let err = send(&mut client, &h.salvor, &[salvage_ix(&h, &opts)])
-        .await
-        .unwrap_err();
+    let err = send_salvage(&mut client, &h, &opts).await.unwrap_err();
     expect_custom(
         err,
         ERR_PREFLIGHT_FAILED,
@@ -1533,9 +1548,7 @@ async fn fake_target_orders_rejected_by_real_v4() {
     remaining[2] = Pubkey::new_unique(); // not the pool's target orders
     let mut opts = default_salvage_opts(&h, h.lp_burn_plan);
     opts.remaining = remaining;
-    let err = send(&mut client, &h.salvor, &[salvage_ix(&h, &opts)])
-        .await
-        .unwrap_err();
+    let err = send_salvage(&mut client, &h, &opts).await.unwrap_err();
     expect_custom(
         err,
         25,
@@ -1552,9 +1565,7 @@ async fn expired_cert_rejected_by_vault() {
     };
     let (mut client, h) = setup(h).await;
     let opts = default_salvage_opts(&h, h.lp_burn_plan);
-    let err = send(&mut client, &h.salvor, &[salvage_ix(&h, &opts)])
-        .await
-        .unwrap_err();
+    let err = send_salvage(&mut client, &h, &opts).await.unwrap_err();
     expect_custom(
         err,
         ERR_ELIGIBILITY_CERT_EXPIRED,

@@ -2613,6 +2613,7 @@ dependencies = [
  "grave-snapshotter",
  "proptest",
  "serde_json",
+ "solana-instructions-sysvar",
  "solana-program-test",
  "solana-sdk",
  "solana-sdk-ids",

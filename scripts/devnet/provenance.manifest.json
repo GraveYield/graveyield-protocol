@@ -19,7 +19,7 @@
     },
     "grave_vault": {
       "artifact": "target/deploy/grave_vault.so",
-      "sha256": "ce9f880e43c86eb1a4404b3dd6d739d96ad86e6db329c6e64108f8db9905c8ce"
+      "sha256": "983200c73945f6581b9621e0fd4fdcea8f90c8421fe1801c8aa7d939b14686ca"
     }
   },
   "toolchain": {
