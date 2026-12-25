@@ -110,7 +110,9 @@ fn spl_ata_id() -> Pubkey {
 // Error codes asserted by the tests (grave-vault errors.rs).
 const ERR_UNAUTHORIZED: u32 = 7000;
 const ERR_PROTOCOL_PAUSED: u32 = 7003;
+const ERR_SLIPPAGE_EXCEEDED: u32 = 7007;
 const ERR_PREFLIGHT_FAILED: u32 = 7013;
+const ERR_TIMELOCK_NOT_ELAPSED: u32 = 7014;
 const ERR_INVARIANT_VIOLATION: u32 = 7022;
 const ERR_SNAPSHOT_ATTESTATION_MISSING: u32 = 7023;
 const ERR_INVALID_SNAPSHOT_ATTESTATION_OFFSETS: u32 = 7024;
@@ -120,6 +122,9 @@ const ERR_SNAPSHOT_ATTESTATION_STALE: u32 = 7027;
 const ERR_SNAPSHOT_ATTESTATION_SLOT_HASH_MISMATCH: u32 = 7028;
 const ERR_SNAPSHOT_ATTESTATION_SLOT_INVALID: u32 = 7029;
 const ERR_INSUFFICIENT_LP_BURN: u32 = 7030;
+const ERR_INSUFFICIENT_TREASURY_BALANCE: u32 = 7031;
+const ERR_AUTHORITY_TRANSFER_PENDING: u32 = 7032;
+const ERR_NO_PENDING_AUTHORITY_TRANSFER: u32 = 7033;
 
 // Anchored timestamps: genesis clock is "now", so certs expiring in 2100 are
 // valid regardless of test time.
@@ -553,21 +558,25 @@ async fn start_inner(mut boot: Boot, set_min_burn_1bp: bool) -> (BanksClient, Bo
             ),
             AccountMeta::new(payer, true),
             AccountMeta::new_readonly(system_program::ID, false),
+            AccountMeta::new(snap_support::protocol_treasury_pda(vault_id()), false),
         ],
     );
     let mut ctx = boot.pt.take().unwrap().start_with_context().await;
     let slot = snap_support::read_clock_slot(&mut ctx.banks_client).await;
     ctx.warp_to_slot(slot + 1).expect("warp to usable slot");
-    let mut client = ctx.banks_client.clone();
-    let mut ixs = vec![init];
+    send(&mut ctx.banks_client, &boot.salvor, &[init])
+        .await
+        .unwrap();
     if set_min_burn_1bp {
-        ixs.push(snap_support::vault_update_min_lp_burn_bps_ix(
+        snap_support::vault_timelocked_update_min_lp_burn_bps(
+            &mut ctx,
             vault_id(),
             1,
-            &payer,
-        ));
+            &boot.salvor,
+        )
+        .await;
     }
-    send(&mut client, &boot.salvor, &ixs).await.unwrap();
+    let client = ctx.banks_client.clone();
     boot._ctx = Some(ctx);
     (client, boot)
 }
@@ -713,16 +722,11 @@ fn claim_ix(
 /// `update_protocol_config`: all-Option params. `Some` fields are encoded
 /// positionally; every field set to `None` makes the call a no-op — enough
 /// to prove the authority binding either accepts or rejects.
-fn update_config_ix(config: &Pubkey, authority: &Pubkey) -> Instruction {
-    let mut data = anchor_disc("update_protocol_config").to_vec();
-    data.extend_from_slice(&[0u8; 9]); // Option::None for every param field (7 legacy + 2 P1.3)
-    Instruction::new_with_bytes(
+fn update_config_ix(_config: &Pubkey, authority: &Pubkey) -> Instruction {
+    snap_support::vault_queue_config_update_ix(
         vault_id(),
-        &data,
-        vec![
-            AccountMeta::new(*config, false),
-            AccountMeta::new_readonly(*authority, true),
-        ],
+        authority,
+        &snap_support::vault_min_lp_burn_params(1),
     )
 }
 
@@ -1127,6 +1131,7 @@ async fn initialize_takeover_repelled() {
                 AccountMeta::new(protocol_config_pda(), false),
                 AccountMeta::new(attacker.pubkey(), true),
                 AccountMeta::new_readonly(system_program::ID, false),
+                AccountMeta::new(snap_support::protocol_treasury_pda(vault_id()), false),
             ],
         )
     };
@@ -1394,6 +1399,7 @@ async fn adv_fk03_vault_share_config_violations_rejected_7004_7005() {
                 AccountMeta::new(config, false),
                 AccountMeta::new(payer, true),
                 AccountMeta::new_readonly(system_program::ID, false),
+                AccountMeta::new(snap_support::protocol_treasury_pda(vault_id()), false),
             ],
         )
     };
@@ -1496,35 +1502,27 @@ fn system_noop_ix(payer: &Pubkey) -> Instruction {
 /// Build an `update_protocol_config` instruction setting raw `Option` values
 /// for `snapshot_oracle` and `min_lp_burn_bps`.
 fn vault_update_p1_3_ix(
-    config: &Pubkey,
+    _config: &Pubkey,
     authority: &Pubkey,
     snapshot_oracle: Option<Pubkey>,
     min_lp_burn_bps: Option<u16>,
 ) -> Instruction {
-    let mut data = anchor_disc("update_protocol_config").to_vec();
-    data.extend_from_slice(&[0u8; 7]); // 7 legacy Option fields = None
+    let mut params = vec![0u8; 7]; // 7 legacy Option fields = None
     match snapshot_oracle {
         Some(pk) => {
-            data.push(1);
-            data.extend_from_slice(pk.as_ref());
+            params.push(1);
+            params.extend_from_slice(pk.as_ref());
         }
-        None => data.push(0),
+        None => params.push(0),
     }
     match min_lp_burn_bps {
         Some(bps) => {
-            data.push(1);
-            data.extend_from_slice(&bps.to_le_bytes());
+            params.push(1);
+            params.extend_from_slice(&bps.to_le_bytes());
         }
-        None => data.push(0),
+        None => params.push(0),
     }
-    Instruction::new_with_bytes(
-        vault_id(),
-        &data,
-        vec![
-            AccountMeta::new(*config, false),
-            AccountMeta::new_readonly(*authority, true),
-        ],
-    )
+    snap_support::vault_queue_config_update_ix(vault_id(), authority, &params)
 }
 
 fn vault_cpi_spoof_wrapper_process(
@@ -1636,6 +1634,7 @@ async fn p1_3_config_validation_rejected_7022() {
                 AccountMeta::new(config, false),
                 AccountMeta::new(payer, true),
                 AccountMeta::new_readonly(system_program::ID, false),
+                AccountMeta::new(snap_support::protocol_treasury_pda(vault_id()), false),
             ],
         )
     };
@@ -1679,21 +1678,31 @@ async fn p1_3_config_validation_rejected_7022() {
     assert_eq!(cfg.min_lp_burn_bps, 100);
     assert_eq!(cfg.snapshot_oracle, payer);
 
-    // Positive controls: boundary values 1 and 10_000 succeed.
+    // Positive controls: boundary values 1 and 10_000 queue cleanly (cancel between).
     send(
         &mut client,
         &boot.salvor,
         &[vault_update_p1_3_ix(&config, &payer, None, Some(1))],
     )
     .await
-    .expect("min_lp_burn_bps == 1 must succeed");
+    .expect("queue min_lp_burn_bps == 1 must succeed");
+    send(
+        &mut client,
+        &boot.salvor,
+        &[snap_support::vault_cancel_config_update_ix(
+            vault_id(),
+            &payer,
+        )],
+    )
+    .await
+    .expect("cancel queued update must succeed");
     send(
         &mut client,
         &boot.salvor,
         &[vault_update_p1_3_ix(&config, &payer, None, Some(10_000))],
     )
     .await
-    .expect("min_lp_burn_bps == 10_000 must succeed");
+    .expect("queue min_lp_burn_bps == 10_000 must succeed");
 }
 
 /// P1.3 (`7023`): missing or non-adjacent `ed25519_program` precompile fails
@@ -2000,7 +2009,7 @@ async fn p1_3_oracle_mismatch_and_live_rotation_7025() {
             "required fork fixture ELF(s) missing — run scripts/build_fork_harness.sh for the explicit fork workflow"
         );
     };
-    let (mut client, boot) = start(boot).await;
+    let (mut client, mut boot) = start(boot).await;
     let env = &boot.env1;
     let rogue = Keypair::new();
     let new_oracle = Keypair::new();
@@ -2029,18 +2038,18 @@ async fn p1_3_oracle_mismatch_and_live_rotation_7025() {
         .expect_err("rogue oracle must fail");
     expect_custom_at(err, 1, ERR_SNAPSHOT_ORACLE_MISMATCH, "rogue oracle");
 
-    // Rotate snapshot_oracle live to `new_oracle`.
-    send(
-        &mut client,
-        &boot.salvor,
-        &[snap_support::vault_update_snapshot_oracle_ix(
+    // Rotate snapshot_oracle via timelocked queue + 72h + execute.
+    {
+        let ctx = boot._ctx.as_mut().expect("context kept alive on Boot");
+        snap_support::vault_timelocked_update_snapshot_oracle(
+            ctx,
             vault_id(),
             &new_oracle.pubkey(),
-            &boot.salvor.pubkey(),
-        )],
-    )
-    .await
-    .expect("oracle rotation must succeed");
+            &boot.salvor,
+        )
+        .await;
+        client = ctx.banks_client.clone();
+    }
 
     let cfg = grave_vault::state::ProtocolConfig::try_deserialize(
         &mut &acct(&mut client, &protocol_config_pda()).await.data[..],
@@ -2527,4 +2536,669 @@ async fn p1_3_min_lp_burn_floor_default_and_attested_7030() {
         .expect("exact attested_floor must succeed");
         assert_eq!(sealed_root(&mut client, &env.pool_registry).await, root);
     }
+}
+
+// =====================================================================
+// P1.7 (OD-4 Option A / DR-015): Live SBF VM Treasury Pre-Seed / Withdraw,
+// 2-Step Authority Transfer, 72h Timelock Queue/Execute/Cancel & Floors
+// =====================================================================
+
+async fn send_signers(
+    client: &mut BanksClient,
+    payer: &Keypair,
+    signers: &[&Keypair],
+    ixs: &[Instruction],
+) -> Result<(), BanksClientError> {
+    let bh = client.get_latest_blockhash().await.unwrap();
+    let mut all: Vec<&Keypair> = vec![payer];
+    for s in signers {
+        if s.pubkey() != payer.pubkey() {
+            all.push(*s);
+        }
+    }
+    let tx = Transaction::new_signed_with_payer(ixs, Some(&payer.pubkey()), &all, bh);
+    client.process_transaction(tx).await
+}
+
+/// P1.7 (`OBS-04` + `7031`): `initialize` tops up `protocol_treasury` to the
+/// 0-byte rent-exempt minimum (even if pre-dusted with 1 lamport); after a
+/// salvage, `withdraw_protocol_treasury` enforces authority (`7000`),
+/// amount/destination bounds (`7022`), the rent-exempt floor (`7031`), and
+/// leaves `lp_holder_pool_vault` completely untouched.
+#[tokio::test]
+async fn p1_7_obs04_treasury_preseeded_and_withdraw_7031() {
+    let treasury = snap_support::protocol_treasury_pda(vault_id());
+    let attacker = funded_wallet(LAMPORTS_PER_SOL);
+    let dest = Keypair::new().pubkey();
+    // Pre-dust protocol_treasury with 1 lamport to prove initialize tops up
+    // only the deficit (rent0 - 1) and lands at exact rent0.
+    let dust_acct = Account {
+        lamports: 1,
+        data: vec![],
+        owner: system_program::ID,
+        executable: false,
+        rent_epoch: u64::MAX,
+    };
+    let Some(boot) = build_genesis(
+        vec![attacker.1, (treasury, dust_acct)],
+        Keypair::new(),
+        &scanner_id(),
+    ) else {
+        skip_or_fail!(
+            "required fork fixture ELF(s) missing — run scripts/build_fork_harness.sh for the explicit fork workflow"
+        );
+    };
+    let (mut client, boot) = start(boot).await;
+    let attacker = attacker.0;
+    let env = &boot.env1;
+    let rent0 = Rent::default().minimum_balance(0);
+
+    assert_eq!(
+        acct(&mut client, &treasury).await.lamports,
+        rent0,
+        "OBS-04: initialize must top up pre-dusted protocol_treasury to exact rent0"
+    );
+
+    // Execute a real salvage so protocol_treasury receives protocol_share.
+    send_salvage(
+        &mut client,
+        &boot.salvor,
+        env,
+        &SalvageOpts {
+            lp_amount: env.lp_burn_plan,
+            cpi_authority: None,
+            merkle_root: [0x91u8; 32],
+        },
+    )
+    .await
+    .expect("salvage must succeed");
+
+    let treasury_after_salvage = acct(&mut client, &treasury).await.lamports;
+    let protocol_share = treasury_after_salvage
+        .checked_sub(rent0)
+        .expect("treasury must hold at least rent0");
+    assert!(
+        protocol_share > 0,
+        "salvage must deposit positive protocol_share"
+    );
+    let lp_vault_before = acct(&mut client, &env.lp_holder_pool_vault).await.lamports;
+
+    // Wrong signer -> 7000.
+    let err = send(
+        &mut client,
+        &attacker,
+        &[snap_support::vault_withdraw_protocol_treasury_ix(
+            vault_id(),
+            &attacker.pubkey(),
+            &dest,
+            1,
+        )],
+    )
+    .await
+    .expect_err("non-authority treasury withdraw must fail");
+    expect_custom_at(err, 0, ERR_UNAUTHORIZED, "treasury withdraw wrong signer");
+
+    // Zero amount, default dest, self dest -> 7022.
+    for (label, d, amt) in [
+        ("zero amount", dest, 0),
+        ("default dest", Pubkey::default(), 1),
+        ("self dest", treasury, 1),
+    ] {
+        let err = send(
+            &mut client,
+            &boot.salvor,
+            &[snap_support::vault_withdraw_protocol_treasury_ix(
+                vault_id(),
+                &boot.salvor.pubkey(),
+                &d,
+                amt,
+            )],
+        )
+        .await
+        .expect_err(label);
+        expect_custom_at(err, 0, ERR_INVARIANT_VIOLATION, label);
+    }
+
+    // 1 lamport above max_withdrawable (would dip below rent0) -> 7031.
+    let err = send(
+        &mut client,
+        &boot.salvor,
+        &[snap_support::vault_withdraw_protocol_treasury_ix(
+            vault_id(),
+            &boot.salvor.pubkey(),
+            &dest,
+            protocol_share + 1,
+        )],
+    )
+    .await
+    .expect_err("withdraw below rent0 must fail");
+    expect_custom_at(
+        err,
+        0,
+        ERR_INSUFFICIENT_TREASURY_BALANCE,
+        "withdraw below rent0",
+    );
+
+    // Exact max_withdrawable -> PASS, leaves rent0 and leaves LP bucket untouched.
+    send(
+        &mut client,
+        &boot.salvor,
+        &[snap_support::vault_withdraw_protocol_treasury_ix(
+            vault_id(),
+            &boot.salvor.pubkey(),
+            &dest,
+            protocol_share,
+        )],
+    )
+    .await
+    .expect("exact max_withdrawable must succeed");
+    assert_eq!(acct(&mut client, &dest).await.lamports, protocol_share);
+    assert_eq!(acct(&mut client, &treasury).await.lamports, rent0);
+    assert_eq!(
+        acct(&mut client, &env.lp_holder_pool_vault).await.lamports,
+        lp_vault_before,
+        "Charter: lp_holder_pool_vault must be untouched by treasury withdrawal"
+    );
+
+    // At floor, even 1 lamport fails -> 7031.
+    let err = send(
+        &mut client,
+        &boot.salvor,
+        &[snap_support::vault_withdraw_protocol_treasury_ix(
+            vault_id(),
+            &boot.salvor.pubkey(),
+            &dest,
+            1,
+        )],
+    )
+    .await
+    .expect_err("withdraw at rent floor must fail");
+    expect_custom_at(
+        err,
+        0,
+        ERR_INSUFFICIENT_TREASURY_BALANCE,
+        "withdraw at rent floor",
+    );
+}
+
+/// P1.7 (`GOV-001` — `7014`, `7032`, `7033`): full 2-step `pending_authority`
+/// transfer lifecycle with 72h on-chain timelock and immediate `emergency_pause`.
+#[tokio::test]
+async fn p1_7_vault_two_step_authority_and_timelock_7014_7032_7033() {
+    let new_auth = funded_wallet(LAMPORTS_PER_SOL);
+    let stranger = funded_wallet(LAMPORTS_PER_SOL);
+    let Some(boot) = build_genesis(vec![new_auth.1, stranger.1], Keypair::new(), &scanner_id())
+    else {
+        skip_or_fail!(
+            "required fork fixture ELF(s) missing — run scripts/build_fork_harness.sh for the explicit fork workflow"
+        );
+    };
+    let (mut client, mut boot) = start_with_defaults(boot).await;
+    let new_auth = new_auth.0;
+    let stranger = stranger.0;
+    let config = protocol_config_pda();
+
+    // None pending -> 7033.
+    let err = send(
+        &mut client,
+        &new_auth,
+        &[snap_support::accept_authority_ix(
+            vault_id(),
+            &new_auth.pubkey(),
+        )],
+    )
+    .await
+    .expect_err("accept with none pending must fail");
+    expect_custom_at(
+        err,
+        0,
+        ERR_NO_PENDING_AUTHORITY_TRANSFER,
+        "accept none pending",
+    );
+
+    let err = send(
+        &mut client,
+        &boot.salvor,
+        &[snap_support::cancel_authority_transfer_ix(
+            vault_id(),
+            &boot.salvor.pubkey(),
+        )],
+    )
+    .await
+    .expect_err("cancel with none pending must fail");
+    expect_custom_at(
+        err,
+        0,
+        ERR_NO_PENDING_AUTHORITY_TRANSFER,
+        "cancel none pending",
+    );
+
+    // Default or self -> 7022; wrong signer -> 7000.
+    for (label, target) in [
+        ("default new_authority", Pubkey::default()),
+        ("self new_authority", boot.salvor.pubkey()),
+    ] {
+        let err = send(
+            &mut client,
+            &boot.salvor,
+            &[snap_support::propose_authority_ix(
+                vault_id(),
+                &boot.salvor.pubkey(),
+                &target,
+            )],
+        )
+        .await
+        .expect_err(label);
+        expect_custom_at(err, 0, ERR_INVARIANT_VIOLATION, label);
+    }
+    let err = send(
+        &mut client,
+        &stranger,
+        &[snap_support::propose_authority_ix(
+            vault_id(),
+            &stranger.pubkey(),
+            &new_auth.pubkey(),
+        )],
+    )
+    .await
+    .expect_err("wrong signer propose must fail");
+    expect_custom_at(err, 0, ERR_UNAUTHORIZED, "wrong signer propose");
+
+    // Propose -> pending set with eta = now + 72h.
+    send(
+        &mut client,
+        &boot.salvor,
+        &[snap_support::propose_authority_ix(
+            vault_id(),
+            &boot.salvor.pubkey(),
+            &new_auth.pubkey(),
+        )],
+    )
+    .await
+    .expect("propose_authority must succeed");
+
+    let cfg = grave_vault::state::ProtocolConfig::try_deserialize(
+        &mut &acct(&mut client, &config).await.data[..],
+    )
+    .unwrap();
+    assert_eq!(cfg.pending_authority, new_auth.pubkey());
+
+    // Duplicate propose -> 7032.
+    let err = send(
+        &mut client,
+        &boot.salvor,
+        &[snap_support::propose_authority_ix(
+            vault_id(),
+            &boot.salvor.pubkey(),
+            &stranger.pubkey(),
+        )],
+    )
+    .await
+    .expect_err("duplicate propose must fail");
+    expect_custom_at(err, 0, ERR_AUTHORITY_TRANSFER_PENDING, "duplicate propose");
+
+    // Wrong signer accept -> 7000; early accept by pending -> 7014.
+    let err = send(
+        &mut client,
+        &stranger,
+        &[snap_support::accept_authority_ix(
+            vault_id(),
+            &stranger.pubkey(),
+        )],
+    )
+    .await
+    .expect_err("wrong signer accept must fail");
+    expect_custom_at(err, 0, ERR_UNAUTHORIZED, "wrong signer accept");
+
+    {
+        let ctx = boot._ctx.as_mut().unwrap();
+        let now = snap_support::read_clock_ts(ctx).await;
+        snap_support::advance_clock_seconds(ctx, cfg.pending_authority_eta - now - 1).await;
+        client = ctx.banks_client.clone();
+    }
+    let err = send(
+        &mut client,
+        &new_auth,
+        &[snap_support::accept_authority_ix(
+            vault_id(),
+            &new_auth.pubkey(),
+        )],
+    )
+    .await
+    .expect_err("accept at eta - 1 must fail");
+    expect_custom_at(err, 0, ERR_TIMELOCK_NOT_ELAPSED, "accept at eta - 1");
+
+    // Cancel clears pending state; re-propose and accept at eta.
+    send(
+        &mut client,
+        &boot.salvor,
+        &[snap_support::cancel_authority_transfer_ix(
+            vault_id(),
+            &boot.salvor.pubkey(),
+        )],
+    )
+    .await
+    .expect("cancel must succeed");
+    let cfg_cancelled = grave_vault::state::ProtocolConfig::try_deserialize(
+        &mut &acct(&mut client, &config).await.data[..],
+    )
+    .unwrap();
+    assert_eq!(cfg_cancelled.pending_authority, Pubkey::default());
+    assert_eq!(cfg_cancelled.pending_authority_eta, 0);
+
+    send(
+        &mut client,
+        &boot.salvor,
+        &[snap_support::propose_authority_ix(
+            vault_id(),
+            &boot.salvor.pubkey(),
+            &new_auth.pubkey(),
+        )],
+    )
+    .await
+    .expect("re-propose must succeed");
+    {
+        let ctx = boot._ctx.as_mut().unwrap();
+        snap_support::advance_clock_seconds(ctx, snap_support::TIMELOCK_72H_SECONDS).await;
+        client = ctx.banks_client.clone();
+    }
+    send(
+        &mut client,
+        &new_auth,
+        &[snap_support::accept_authority_ix(
+            vault_id(),
+            &new_auth.pubkey(),
+        )],
+    )
+    .await
+    .expect("accept at eta must succeed");
+    let cfg_final = grave_vault::state::ProtocolConfig::try_deserialize(
+        &mut &acct(&mut client, &config).await.data[..],
+    )
+    .unwrap();
+    assert_eq!(cfg_final.authority, new_auth.pubkey());
+    assert_eq!(cfg_final.pending_authority, Pubkey::default());
+    assert_eq!(cfg_final.pending_authority_eta, 0);
+
+    // Old authority locked out; new authority can emergency_pause immediately.
+    let err = send(
+        &mut client,
+        &boot.salvor,
+        &[pause_ix(&config, &boot.salvor.pubkey(), true)],
+    )
+    .await
+    .expect_err("old authority must be rejected");
+    expect_custom_at(err, 0, ERR_UNAUTHORIZED, "old authority pause");
+
+    send(
+        &mut client,
+        &new_auth,
+        &[pause_ix(&config, &new_auth.pubkey(), true)],
+    )
+    .await
+    .expect("new authority must emergency_pause immediately");
+}
+
+/// P1.7 (`GOV-001` + Mainnet floors): queue/execute/cancel config timelock,
+/// initialize bounds, and authority-transfer stale-proposal invalidation.
+#[tokio::test]
+async fn p1_7_vault_config_timelock_queue_execute_cancel_and_floors() {
+    let new_auth = funded_wallet(LAMPORTS_PER_SOL);
+    let Some(mut boot) = build_genesis(vec![new_auth.1], Keypair::new(), &scanner_id()) else {
+        skip_or_fail!(
+            "required fork fixture ELF(s) missing — run scripts/build_fork_harness.sh for the explicit fork workflow"
+        );
+    };
+    let new_auth = new_auth.0;
+    let config = protocol_config_pda();
+    let payer = boot.salvor.pubkey();
+
+    let init_custom = |slippage: u16, timelock: i64| {
+        let mut data = anchor_disc("initialize").to_vec();
+        data.extend_from_slice(payer.as_ref());
+        data.extend_from_slice(&0u16.to_le_bytes());
+        data.extend_from_slice(&0u16.to_le_bytes());
+        data.extend_from_slice(&0u16.to_le_bytes());
+        data.extend_from_slice(&0u64.to_le_bytes());
+        data.extend_from_slice(&slippage.to_le_bytes());
+        data.extend_from_slice(&u64::MAX.to_le_bytes());
+        data.extend_from_slice(&timelock.to_le_bytes());
+        Instruction::new_with_bytes(
+            vault_id(),
+            &data,
+            vec![
+                AccountMeta::new(config, false),
+                AccountMeta::new(payer, true),
+                AccountMeta::new_readonly(system_program::ID, false),
+                AccountMeta::new(snap_support::protocol_treasury_pda(vault_id()), false),
+            ],
+        )
+    };
+
+    let mut ctx = boot.pt.take().unwrap().start_with_context().await;
+    let slot = snap_support::read_clock_slot(&mut ctx.banks_client).await;
+    ctx.warp_to_slot(slot + 1).expect("warp to usable slot");
+    let mut client = ctx.banks_client.clone();
+
+    // Initialize floor checks.
+    let err = send(&mut client, &boot.salvor, &[init_custom(1_001, 0)])
+        .await
+        .expect_err("slippage > 1_000 must fail");
+    expect_custom_at(err, 0, ERR_SLIPPAGE_EXCEEDED, "init slippage 1_001");
+    let err = send(&mut client, &boot.salvor, &[init_custom(0, 259_199)])
+        .await
+        .expect_err("timelock < 72h must fail");
+    expect_custom_at(err, 0, ERR_INVARIANT_VIOLATION, "init timelock 259_199");
+    let err = send(&mut client, &boot.salvor, &[init_custom(0, 2_592_001)])
+        .await
+        .expect_err("timelock > 30d must fail");
+    expect_custom_at(err, 0, ERR_INVARIANT_VIOLATION, "init timelock 2_592_001");
+
+    // Valid initialize.
+    send(&mut client, &boot.salvor, &[init_custom(0, 0)])
+        .await
+        .expect("valid init must succeed");
+
+    // Queue rejections: all-None (7022), slippage 0/1_001 (7007), timelock out-of-range (7022), wrong signer (7000).
+    let err = send(
+        &mut client,
+        &boot.salvor,
+        &[snap_support::vault_queue_config_update_ix(
+            vault_id(),
+            &payer,
+            &[0u8; 9],
+        )],
+    )
+    .await
+    .expect_err("noop queue must fail");
+    expect_custom_at(err, 0, ERR_INVARIANT_VIOLATION, "noop queue");
+
+    for bad_slip in [0u16, 1_001] {
+        let mut p = vec![0u8; 4]; // 3 shares + priority_fee
+        p.push(1);
+        p.extend_from_slice(&bad_slip.to_le_bytes());
+        p.extend_from_slice(&[0u8; 4]); // dust, timelock, oracle, min_lp_burn
+        let err = send(
+            &mut client,
+            &boot.salvor,
+            &[snap_support::vault_queue_config_update_ix(
+                vault_id(),
+                &payer,
+                &p,
+            )],
+        )
+        .await
+        .expect_err("bad slippage queue must fail");
+        expect_custom_at(err, 0, ERR_SLIPPAGE_EXCEEDED, "bad slippage queue");
+    }
+
+    for bad_tl in [259_199i64, 2_592_001i64] {
+        let mut p = vec![0u8; 6]; // 3 shares + priority_fee + slippage + dust
+        p.push(1);
+        p.extend_from_slice(&bad_tl.to_le_bytes());
+        p.extend_from_slice(&[0u8; 2]); // oracle, min_lp_burn
+        let err = send(
+            &mut client,
+            &boot.salvor,
+            &[snap_support::vault_queue_config_update_ix(
+                vault_id(),
+                &payer,
+                &p,
+            )],
+        )
+        .await
+        .expect_err("bad timelock queue must fail");
+        expect_custom_at(err, 0, ERR_INVARIANT_VIOLATION, "bad timelock queue");
+    }
+
+    let err = send(
+        &mut client,
+        &new_auth,
+        &[snap_support::vault_queue_config_update_ix(
+            vault_id(),
+            &new_auth.pubkey(),
+            &snap_support::vault_min_lp_burn_params(250),
+        )],
+    )
+    .await
+    .expect_err("wrong signer queue must fail");
+    expect_custom_at(err, 0, ERR_UNAUTHORIZED, "wrong signer queue");
+
+    // Valid queue -> duplicate fails -> early execute 7014 -> cancel closes PDA.
+    let pending_pda = snap_support::pending_config_update_pda(vault_id());
+    send(
+        &mut client,
+        &boot.salvor,
+        &[snap_support::vault_queue_config_update_ix(
+            vault_id(),
+            &payer,
+            &snap_support::vault_min_lp_burn_params(250),
+        )],
+    )
+    .await
+    .expect("queue must succeed");
+    assert!(maybe_acct(&mut client, &pending_pda).await.is_some());
+
+    let err = send(
+        &mut client,
+        &boot.salvor,
+        &[snap_support::vault_queue_config_update_ix(
+            vault_id(),
+            &payer,
+            &snap_support::vault_min_lp_burn_params(300),
+        )],
+    )
+    .await
+    .expect_err("duplicate queue must fail");
+    expect_any_failure(err, "duplicate queue init collision");
+
+    snap_support::advance_clock_seconds(&mut ctx, snap_support::TIMELOCK_72H_SECONDS - 1).await;
+    client = ctx.banks_client.clone();
+    let err = send(
+        &mut client,
+        &boot.salvor,
+        &[snap_support::vault_execute_config_update_ix(
+            vault_id(),
+            &payer,
+        )],
+    )
+    .await
+    .expect_err("execute at eta - 1 must fail");
+    expect_custom_at(err, 0, ERR_TIMELOCK_NOT_ELAPSED, "execute at eta - 1");
+
+    send(
+        &mut client,
+        &boot.salvor,
+        &[snap_support::vault_cancel_config_update_ix(
+            vault_id(),
+            &payer,
+        )],
+    )
+    .await
+    .expect("cancel must succeed");
+    assert!(maybe_acct(&mut client, &pending_pda).await.is_none());
+
+    // Re-queue, advance +72h, execute -> applies cleanly and closes PDA.
+    send(
+        &mut client,
+        &boot.salvor,
+        &[snap_support::vault_queue_config_update_ix(
+            vault_id(),
+            &payer,
+            &snap_support::vault_min_lp_burn_params(250),
+        )],
+    )
+    .await
+    .unwrap();
+    snap_support::advance_clock_seconds(&mut ctx, snap_support::TIMELOCK_72H_SECONDS).await;
+    client = ctx.banks_client.clone();
+    send(
+        &mut client,
+        &boot.salvor,
+        &[snap_support::vault_execute_config_update_ix(
+            vault_id(),
+            &payer,
+        )],
+    )
+    .await
+    .expect("execute at eta must succeed");
+    assert!(maybe_acct(&mut client, &pending_pda).await.is_none());
+    let cfg_exec = grave_vault::state::ProtocolConfig::try_deserialize(
+        &mut &acct(&mut client, &config).await.data[..],
+    )
+    .unwrap();
+    assert_eq!(cfg_exec.min_lp_burn_bps, 250);
+
+    // Authority-transfer invalidation: old authority queues update, transfers
+    // authority to new_auth, new_auth cannot execute stale proposal (7000) but
+    // CAN cancel it cleanly.
+    send_signers(
+        &mut client,
+        &boot.salvor,
+        &[&boot.salvor],
+        &[
+            snap_support::vault_queue_config_update_ix(
+                vault_id(),
+                &payer,
+                &snap_support::vault_min_lp_burn_params(500),
+            ),
+            snap_support::propose_authority_ix(vault_id(), &payer, &new_auth.pubkey()),
+        ],
+    )
+    .await
+    .expect("queue + propose must succeed");
+    snap_support::advance_clock_seconds(&mut ctx, snap_support::TIMELOCK_72H_SECONDS).await;
+    client = ctx.banks_client.clone();
+    send(
+        &mut client,
+        &new_auth,
+        &[snap_support::accept_authority_ix(
+            vault_id(),
+            &new_auth.pubkey(),
+        )],
+    )
+    .await
+    .expect("accept authority must succeed");
+    let err = send(
+        &mut client,
+        &new_auth,
+        &[snap_support::vault_execute_config_update_ix(
+            vault_id(),
+            &new_auth.pubkey(),
+        )],
+    )
+    .await
+    .expect_err("stale proposal from prior authority must fail");
+    expect_custom_at(err, 0, ERR_UNAUTHORIZED, "stale proposal execute");
+    send(
+        &mut client,
+        &new_auth,
+        &[snap_support::vault_cancel_config_update_ix(
+            vault_id(),
+            &new_auth.pubkey(),
+        )],
+    )
+    .await
+    .expect("new authority must cancel stale proposal");
+    assert!(maybe_acct(&mut client, &pending_pda).await.is_none());
 }

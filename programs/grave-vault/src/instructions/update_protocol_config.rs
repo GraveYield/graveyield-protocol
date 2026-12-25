@@ -1,27 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// update_protocol_config — governance-authority-gated (`has_one = authority`
-// signer check), immediate. Enforces on-chain:
+// GraveVault timelocked parameter updates (`GOV-001` / P1.7 / OD-4 Option A /
+// DR-015). Replaces the former immediate `update_protocol_config` entrypoint
+// so every sensitive config change must wait `cfg.timelock_seconds.max(72h)`:
 //
-//   * `protocol_share_bps` cannot be raised above PROTOCOL_SHARE_BPS_CEILING.
-//   * Splits (LP / salvor / protocol) must sum to exactly 10_000.
+//   queue_config_update(params)  -> validates fail-fast & creates PendingConfigUpdate PDA
+//   execute_config_update()      -> enforces proposer == authority & now >= eta, applies atomically, closes PDA
+//   cancel_config_update()       -> authority closes PendingConfigUpdate PDA (works even after authority transfer)
 //
-// The 72h timelock is a governance/process commitment (Squads scheduling),
-// not on-chain enforcement; this handler only validates values on apply.
-//
-// PRE-MAINNET-TODO(GOV): pending_authority, pending_authority_eta, and
-// timelock_seconds are write-only reserved state — no instruction reads them
-// and TimelockNotElapsed is never raised | reverts: none | verify: either wire
-// an on-chain timelock or explicitly document these fields as reserved before
-// mainnet (PROTOCOL_SPEC.md D2)
+// `emergency_pause` remains intentionally immediate.
 
 use anchor_lang::prelude::*;
 
-use crate::constants::{BPS_DENOMINATOR, MIN_LP_BURN_BPS_FLOOR, PROTOCOL_SHARE_BPS_CEILING};
+use crate::constants::{
+    BPS_DENOMINATOR, HARD_MAX_SLIPPAGE_BPS, MAX_TIMELOCK_SECONDS, MIN_LP_BURN_BPS_FLOOR,
+    MIN_TIMELOCK_SECONDS, PENDING_CONFIG_UPDATE_SEED, PROTOCOL_CONFIG_SEED,
+    PROTOCOL_SHARE_BPS_CEILING,
+};
 use crate::errors::GraveVaultError;
-use crate::state::ProtocolConfig;
+use crate::state::{PendingConfigUpdate, ProtocolConfig};
 
-#[derive(AnchorSerialize, AnchorDeserialize, Clone)]
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug, PartialEq, Eq, InitSpace)]
 pub struct UpdateProtocolConfigParams {
     pub lp_holder_share_bps: Option<u16>,
     pub salvor_share_bps: Option<u16>,
@@ -38,16 +37,84 @@ pub struct UpdateProtocolConfigParams {
     pub min_lp_burn_bps: Option<u16>,
 }
 
+impl UpdateProtocolConfigParams {
+    pub fn is_noop(&self) -> bool {
+        self.lp_holder_share_bps.is_none()
+            && self.salvor_share_bps.is_none()
+            && self.protocol_share_bps.is_none()
+            && self.max_priority_fee_ceiling_lamports.is_none()
+            && self.max_slippage_bps.is_none()
+            && self.jupiter_dust_threshold_lamports.is_none()
+            && self.timelock_seconds.is_none()
+            && self.snapshot_oracle.is_none()
+            && self.min_lp_burn_bps.is_none()
+    }
+}
+
 #[derive(Accounts)]
-pub struct UpdateProtocolConfig<'info> {
+pub struct QueueConfigUpdate<'info> {
     #[account(
-        mut,
-        seeds = [ProtocolConfig::SEED],
+        seeds = [PROTOCOL_CONFIG_SEED],
         bump = protocol_config.bump,
         has_one = authority @ GraveVaultError::Unauthorized,
     )]
     pub protocol_config: Account<'info, ProtocolConfig>,
 
+    #[account(
+        init,
+        payer = authority,
+        space = 8 + PendingConfigUpdate::INIT_SPACE,
+        seeds = [PENDING_CONFIG_UPDATE_SEED],
+        bump,
+    )]
+    pub pending_config_update: Account<'info, PendingConfigUpdate>,
+
+    #[account(mut)]
+    pub authority: Signer<'info>,
+
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct ExecuteConfigUpdate<'info> {
+    #[account(
+        mut,
+        seeds = [PROTOCOL_CONFIG_SEED],
+        bump = protocol_config.bump,
+        has_one = authority @ GraveVaultError::Unauthorized,
+    )]
+    pub protocol_config: Account<'info, ProtocolConfig>,
+
+    #[account(
+        mut,
+        close = authority,
+        seeds = [PENDING_CONFIG_UPDATE_SEED],
+        bump = pending_config_update.bump,
+    )]
+    pub pending_config_update: Account<'info, PendingConfigUpdate>,
+
+    #[account(mut)]
+    pub authority: Signer<'info>,
+}
+
+#[derive(Accounts)]
+pub struct CancelConfigUpdate<'info> {
+    #[account(
+        seeds = [PROTOCOL_CONFIG_SEED],
+        bump = protocol_config.bump,
+        has_one = authority @ GraveVaultError::Unauthorized,
+    )]
+    pub protocol_config: Account<'info, ProtocolConfig>,
+
+    #[account(
+        mut,
+        close = authority,
+        seeds = [PENDING_CONFIG_UPDATE_SEED],
+        bump = pending_config_update.bump,
+    )]
+    pub pending_config_update: Account<'info, PendingConfigUpdate>,
+
+    #[account(mut)]
     pub authority: Signer<'info>,
 }
 
@@ -71,7 +138,16 @@ pub(crate) fn apply_update(
     require!(total == 10_000, GraveVaultError::InvalidShareSplit);
 
     if let Some(v) = params.max_slippage_bps {
-        require!(v <= 10_000, GraveVaultError::SlippageExceeded);
+        require!(
+            (1..=HARD_MAX_SLIPPAGE_BPS).contains(&v),
+            GraveVaultError::SlippageExceeded
+        );
+    }
+    if let Some(v) = params.timelock_seconds {
+        require!(
+            (MIN_TIMELOCK_SECONDS..=MAX_TIMELOCK_SECONDS).contains(&v),
+            GraveVaultError::InvariantViolation
+        );
     }
     if let Some(v) = params.snapshot_oracle {
         require!(v != Pubkey::default(), GraveVaultError::InvariantViolation);
@@ -109,11 +185,90 @@ pub(crate) fn apply_update(
     Ok(())
 }
 
-pub fn handler(
-    ctx: Context<UpdateProtocolConfig>,
+pub fn queue_config_update(
+    ctx: Context<QueueConfigUpdate>,
     params: UpdateProtocolConfigParams,
 ) -> Result<()> {
-    apply_update(&mut ctx.accounts.protocol_config, &params)
+    require!(!params.is_noop(), GraveVaultError::InvariantViolation);
+    let cfg = &ctx.accounts.protocol_config;
+    let mut preview = (*cfg).clone();
+    apply_update(&mut preview, &params)?;
+
+    let now = Clock::get()?.unix_timestamp;
+    let delay = cfg.timelock_seconds.max(MIN_TIMELOCK_SECONDS);
+    let eta = now
+        .checked_add(delay)
+        .ok_or(GraveVaultError::MathOverflow)?;
+
+    let pending = &mut ctx.accounts.pending_config_update;
+    pending.proposer = ctx.accounts.authority.key();
+    pending.queued_at = now;
+    pending.eta = eta;
+    pending.params = params;
+    pending.bump = ctx.bumps.pending_config_update;
+
+    emit!(ConfigUpdateQueued {
+        proposer: pending.proposer,
+        queued_at: now,
+        eta,
+    });
+
+    Ok(())
+}
+
+pub fn execute_config_update(ctx: Context<ExecuteConfigUpdate>) -> Result<()> {
+    let cfg = &mut ctx.accounts.protocol_config;
+    let pending = &ctx.accounts.pending_config_update;
+
+    // Prevent stale proposals queued by a previous authority from executing
+    // after a 2-step authority transfer.
+    require_keys_eq!(
+        pending.proposer,
+        cfg.authority,
+        GraveVaultError::Unauthorized
+    );
+
+    let now = Clock::get()?.unix_timestamp;
+    require!(now >= pending.eta, GraveVaultError::TimelockNotElapsed);
+
+    apply_update(cfg, &pending.params)?;
+
+    emit!(ConfigUpdateExecuted {
+        authority: cfg.authority,
+        executed_at: now,
+    });
+
+    Ok(())
+}
+
+pub fn cancel_config_update(ctx: Context<CancelConfigUpdate>) -> Result<()> {
+    // Deliberately does NOT check `pending.proposer == cfg.authority` so a
+    // new authority can clean up a stale queued proposal after handover.
+    let now = Clock::get()?.unix_timestamp;
+    emit!(ConfigUpdateCancelled {
+        authority: ctx.accounts.authority.key(),
+        cancelled_at: now,
+    });
+    Ok(())
+}
+
+#[event]
+pub struct ConfigUpdateQueued {
+    pub proposer: Pubkey,
+    pub queued_at: i64,
+    pub eta: i64,
+}
+
+#[event]
+pub struct ConfigUpdateExecuted {
+    pub authority: Pubkey,
+    pub executed_at: i64,
+}
+
+#[event]
+pub struct ConfigUpdateCancelled {
+    pub authority: Pubkey,
+    pub cancelled_at: i64,
 }
 
 #[cfg(test)]
@@ -131,7 +286,7 @@ mod tests {
             max_priority_fee_ceiling_lamports: 1_000_000_000,
             max_slippage_bps: 300,
             jupiter_dust_threshold_lamports: 666_666,
-            timelock_seconds: 72 * 60 * 60,
+            timelock_seconds: MIN_TIMELOCK_SECONDS,
             emergency_paused: false,
             bump: 255,
             snapshot_oracle: Pubkey::new_unique(),
@@ -192,5 +347,42 @@ mod tests {
             apply_update(&mut cfg, &p).unwrap();
             assert_eq!(cfg.min_lp_burn_bps, valid);
         }
+    }
+
+    #[test]
+    fn p1_7_slippage_and_timelock_bounds_enforced() {
+        let mut cfg = base_cfg();
+        let mut p = empty_params();
+        assert!(p.is_noop());
+
+        p.max_slippage_bps = Some(0);
+        assert!(!p.is_noop());
+        assert_eq!(
+            apply_update(&mut cfg, &p).unwrap_err(),
+            GraveVaultError::SlippageExceeded.into()
+        );
+        p.max_slippage_bps = Some(HARD_MAX_SLIPPAGE_BPS + 1);
+        assert_eq!(
+            apply_update(&mut cfg, &p).unwrap_err(),
+            GraveVaultError::SlippageExceeded.into()
+        );
+        p.max_slippage_bps = Some(HARD_MAX_SLIPPAGE_BPS);
+        apply_update(&mut cfg, &p).unwrap();
+        assert_eq!(cfg.max_slippage_bps, HARD_MAX_SLIPPAGE_BPS);
+
+        let mut p2 = empty_params();
+        p2.timelock_seconds = Some(MIN_TIMELOCK_SECONDS - 1);
+        assert_eq!(
+            apply_update(&mut cfg, &p2).unwrap_err(),
+            GraveVaultError::InvariantViolation.into()
+        );
+        p2.timelock_seconds = Some(MAX_TIMELOCK_SECONDS + 1);
+        assert_eq!(
+            apply_update(&mut cfg, &p2).unwrap_err(),
+            GraveVaultError::InvariantViolation.into()
+        );
+        p2.timelock_seconds = Some(MAX_TIMELOCK_SECONDS);
+        apply_update(&mut cfg, &p2).unwrap();
+        assert_eq!(cfg.timelock_seconds, MAX_TIMELOCK_SECONDS);
     }
 }

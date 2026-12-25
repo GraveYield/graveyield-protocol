@@ -60,6 +60,15 @@ pub struct Initialize<'info> {
     pub payer: Signer<'info>,
 
     pub system_program: Program<'info, System>,
+
+    /// P1.7 (`OBS-04`): pre-seeded with the 0-byte rent-exempt minimum so
+    /// small first salvages never revert with `InsufficientFundsForRent`.
+    #[account(
+        mut,
+        seeds = [PROTOCOL_TREASURY_SEED],
+        bump,
+    )]
+    pub protocol_treasury: SystemAccount<'info>,
 }
 
 pub fn handler(ctx: Context<Initialize>, params: InitializeParams) -> Result<()> {
@@ -112,6 +121,10 @@ pub fn handler(ctx: Context<Initialize>, params: InitializeParams) -> Result<()>
     } else {
         params.max_slippage_bps
     };
+    require!(
+        cfg.max_slippage_bps <= HARD_MAX_SLIPPAGE_BPS,
+        GraveVaultError::SlippageExceeded
+    );
     cfg.jupiter_dust_threshold_lamports = if params.jupiter_dust_threshold_lamports == 0 {
         DEFAULT_JUPITER_DUST_THRESHOLD_LAMPORTS
     } else {
@@ -122,15 +135,40 @@ pub fn handler(ctx: Context<Initialize>, params: InitializeParams) -> Result<()>
     } else {
         params.timelock_seconds
     };
+    require!(
+        cfg.timelock_seconds >= MIN_TIMELOCK_SECONDS
+            && cfg.timelock_seconds <= MAX_TIMELOCK_SECONDS,
+        GraveVaultError::InvariantViolation
+    );
 
     cfg.emergency_paused = false;
     cfg.bump = ctx.bumps.protocol_config;
     // P1.3: default snapshot_oracle to initial authority (mirrors GraveScanner
-    // oracle bootstrap; rotatable via `update_protocol_config`) and set the
+    // oracle bootstrap; rotatable via timelocked config update) and set the
     // canonical 1.00% minimum LP burn floor.
     cfg.snapshot_oracle = params.authority;
     cfg.min_lp_burn_bps = DEFAULT_MIN_LP_BURN_BPS;
     cfg._reserved = [0u8; 62];
+
+    // P1.7 (`OBS-04`): pre-seed `protocol_treasury` with the 0-byte rent-exempt
+    // minimum (top up deficit only, safe even if pre-dusted by a third party).
+    let rent_min = Rent::get()?.minimum_balance(0);
+    let current = ctx.accounts.protocol_treasury.lamports();
+    if current < rent_min {
+        let deficit = rent_min
+            .checked_sub(current)
+            .ok_or(GraveVaultError::MathOverflow)?;
+        anchor_lang::system_program::transfer(
+            CpiContext::new(
+                ctx.accounts.system_program.key(),
+                anchor_lang::system_program::Transfer {
+                    from: ctx.accounts.payer.to_account_info(),
+                    to: ctx.accounts.protocol_treasury.to_account_info(),
+                },
+            ),
+            deficit,
+        )?;
+    }
 
     Ok(())
 }

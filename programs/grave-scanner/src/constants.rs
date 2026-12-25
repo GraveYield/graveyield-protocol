@@ -96,11 +96,27 @@ pub const MIN_ANCHOR_STALENESS_SECONDS: u64 =
 )]
 pub const ELIGIBILITY_CERT_TTL_SECONDS: i64 = DEFAULT_CERT_TTL_SECONDS;
 
+/// Default timelock for parameter changes & authority transfers (72 hours).
+pub const DEFAULT_TIMELOCK_SECONDS: i64 = 72 * 60 * 60;
+
+/// Minimum on-chain timelock delay (72 hours = 259,200 seconds; Charter #7).
+pub const MIN_TIMELOCK_SECONDS: i64 = DEFAULT_TIMELOCK_SECONDS;
+
+/// Maximum on-chain timelock delay (30 days = 2,592,000 seconds).
+pub const MAX_TIMELOCK_SECONDS: i64 = 30 * 24 * 60 * 60;
+
+/// Mainnet program-level floors (`GY-M1-SPEC-001` §9 / P1.7 / DR-015).
+pub const MIN_INACTIVITY_SECONDS: u64 = DEFAULT_INACTIVITY_SECONDS; // 90 days
+pub const MIN_PRICE_COLLAPSE_BPS: u16 = DEFAULT_PRICE_COLLAPSE_BPS; // 99.00%
+pub const MIN_TVL_LAMPORTS_FLOOR: u64 = DEFAULT_MIN_TVL_LAMPORTS; // 0.5 SOL
+pub const MIN_LP_BURN_DUST_THRESHOLD: u64 = DEFAULT_LP_BURN_DUST_THRESHOLD; // 1_000 raw LP
+
 // =================================================================
 // PDA seeds.
 // =================================================================
 
 pub const PROTOCOL_CONFIG_SEED: &[u8] = b"protocol_config";
+pub const PENDING_CONFIG_UPDATE_SEED: &[u8] = b"pending_config_update";
 pub const ELIGIBILITY_ANCHOR_SEED: &[u8] = b"eligibility_anchor";
 pub const ELIGIBILITY_CERT_SEED: &[u8] = b"eligibility_cert";
 pub const LAUNCH_PRICE_SEED: &[u8] = b"launch_price";

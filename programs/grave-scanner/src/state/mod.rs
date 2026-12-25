@@ -38,9 +38,11 @@
 pub mod eligibility_anchor;
 pub mod eligibility_cert;
 pub mod launch_price;
+pub mod pending_config_update;
 pub mod protocol_config;
 
 pub use eligibility_anchor::*;
 pub use eligibility_cert::*;
 pub use launch_price::*;
+pub use pending_config_update::*;
 pub use protocol_config::*;

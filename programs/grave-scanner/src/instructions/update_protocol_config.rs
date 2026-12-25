@@ -1,100 +1,191 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// update_protocol_config — governance-authority-gated (`has_one = authority`),
-// immediate; no on-chain timelock (Squads buffer = process commitment only).
+// GraveScanner timelocked parameter updates with Mainnet program-level floors
+// (`GOV-001` / `GY-M1-SPEC-001` §9 / P1.7 / OD-4 Option A / DR-015).
 
 use anchor_lang::prelude::*;
 
-use crate::constants::{MIN_ANCHOR_STALENESS_SECONDS, MIN_CERT_TTL_SECONDS};
+use crate::constants::{
+    MAX_TIMELOCK_SECONDS, MIN_ANCHOR_STALENESS_SECONDS, MIN_CERT_TTL_SECONDS,
+    MIN_INACTIVITY_SECONDS, MIN_LP_BURN_DUST_THRESHOLD, MIN_PRICE_COLLAPSE_BPS,
+    MIN_TIMELOCK_SECONDS, MIN_TVL_LAMPORTS_FLOOR, PENDING_CONFIG_UPDATE_SEED, PROTOCOL_CONFIG_SEED,
+};
 use crate::errors::GraveScannerError;
-use crate::state::ProtocolConfig;
+use crate::state::{PendingConfigUpdate, ProtocolConfig};
 
-#[derive(AnchorSerialize, AnchorDeserialize, Clone)]
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug, PartialEq, Eq, InitSpace)]
 pub struct UpdateProtocolConfigParams {
     pub inactivity_seconds: Option<u64>,
     pub price_collapse_bps: Option<u16>,
     pub min_tvl_lamports: Option<u64>,
     pub anchor_staleness_seconds: Option<u64>,
-    /// LP-supply dust threshold for Criterion 4 ("LP not burned"). Pools
-    /// with `lp_supply <= lp_burn_dust_threshold` are treated as burned.
-    /// Governance-tunable to match dust outcomes seen on mainnet.
     pub lp_burn_dust_threshold: Option<u64>,
-    /// EligibilityCert TTL in seconds. Floor: `MIN_CERT_TTL_SECONDS` (600).
-    /// Any value below the floor reverts with `CertTtlBelowMinimum`.
     pub cert_ttl_seconds: Option<i64>,
-    /// Rotate the Criterion 1 activity oracle (public key whose Ed25519
-    /// signatures authorize last-swap attestations). Authority-gated.
     pub activity_oracle: Option<Pubkey>,
-    /// Rotate the Criterion 2 launch-price oracle (public key whose
-    /// Ed25519 signatures authorize launch-price attestations, spec D9).
-    /// Authority-gated. Rotation does NOT affect already-recorded
-    /// LaunchPrice PDAs (init-once).
     pub launch_price_oracle: Option<Pubkey>,
+    /// On-chain timelock window (`MIN_TIMELOCK_SECONDS..=MAX_TIMELOCK_SECONDS`).
+    pub timelock_seconds: Option<i64>,
+}
+
+impl UpdateProtocolConfigParams {
+    pub fn is_noop(&self) -> bool {
+        self.inactivity_seconds.is_none()
+            && self.price_collapse_bps.is_none()
+            && self.min_tvl_lamports.is_none()
+            && self.anchor_staleness_seconds.is_none()
+            && self.lp_burn_dust_threshold.is_none()
+            && self.cert_ttl_seconds.is_none()
+            && self.activity_oracle.is_none()
+            && self.launch_price_oracle.is_none()
+            && self.timelock_seconds.is_none()
+    }
 }
 
 #[derive(Accounts)]
-pub struct UpdateProtocolConfig<'info> {
+pub struct QueueConfigUpdate<'info> {
     #[account(
-        mut,
-        seeds = [ProtocolConfig::SEED],
+        seeds = [PROTOCOL_CONFIG_SEED],
         bump = protocol_config.bump,
         has_one = authority @ GraveScannerError::Unauthorized,
     )]
     pub protocol_config: Account<'info, ProtocolConfig>,
 
+    #[account(
+        init,
+        payer = authority,
+        space = 8 + PendingConfigUpdate::INIT_SPACE,
+        seeds = [PENDING_CONFIG_UPDATE_SEED],
+        bump,
+    )]
+    pub pending_config_update: Account<'info, PendingConfigUpdate>,
+
+    #[account(mut)]
+    pub authority: Signer<'info>,
+
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct ExecuteConfigUpdate<'info> {
+    #[account(
+        mut,
+        seeds = [PROTOCOL_CONFIG_SEED],
+        bump = protocol_config.bump,
+        has_one = authority @ GraveScannerError::Unauthorized,
+    )]
+    pub protocol_config: Account<'info, ProtocolConfig>,
+
+    #[account(
+        mut,
+        close = authority,
+        seeds = [PENDING_CONFIG_UPDATE_SEED],
+        bump = pending_config_update.bump,
+    )]
+    pub pending_config_update: Account<'info, PendingConfigUpdate>,
+
+    #[account(mut)]
     pub authority: Signer<'info>,
 }
 
-pub fn handler(
-    ctx: Context<UpdateProtocolConfig>,
-    params: UpdateProtocolConfigParams,
-) -> Result<()> {
-    apply_config_update(&mut ctx.accounts.protocol_config, &params)
+#[derive(Accounts)]
+pub struct CancelConfigUpdate<'info> {
+    #[account(
+        seeds = [PROTOCOL_CONFIG_SEED],
+        bump = protocol_config.bump,
+        has_one = authority @ GraveScannerError::Unauthorized,
+    )]
+    pub protocol_config: Account<'info, ProtocolConfig>,
+
+    #[account(
+        mut,
+        close = authority,
+        seeds = [PENDING_CONFIG_UPDATE_SEED],
+        bump = pending_config_update.bump,
+    )]
+    pub pending_config_update: Account<'info, PendingConfigUpdate>,
+
+    #[account(mut)]
+    pub authority: Signer<'info>,
 }
 
-/// The handler's validation + assignment logic, extracted verbatim so the
-/// config bounds are testable at the handler level without an Anchor
-/// account context (P5-03 remediation layer 1 — the register explicitly
-/// distinguishes these host tests from the Anchor instruction/context-level
-/// coverage, which the fork harness drives against the real BPF). Pure code
-/// motion: the instruction path is byte-for-byte the same logic, and the
-/// instruction-level behavior stays pinned by the fork suites.
+/// Atomic validate-then-apply enforcing all Mainnet program-level threshold
+/// floors and bounds before mutating any field of `cfg`.
 pub(crate) fn apply_config_update(
     cfg: &mut ProtocolConfig,
     params: &UpdateProtocolConfigParams,
 ) -> Result<()> {
     if let Some(v) = params.inactivity_seconds {
+        require!(
+            v >= MIN_INACTIVITY_SECONDS,
+            GraveScannerError::InvariantViolation
+        );
+    }
+    if let Some(v) = params.price_collapse_bps {
+        require!(
+            (MIN_PRICE_COLLAPSE_BPS..=10_000).contains(&v),
+            GraveScannerError::InvariantViolation
+        );
+    }
+    if let Some(v) = params.min_tvl_lamports {
+        require!(
+            v >= MIN_TVL_LAMPORTS_FLOOR,
+            GraveScannerError::InvariantViolation
+        );
+    }
+    if let Some(v) = params.anchor_staleness_seconds {
+        require!(
+            v >= MIN_ANCHOR_STALENESS_SECONDS,
+            GraveScannerError::InvariantViolation
+        );
+    }
+    if let Some(v) = params.lp_burn_dust_threshold {
+        require!(
+            v >= MIN_LP_BURN_DUST_THRESHOLD,
+            GraveScannerError::InvariantViolation
+        );
+    }
+    if let Some(v) = params.cert_ttl_seconds {
+        require!(
+            v >= MIN_CERT_TTL_SECONDS,
+            GraveScannerError::CertTtlBelowMinimum
+        );
+    }
+    if let Some(v) = params.activity_oracle {
+        require!(
+            v != Pubkey::default(),
+            GraveScannerError::InvariantViolation
+        );
+    }
+    if let Some(v) = params.launch_price_oracle {
+        require!(
+            v != Pubkey::default(),
+            GraveScannerError::InvariantViolation
+        );
+    }
+    if let Some(v) = params.timelock_seconds {
+        require!(
+            (MIN_TIMELOCK_SECONDS..=MAX_TIMELOCK_SECONDS).contains(&v),
+            GraveScannerError::InvariantViolation
+        );
+    }
+
+    // All checks passed — apply atomically.
+    if let Some(v) = params.inactivity_seconds {
         cfg.inactivity_seconds = v;
     }
     if let Some(v) = params.price_collapse_bps {
-        require!(v <= 10_000, GraveScannerError::InvariantViolation);
         cfg.price_collapse_bps = v;
     }
     if let Some(v) = params.min_tvl_lamports {
         cfg.min_tvl_lamports = v;
     }
     if let Some(v) = params.anchor_staleness_seconds {
-        // Hardcoded floor: governance cannot shrink the sweep window below
-        // MIN_ANCHOR_STALENESS_SECONDS (3 epochs / 6 days). A window that
-        // short would let the permissionless `sweep_stale_anchor` close
-        // anchors before the Phase 2 confirmation gap can elapse. Raising
-        // the floor requires a program upgrade, not a config update.
-        require!(
-            v >= MIN_ANCHOR_STALENESS_SECONDS,
-            GraveScannerError::InvariantViolation
-        );
         cfg.anchor_staleness_seconds = v;
     }
     if let Some(v) = params.lp_burn_dust_threshold {
         cfg.lp_burn_dust_threshold = v;
     }
     if let Some(v) = params.cert_ttl_seconds {
-        // Hardcoded floor: governance cannot push cert_ttl below 600s.
-        // Raising the floor requires a program upgrade.
-        require!(
-            v >= MIN_CERT_TTL_SECONDS,
-            GraveScannerError::CertTtlBelowMinimum
-        );
         cfg.cert_ttl_seconds = v;
     }
     if let Some(v) = params.activity_oracle {
@@ -103,8 +194,93 @@ pub(crate) fn apply_config_update(
     if let Some(v) = params.launch_price_oracle {
         cfg.launch_price_oracle = v;
     }
+    if let Some(v) = params.timelock_seconds {
+        cfg.timelock_seconds = v;
+    }
 
     Ok(())
+}
+
+pub fn queue_config_update(
+    ctx: Context<QueueConfigUpdate>,
+    params: UpdateProtocolConfigParams,
+) -> Result<()> {
+    require!(!params.is_noop(), GraveScannerError::InvariantViolation);
+    let cfg = &ctx.accounts.protocol_config;
+    let mut preview = (*cfg).clone();
+    apply_config_update(&mut preview, &params)?;
+
+    let now = Clock::get()?.unix_timestamp;
+    let delay = cfg.timelock_seconds.max(MIN_TIMELOCK_SECONDS);
+    let eta = now
+        .checked_add(delay)
+        .ok_or(GraveScannerError::MathOverflow)?;
+
+    let pending = &mut ctx.accounts.pending_config_update;
+    pending.proposer = ctx.accounts.authority.key();
+    pending.queued_at = now;
+    pending.eta = eta;
+    pending.params = params;
+    pending.bump = ctx.bumps.pending_config_update;
+
+    emit!(ConfigUpdateQueued {
+        proposer: pending.proposer,
+        queued_at: now,
+        eta,
+    });
+
+    Ok(())
+}
+
+pub fn execute_config_update(ctx: Context<ExecuteConfigUpdate>) -> Result<()> {
+    let cfg = &mut ctx.accounts.protocol_config;
+    let pending = &ctx.accounts.pending_config_update;
+
+    require_keys_eq!(
+        pending.proposer,
+        cfg.authority,
+        GraveScannerError::Unauthorized
+    );
+
+    let now = Clock::get()?.unix_timestamp;
+    require!(now >= pending.eta, GraveScannerError::TimelockNotElapsed);
+
+    apply_config_update(cfg, &pending.params)?;
+
+    emit!(ConfigUpdateExecuted {
+        authority: cfg.authority,
+        executed_at: now,
+    });
+
+    Ok(())
+}
+
+pub fn cancel_config_update(ctx: Context<CancelConfigUpdate>) -> Result<()> {
+    let now = Clock::get()?.unix_timestamp;
+    emit!(ConfigUpdateCancelled {
+        authority: ctx.accounts.authority.key(),
+        cancelled_at: now,
+    });
+    Ok(())
+}
+
+#[event]
+pub struct ConfigUpdateQueued {
+    pub proposer: Pubkey,
+    pub queued_at: i64,
+    pub eta: i64,
+}
+
+#[event]
+pub struct ConfigUpdateExecuted {
+    pub authority: Pubkey,
+    pub executed_at: i64,
+}
+
+#[event]
+pub struct ConfigUpdateCancelled {
+    pub authority: Pubkey,
+    pub cancelled_at: i64,
 }
 
 #[cfg(test)]
@@ -113,8 +289,6 @@ mod tests {
     use crate::constants::{DEFAULT_ANCHOR_STALENESS_SECONDS, DEFAULT_PRICE_COLLAPSE_BPS};
     use anchor_lang::error::Error as AnchorError;
 
-    /// On-chain code of an Anchor custom error (e.g. 6006), for asserting
-    /// the documented codes rather than Rust variant identity.
     fn code_of(err: &AnchorError) -> u32 {
         match err {
             AnchorError::AnchorError(ae) => ae.error_code_number,
@@ -122,43 +296,40 @@ mod tests {
         }
     }
 
-    /// A config in the same shape `initialize` leaves behind when the fork
-    /// harness boots it (explicit values, default staleness).
     fn base_config() -> ProtocolConfig {
         ProtocolConfig {
             authority: Pubkey::new_unique(),
             pending_authority: Pubkey::default(),
             pending_authority_eta: 0,
-            inactivity_seconds: 90 * 24 * 60 * 60,
-            price_collapse_bps: 5_000,
-            min_tvl_lamports: 1,
+            inactivity_seconds: MIN_INACTIVITY_SECONDS,
+            price_collapse_bps: MIN_PRICE_COLLAPSE_BPS,
+            min_tvl_lamports: MIN_TVL_LAMPORTS_FLOOR,
             anchor_staleness_seconds: DEFAULT_ANCHOR_STALENESS_SECONDS,
-            lp_burn_dust_threshold: 1_000,
+            lp_burn_dust_threshold: MIN_LP_BURN_DUST_THRESHOLD,
             cert_ttl_seconds: 3_600,
             paused: false,
             activity_oracle: Pubkey::new_unique(),
             launch_price_oracle: Pubkey::new_unique(),
             bump: 255,
-            _reserved: [0u8; 64],
+            timelock_seconds: MIN_TIMELOCK_SECONDS,
+            _reserved: [0u8; 56],
         }
     }
 
-    fn params(price_collapse_bps: Option<u16>) -> UpdateProtocolConfigParams {
+    fn empty_params() -> UpdateProtocolConfigParams {
         UpdateProtocolConfigParams {
             inactivity_seconds: None,
-            price_collapse_bps,
+            price_collapse_bps: None,
             min_tvl_lamports: None,
             anchor_staleness_seconds: None,
             lp_burn_dust_threshold: None,
             cert_ttl_seconds: None,
             activity_oracle: None,
             launch_price_oracle: None,
+            timelock_seconds: None,
         }
     }
 
-    /// Field-by-field no-mutation assertion: a rejected update must leave
-    /// every config field exactly as it was (on-chain the transaction
-    /// revert provides the same guarantee atomically).
     fn assert_unchanged(cfg: &ProtocolConfig, before: &ProtocolConfig) {
         assert_eq!(cfg.authority, before.authority);
         assert_eq!(cfg.pending_authority, before.pending_authority);
@@ -176,173 +347,116 @@ mod tests {
         assert_eq!(cfg.activity_oracle, before.activity_oracle);
         assert_eq!(cfg.launch_price_oracle, before.launch_price_oracle);
         assert_eq!(cfg.bump, before.bump);
+        assert_eq!(cfg.timelock_seconds, before.timelock_seconds);
         assert_eq!(cfg._reserved, before._reserved);
     }
 
     #[test]
-    fn price_collapse_bps_within_bound_is_applied() {
-        let mut cfg = base_config();
-        apply_config_update(&mut cfg, &params(Some(9_900)))
-            .expect("a typical in-bound value must apply");
-        assert_eq!(cfg.price_collapse_bps, 9_900);
-    }
-
-    #[test]
-    fn price_collapse_bps_boundary_10_000_is_accepted() {
-        // The bound is inclusive: 10_000 bps = 100% collapse is the exact
-        // documented edge of the Criterion 2 domain.
-        let mut cfg = base_config();
-        apply_config_update(&mut cfg, &params(Some(10_000)))
-            .expect("the 10_000 boundary value must be accepted");
-        assert_eq!(cfg.price_collapse_bps, 10_000);
-    }
-
-    #[test]
-    fn price_collapse_bps_above_10_000_reverts_6006_without_mutation() {
+    fn p1_7_mainnet_floors_and_atomicity_enforced() {
         let mut cfg = base_config();
         let before = cfg.clone();
-        let err = apply_config_update(&mut cfg, &params(Some(10_001)))
-            .expect_err("price_collapse_bps > 10_000 must revert 6006");
-        assert_eq!(code_of(&err), 6006, "bound violation is InvariantViolation");
-        // Refused first: the rejected single-field update leaves EVERY
-        // field untouched (on-chain the transaction revert provides the
-        // same guarantee atomically; the fork suite asserts it at the
-        // account level).
-        assert_unchanged(&cfg, &before);
-    }
 
-    #[test]
-    fn staleness_window_below_floor_reverts_6006_and_boundary_applies() {
-        let mut cfg = base_config();
-        let before = cfg.clone();
-        let mut p = params(None);
-        p.anchor_staleness_seconds = Some(crate::constants::MIN_ANCHOR_STALENESS_SECONDS - 1);
-        let err = apply_config_update(&mut cfg, &p)
-            .expect_err("a sub-floor sweep window must revert 6006");
-        assert_eq!(
-            code_of(&err),
-            6006,
-            "sub-floor window is InvariantViolation"
-        );
-        assert_unchanged(&cfg, &before);
+        let bad_cases = vec![
+            {
+                let mut p = empty_params();
+                p.inactivity_seconds = Some(MIN_INACTIVITY_SECONDS - 1);
+                (p, 6006)
+            },
+            {
+                let mut p = empty_params();
+                p.price_collapse_bps = Some(MIN_PRICE_COLLAPSE_BPS - 1);
+                (p, 6006)
+            },
+            {
+                let mut p = empty_params();
+                p.price_collapse_bps = Some(10_001);
+                (p, 6006)
+            },
+            {
+                let mut p = empty_params();
+                p.min_tvl_lamports = Some(MIN_TVL_LAMPORTS_FLOOR - 1);
+                (p, 6006)
+            },
+            {
+                let mut p = empty_params();
+                p.anchor_staleness_seconds = Some(MIN_ANCHOR_STALENESS_SECONDS - 1);
+                (p, 6006)
+            },
+            {
+                let mut p = empty_params();
+                p.lp_burn_dust_threshold = Some(MIN_LP_BURN_DUST_THRESHOLD - 1);
+                (p, 6006)
+            },
+            {
+                let mut p = empty_params();
+                p.cert_ttl_seconds = Some(MIN_CERT_TTL_SECONDS - 1);
+                (p, 6019)
+            },
+            {
+                let mut p = empty_params();
+                p.activity_oracle = Some(Pubkey::default());
+                (p, 6006)
+            },
+            {
+                let mut p = empty_params();
+                p.launch_price_oracle = Some(Pubkey::default());
+                (p, 6006)
+            },
+            {
+                let mut p = empty_params();
+                p.timelock_seconds = Some(MIN_TIMELOCK_SECONDS - 1);
+                (p, 6006)
+            },
+            {
+                let mut p = empty_params();
+                p.timelock_seconds = Some(MAX_TIMELOCK_SECONDS + 1);
+                (p, 6006)
+            },
+            // Atomic validate-then-apply: earlier valid field MUST NOT mutate on later error.
+            {
+                let mut p = empty_params();
+                p.inactivity_seconds = Some(MIN_INACTIVITY_SECONDS + 100);
+                p.cert_ttl_seconds = Some(599);
+                (p, 6019)
+            },
+        ];
 
-        let mut p = params(None);
-        p.anchor_staleness_seconds = Some(crate::constants::MIN_ANCHOR_STALENESS_SECONDS);
-        apply_config_update(&mut cfg, &p).expect("exactly the floor must be accepted");
-        assert_eq!(
-            cfg.anchor_staleness_seconds,
-            crate::constants::MIN_ANCHOR_STALENESS_SECONDS
-        );
-    }
+        for (p, want) in bad_cases {
+            let err = apply_config_update(&mut cfg, &p).expect_err("invalid update must fail");
+            assert_eq!(code_of(&err), want);
+            assert_unchanged(&cfg, &before);
+        }
 
-    #[test]
-    fn cert_ttl_below_floor_reverts_6019_and_boundary_applies() {
-        let mut cfg = base_config();
-        let before = cfg.clone();
-        let mut p = params(None);
-        p.cert_ttl_seconds = Some(599);
-        let err = apply_config_update(&mut cfg, &p).expect_err("a 599s cert TTL must revert 6019");
-        assert_eq!(code_of(&err), 6019, "sub-floor TTL is CertTtlBelowMinimum");
-        assert_unchanged(&cfg, &before);
-
-        let mut p = params(None);
-        p.cert_ttl_seconds = Some(600);
-        apply_config_update(&mut cfg, &p).expect("exactly the 600s floor must be accepted");
-        assert_eq!(cfg.cert_ttl_seconds, 600);
-    }
-
-    #[test]
-    fn scalar_and_oracle_fields_apply_without_bounds() {
-        // inactivity, min TVL, dust threshold and the two oracle keys are
-        // governance-authority values with no numeric bound in the handler
-        // — a valid multi-field update applies every field.
-        let mut cfg = base_config();
+        // Valid boundary update applies cleanly.
         let activity = Pubkey::new_unique();
         let launch_price = Pubkey::new_unique();
-        let p = UpdateProtocolConfigParams {
-            inactivity_seconds: Some(1),
+        let ok = UpdateProtocolConfigParams {
+            inactivity_seconds: Some(MIN_INACTIVITY_SECONDS + 1),
             price_collapse_bps: Some(DEFAULT_PRICE_COLLAPSE_BPS),
-            min_tvl_lamports: Some(42),
-            anchor_staleness_seconds: None,
-            lp_burn_dust_threshold: Some(7),
-            cert_ttl_seconds: None,
+            min_tvl_lamports: Some(MIN_TVL_LAMPORTS_FLOOR),
+            anchor_staleness_seconds: Some(MIN_ANCHOR_STALENESS_SECONDS),
+            lp_burn_dust_threshold: Some(MIN_LP_BURN_DUST_THRESHOLD),
+            cert_ttl_seconds: Some(MIN_CERT_TTL_SECONDS),
             activity_oracle: Some(activity),
             launch_price_oracle: Some(launch_price),
+            timelock_seconds: Some(MAX_TIMELOCK_SECONDS),
         };
-        apply_config_update(&mut cfg, &p).expect("a fully valid update must apply");
-        assert_eq!(cfg.inactivity_seconds, 1);
+        apply_config_update(&mut cfg, &ok).expect("valid boundaries must apply");
+        assert_eq!(cfg.inactivity_seconds, MIN_INACTIVITY_SECONDS + 1);
         assert_eq!(cfg.price_collapse_bps, DEFAULT_PRICE_COLLAPSE_BPS);
-        assert_eq!(cfg.min_tvl_lamports, 42);
-        assert_eq!(cfg.lp_burn_dust_threshold, 7);
+        assert_eq!(cfg.min_tvl_lamports, MIN_TVL_LAMPORTS_FLOOR);
+        assert_eq!(cfg.anchor_staleness_seconds, MIN_ANCHOR_STALENESS_SECONDS);
+        assert_eq!(cfg.lp_burn_dust_threshold, MIN_LP_BURN_DUST_THRESHOLD);
+        assert_eq!(cfg.cert_ttl_seconds, MIN_CERT_TTL_SECONDS);
         assert_eq!(cfg.activity_oracle, activity);
         assert_eq!(cfg.launch_price_oracle, launch_price);
-    }
-
-    /// Closeout hardening (2026-11-02): a MULTI-field update where a later
-    /// invalid field follows earlier valid assignments. This pins the
-    /// documented distinction between three layers.
-    ///
-    /// Name note (pre-merge review clarification): "partial assign ..."
-    /// is the operative term — the HOST handler assigns field-by-field and
-    /// RETURNS the error; it never reverts (only the on-chain transaction
-    /// revert discards the tentative writes). The name deliberately avoids
-    /// the word "reverts" so the host semantics are not misread as
-    /// transaction semantics.
-    ///
-    /// In-memory handler behavior: `apply_config_update` validates and
-    /// assigns field-by-field, so after a later rejection the earlier VALID
-    /// assignments are still visible in the struct (partial application is
-    /// the handler's real semantics).
-    ///
-    /// On-chain transaction atomicity: Anchor only re-serializes the
-    /// account after the handler returns `Ok`, so the tentative writes are
-    /// discarded by the transaction revert; the on-chain account keeps its
-    /// exact pre-call state.
-    ///
-    /// Account-level preservation is asserted by the fork suite
-    /// (`scanner_config_bounds_reject_and_preserve_state`), which runs the
-    /// real BPF against a real account.
-    ///
-    /// This test intentionally does NOT pretend the handler is a
-    /// transaction; it locks the actual field-by-field semantics so a
-    /// future refactor that silently changes validation order or
-    /// partial-application behavior is caught.
-    #[test]
-    fn multi_field_partial_assign_returns_6019_after_earlier_valid_assignments() {
-        let mut cfg = base_config();
-        let before = cfg.clone();
-        let mut p = params(None);
-        // Earlier fields: one unbounded scalar (assigned first) and one
-        // valid bounded value — both assignments execute before the
-        // failure point.
-        p.inactivity_seconds = Some(1);
-        p.price_collapse_bps = Some(9_900);
-        // A later invalid field: sub-floor cert TTL returns 6019.
-        p.cert_ttl_seconds = Some(599);
-        let err = apply_config_update(&mut cfg, &p)
-            .expect_err("the later invalid field must return 6019");
-        assert_eq!(
-            code_of(&err),
-            6019,
-            "sub-floor cert TTL is CertTtlBelowMinimum"
-        );
-        // In-memory: the earlier valid assignments ARE visible — the
-        // handler is not a transaction (on-chain the revert discards these
-        // tentative writes; the fork test pins the account-level result).
-        assert_eq!(cfg.inactivity_seconds, 1);
-        assert_eq!(cfg.price_collapse_bps, 9_900);
-        // The rejected field itself was never assigned...
-        assert_eq!(cfg.cert_ttl_seconds, before.cert_ttl_seconds);
-        // ...and every field after the failure point is untouched.
-        assert_eq!(cfg.activity_oracle, before.activity_oracle);
-        assert_eq!(cfg.launch_price_oracle, before.launch_price_oracle);
+        assert_eq!(cfg.timelock_seconds, MAX_TIMELOCK_SECONDS);
     }
 
     #[test]
-    fn on_chain_6006_6019_codes_match_docs() {
-        // Lock the two codes this handler raises against the documented
-        // numbering (docs/error_codes.md) — mirrors the errors.rs lock test.
+    fn on_chain_codes_match_docs() {
         assert_eq!(u32::from(GraveScannerError::InvariantViolation), 6006);
         assert_eq!(u32::from(GraveScannerError::CertTtlBelowMinimum), 6019);
+        assert_eq!(u32::from(GraveScannerError::TimelockNotElapsed), 6035);
     }
 }

@@ -669,6 +669,7 @@ fn initialize_ix(h: &ForkHarness, payer: &Pubkey) -> Instruction {
             AccountMeta::new(h.protocol_config, false),
             AccountMeta::new(h.salvor.pubkey(), true),
             AccountMeta::new_readonly(system_program::ID, false),
+            AccountMeta::new(h.protocol_treasury, false),
         ],
     )
 }
@@ -837,17 +838,17 @@ fn expect_custom(err: BanksClientError, want: u32, ctx: &str) {
 async fn setup(mut h: ForkHarness) -> (BanksClient, ForkHarness) {
     let payer = h.salvor.pubkey();
     let init_ix = initialize_ix(&h, &payer);
-    let set_min_burn = snap_support::vault_update_min_lp_burn_bps_ix(vault_id(), 1, &payer);
     let mut ctx = h.pt.take().unwrap().start_with_context().await;
     let slot = snap_support::read_clock_slot(&mut ctx.banks_client).await;
     ctx.warp_to_slot(slot + 1).expect("warp to usable slot");
-    let mut client = ctx.banks_client.clone();
     // Every tx (including initialize) is paid and signed by the harness
     // salvor keypair — it is the funded fee payer and the instruction's
     // only required signer.
-    send(&mut client, &h.salvor, &[init_ix, set_min_burn])
+    send(&mut ctx.banks_client, &h.salvor, &[init_ix])
         .await
         .unwrap();
+    snap_support::vault_timelocked_update_min_lp_burn_bps(&mut ctx, vault_id(), 1, &h.salvor).await;
+    let client = ctx.banks_client.clone();
     h._ctx = Some(ctx);
     (client, h)
 }
@@ -983,8 +984,9 @@ async fn real_v4_withdraw_burns_lp_and_settles_40_40_20() {
     let protocol_share = total - salvor_share - lp_share;
     let treasury = acct(&mut client, &h.protocol_treasury).await;
     assert_eq!(
-        treasury.lamports, protocol_share,
-        "protocol treasury must receive exactly its remainder share (fresh account)"
+        treasury.lamports,
+        rent0 + protocol_share,
+        "protocol treasury must hold pre-seeded rent0 + its remainder share"
     );
     let lp_pool = acct(&mut client, &h.lp_holder_pool_vault).await;
     assert_eq!(
@@ -993,10 +995,10 @@ async fn real_v4_withdraw_burns_lp_and_settles_40_40_20() {
         "lp_holder_pool_vault must hold its rent + the 40% LP share"
     );
     let salvor_balance = acct(&mut client, &h.salvor.pubkey()).await;
-    // salvor got 40% + reclaimed WSOL ATA rent (paid only LP vault rent,
-    // memecoin ATA rent, registry/receipt rents, and tx fees).
+    // salvor got 40% + reclaimed WSOL ATA rent (paid LP vault rent, treasury
+    // pre-seed rent, memecoin ATA rent, registry/receipt rents, and tx fees).
     assert!(
-        salvor_balance.lamports > 100 * LAMPORTS_PER_SOL - (rent0 + rent_ta * 2 + 20_000),
+        salvor_balance.lamports > 100 * LAMPORTS_PER_SOL - (rent0 * 2 + rent_ta * 2 + 40_000),
         "salvor balance implausibly low — share or rent reclaim not received"
     );
 

@@ -44,11 +44,13 @@
 // the serialized footprints against drift.
 
 pub mod claim_record;
+pub mod pending_config_update;
 pub mod pool_registry;
 pub mod protocol_config;
 pub mod salvage_receipt;
 
 pub use claim_record::*;
+pub use pending_config_update::*;
 pub use pool_registry::*;
 pub use protocol_config::*;
 pub use salvage_receipt::*;

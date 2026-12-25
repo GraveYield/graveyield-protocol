@@ -112,13 +112,40 @@ pub mod grave_scanner {
         instructions::sweep_stale_anchor::handler(ctx)
     }
 
-    /// Governance-authority-gated, immediate — no on-chain timelock; the
-    /// 72h Squads buffer is a process commitment. Updates thresholds/staleness.
-    pub fn update_protocol_config(
-        ctx: Context<UpdateProtocolConfig>,
+    /// Queue a timelocked GraveScanner config update (authority-gated;
+    /// validates all Mainnet floors fail-fast before writing PendingConfigUpdate).
+    pub fn queue_config_update(
+        ctx: Context<QueueConfigUpdate>,
         params: UpdateProtocolConfigParams,
     ) -> Result<()> {
-        instructions::update_protocol_config::handler(ctx, params)
+        instructions::update_protocol_config::queue_config_update(ctx, params)
+    }
+
+    /// Execute a queued GraveScanner config update once its timelock has elapsed
+    /// and `pending.proposer == cfg.authority`. Closes the pending PDA.
+    pub fn execute_config_update(ctx: Context<ExecuteConfigUpdate>) -> Result<()> {
+        instructions::update_protocol_config::execute_config_update(ctx)
+    }
+
+    /// Cancel a queued GraveScanner config update and refund rent to `authority`.
+    pub fn cancel_config_update(ctx: Context<CancelConfigUpdate>) -> Result<()> {
+        instructions::update_protocol_config::cancel_config_update(ctx)
+    }
+
+    /// Step 1 of 2-step authority transfer (authority-gated, timelocked).
+    pub fn propose_authority(ctx: Context<ProposeAuthority>, new_authority: Pubkey) -> Result<()> {
+        instructions::governance::propose_authority(ctx, new_authority)
+    }
+
+    /// Step 2 of 2-step authority transfer (signed by `pending_authority`
+    /// once `Clock::unix_timestamp >= pending_authority_eta`).
+    pub fn accept_authority(ctx: Context<AcceptAuthority>) -> Result<()> {
+        instructions::governance::accept_authority(ctx)
+    }
+
+    /// Cancel an active pending authority transfer (authority-gated).
+    pub fn cancel_authority_transfer(ctx: Context<CancelAuthorityTransfer>) -> Result<()> {
+        instructions::governance::cancel_authority_transfer(ctx)
     }
 
     /// Governance-authority-gated, immediate. Toggles `paused` in

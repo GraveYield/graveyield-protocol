@@ -16,13 +16,13 @@ that governance operates under, never above.
 
 | # | Invariant | Enforcement | Tripwire / mechanism |
 |---|-----------|-------------|----------------------|
-| 1 | **The 20% protocol share is a ceiling, not a target.** Governance may lower it (72h timelock, multisig-enforced) but can never raise it. | Bytecode | `update_protocol_config` rejects any `protocol_share_bps` above 2,000 — `ProtocolShareExceedsCeiling` (7005). The share is also computed as the settlement remainder, so it cannot quietly exceed its configured value. |
-| 2 | **`lp_holder_pool_vault` is unsweepable by any admin key, ever.** Emergency pause does not affect this. | Bytecode (structural) | No instruction path other than Merkle-verified `claim_lp_proceeds` can debit the bucket. The dedicated error `LpHolderPoolUnsweepable` (7006) is a reserved tripwire: v1.0 contains no sweep call site at all, so the invariant is enforced by absence of code, not by a check that could be removed. |
+| 1 | **The 20% protocol share is a ceiling, not a target.** Governance may lower it (72h on-chain timelock) but can never raise it. | Bytecode | `queue_config_update` / `execute_config_update` reject any `protocol_share_bps` above 2,000 — `ProtocolShareExceedsCeiling` (7005). The share is also computed as the settlement remainder, so it cannot quietly exceed its configured value. |
+| 2 | **`lp_holder_pool_vault` is unsweepable by any admin key, ever.** Emergency pause does not affect this. | Bytecode (structural) | No instruction path other than Merkle-verified `claim_lp_proceeds` can debit the bucket. The dedicated error `LpHolderPoolUnsweepable` (7006) is a reserved tripwire: v1.0 contains no sweep call site at all, so the invariant is enforced by absence of code, not by a check that could be removed. (`withdraw_protocol_treasury` operates solely on `protocol_treasury` and preserves its rent-exempt minimum.) |
 | 3 | **`claim_lp_proceeds` stays live during emergency pause.** Original LPs can always withdraw their settled share. | Bytecode | The claim path does not read the pause flag; `emergency_pause` gates only new `salvage_pool` calls. Restitution is therefore never hostage to governance. |
 | 4 | **No token, NFT, points programme, airdrop, or staking at any layer.** | Charter / design | Nothing to enforce in bytecode: no mint authority exists, no token program is invoked, no staking state exists. Adding one would require a program upgrade, which runs into invariant 5. |
-| 5 | **Standard upgrades require 7-day public notice + 72h timelock.** | Charter (process) | Multisig-operated commitment (Squads v4 transaction buffers); not program-enforced in v1.0 (GOV-001 tracks the on-chain timelock option). |
+| 5 | **Standard upgrades require 7-day public notice + 72h timelock.** | Charter (process) | Multisig-operated commitment (Squads v4 transaction buffers) for *program upgrades* — not program-enforced. Config parameter changes and authority transfers are bytecode-enforced via `PendingConfigUpdate` / `pending_authority` (`GOV-001` retired by `DR-015`). |
 | 6 | **Emergency upgrades require 24h timelock + 5-day public post-mortem.** | Charter (process) | As above — a governance commitment, documented rather than hidden. |
-| 7 | **72-hour timelock on all parameter changes.** | Charter (process) + bounded on-chain config | `update_protocol_config` bounds every parameter (invariant-violating updates revert with `InvariantViolation`, 6006 / `CertTtlBelowMinimum`, 6019); the *delay* itself is multisig scheduling in v1.0. |
+| 7 | **72-hour timelock on all parameter changes.** | Bytecode | `queue_config_update` / `execute_config_update` / `cancel_config_update` (and 2-step `propose_authority` / `accept_authority` / `cancel_authority_transfer`) enforce a `>= 72h` on-chain delay (`timelock_seconds` bounded `72h..=30d`; `TimelockNotElapsed`, 7014 / 6035) plus Mainnet threshold floors (6006 / 6019 / 7005 / 7007 / 7022). `emergency_pause` and `invalidate_anchor` remain immediate circuit breakers (`DR-015`, `GOV-001` retired). |
 | 8 | **Multisig custody: 3-of-5 at launch, scaling to 4-of-7 post-audit.** | Charter (process) | Devnet currently runs a single deployer keypair by testnet-agility design; the mainnet transition is tracked as KEYS-003. No devnet artifact is a proxy for mainnet custody. |
 | 9 | **One settlement per pool, ever.** | Bytecode | Init-once PoolRegistry and SalvageReceipt PDAs; a second successful salvage reverts before any lamports move. |
 | 10 | **Restitution is structural, not discretionary.** | Bytecode | The 40% LP-holder share is a default split parameter that can be lowered by governance within bounded ranges — but the bucket it funds is unsweepable (invariant 2) and claims never expire (invariant 3), so the value can only ever reach snapshot-verified holders. |
@@ -72,11 +72,16 @@ layers, because conflating them would overstate guarantees:
 
 | Layer | Invariants | Failure mode if governance defects |
 |-------|------------|------------------------------------|
-| Bytecode | 1, 2, 3, 9 (+ bounded config in 7) | Requires a program upgrade — which is itself gated by 5/6/8. Defense in depth. |
-| Process | 4 (design absence), 5, 6, 7 (delay), 8 | No runtime tripwire; the multisig and public record are the enforcement. Auditors and LP holders should verify multisig membership and Squads configuration directly. |
+| Bytecode | 1, 2, 3, 7, 9 | Requires a program upgrade — which is itself gated by 5/6/8. Defense in depth. |
+| Process | 4 (design absence), 5, 6, 8 | No runtime tripwire; the multisig and public record are the enforcement. Auditors and LP holders should verify multisig membership and Squads configuration directly. |
 
-The 72-hour timelock deserves its own note: on-chain fields for a timelock
-are reserved but write-only in v1.0, and the `TimelockNotElapsed` error
-(7014) is reserved, never raised. Until an on-chain timelock ships (GOV-001),
-the delay is real only as long as the multisig scheduling discipline holds —
-and the documentation says so everywhere it mentions the timelock.
+The 72-hour timelock on parameter changes and authority handovers is
+**bytecode-enforced** as of Phase 1 `P1.7` / `DR-015` (`GOV-001` retired):
+both programs enforce `timelock_seconds` in `72h..=30d` via the
+`PendingConfigUpdate` PDA (`queue_config_update` / `execute_config_update` /
+`cancel_config_update`) and 2-step `pending_authority` transfer
+(`propose_authority` / `accept_authority` / `cancel_authority_transfer`),
+raising `TimelockNotElapsed` (`7014` / `6035`) if executed early. Only
+`emergency_pause` and `invalidate_anchor` remain immediate circuit breakers.
+Program upgrades (invariants 5/6) and Squads M-of-N multisig custody
+(invariant 8, tracked as `KEYS-003`) remain governance-process commitments.

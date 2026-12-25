@@ -67,8 +67,13 @@ pub struct ProtocolConfig {
     /// Bump for ['protocol_config'] PDA.
     pub bump: u8,
 
+    /// On-chain timelock window in seconds (`72h..=30d`; default 72h).
+    /// Carved from `_reserved` to preserve the exact 252-byte footprint
+    /// (`GOV-001` / P1.7 / DR-015).
+    pub timelock_seconds: i64,
+
     /// Reserved for future upgrades. MUST remain zeroed until consumed.
-    pub _reserved: [u8; 64],
+    pub _reserved: [u8; 56],
 }
 
 impl ProtocolConfig {
@@ -95,7 +100,8 @@ mod tests {
             + 32 // activity_oracle
             + 32 // launch_price_oracle
             + 1 // bump
-            + 64; // _reserved
+            + 8 // timelock_seconds (P1.7)
+            + 56; // _reserved
 
         assert_eq!(8 + ProtocolConfig::INIT_SPACE, expected_space);
         assert_eq!(expected_space, 252);
@@ -117,7 +123,8 @@ mod tests {
             activity_oracle: Pubkey::new_from_array([0xA3; 32]),
             launch_price_oracle: Pubkey::new_from_array([0xA4; 32]),
             bump: 254,
-            _reserved: [0xA5; 64],
+            timelock_seconds: 259_200,
+            _reserved: [0xA5; 56],
         };
 
         let bytes = borsh::to_vec(&cfg).expect("borsh serialize");
@@ -139,6 +146,7 @@ mod tests {
         assert_eq!(decoded.activity_oracle, cfg.activity_oracle);
         assert_eq!(decoded.launch_price_oracle, cfg.launch_price_oracle);
         assert_eq!(decoded.bump, cfg.bump);
+        assert_eq!(decoded.timelock_seconds, cfg.timelock_seconds);
         assert_eq!(decoded._reserved, cfg._reserved);
         assert_eq!(bytes.len(), ProtocolConfig::INIT_SPACE);
     }

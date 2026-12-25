@@ -5,7 +5,9 @@ use anchor_lang::prelude::*;
 use crate::constants::{
     DEFAULT_ANCHOR_STALENESS_SECONDS, DEFAULT_CERT_TTL_SECONDS, DEFAULT_INACTIVITY_SECONDS,
     DEFAULT_LP_BURN_DUST_THRESHOLD, DEFAULT_MIN_TVL_LAMPORTS, DEFAULT_PRICE_COLLAPSE_BPS,
-    MIN_ANCHOR_STALENESS_SECONDS, MIN_CERT_TTL_SECONDS, PROTOCOL_CONFIG_SEED,
+    DEFAULT_TIMELOCK_SECONDS, MIN_ANCHOR_STALENESS_SECONDS, MIN_CERT_TTL_SECONDS,
+    MIN_INACTIVITY_SECONDS, MIN_LP_BURN_DUST_THRESHOLD, MIN_PRICE_COLLAPSE_BPS,
+    MIN_TVL_LAMPORTS_FLOOR, PROTOCOL_CONFIG_SEED,
 };
 use crate::errors::GraveScannerError;
 use crate::state::ProtocolConfig;
@@ -43,42 +45,49 @@ pub struct Initialize<'info> {
 }
 
 pub fn handler(ctx: Context<Initialize>, params: InitializeParams) -> Result<()> {
+    require!(
+        params.authority != Pubkey::default(),
+        GraveScannerError::InvariantViolation
+    );
+
     let cfg = &mut ctx.accounts.protocol_config;
 
     cfg.authority = params.authority;
     cfg.pending_authority = Pubkey::default();
     cfg.pending_authority_eta = 0;
-    // The activity oracle starts as the initial authority (the operator's
-    // governance key runs the activity indexer until a dedicated oracle
-    // key is rotated in via `update_protocol_config`). See spec D8.
     cfg.activity_oracle = params.authority;
-    // Same launch: the launch-price oracle key is separated from the
-    // activity key so the init-once C2 baseline is not signed by the hot
-    // activity key. Rotatable independently — see spec D9.
     cfg.launch_price_oracle = params.authority;
 
     cfg.inactivity_seconds = if params.inactivity_seconds == 0 {
         DEFAULT_INACTIVITY_SECONDS
     } else {
+        require!(
+            params.inactivity_seconds >= MIN_INACTIVITY_SECONDS,
+            GraveScannerError::InvariantViolation
+        );
         params.inactivity_seconds
     };
     cfg.price_collapse_bps = if params.price_collapse_bps == 0 {
         DEFAULT_PRICE_COLLAPSE_BPS
     } else {
+        require!(
+            (MIN_PRICE_COLLAPSE_BPS..=10_000).contains(&params.price_collapse_bps),
+            GraveScannerError::InvariantViolation
+        );
         params.price_collapse_bps
     };
     cfg.min_tvl_lamports = if params.min_tvl_lamports == 0 {
         DEFAULT_MIN_TVL_LAMPORTS
     } else {
+        require!(
+            params.min_tvl_lamports >= MIN_TVL_LAMPORTS_FLOOR,
+            GraveScannerError::InvariantViolation
+        );
         params.min_tvl_lamports
     };
     cfg.anchor_staleness_seconds = if params.anchor_staleness_seconds == 0 {
         DEFAULT_ANCHOR_STALENESS_SECONDS
     } else {
-        // Same hardcoded floor as `update_protocol_config`: an explicit
-        // staleness window below MIN_ANCHOR_STALENESS_SECONDS (3 epochs /
-        // 6 days) would arm the permissionless sweep inside the Phase 2
-        // confirmation gap. 0 keeps its "use the default" meaning.
         require!(
             params.anchor_staleness_seconds >= MIN_ANCHOR_STALENESS_SECONDS,
             GraveScannerError::InvariantViolation
@@ -88,6 +97,10 @@ pub fn handler(ctx: Context<Initialize>, params: InitializeParams) -> Result<()>
     cfg.lp_burn_dust_threshold = if params.lp_burn_dust_threshold == 0 {
         DEFAULT_LP_BURN_DUST_THRESHOLD
     } else {
+        require!(
+            params.lp_burn_dust_threshold >= MIN_LP_BURN_DUST_THRESHOLD,
+            GraveScannerError::InvariantViolation
+        );
         params.lp_burn_dust_threshold
     };
 
@@ -104,7 +117,8 @@ pub fn handler(ctx: Context<Initialize>, params: InitializeParams) -> Result<()>
 
     cfg.paused = false;
     cfg.bump = ctx.bumps.protocol_config;
-    cfg._reserved = [0u8; 64];
+    cfg.timelock_seconds = DEFAULT_TIMELOCK_SECONDS;
+    cfg._reserved = [0u8; 56];
 
     Ok(())
 }

@@ -72,13 +72,50 @@ pub mod grave_vault {
         instructions::initialize::handler(ctx, params)
     }
 
-    /// Update GraveVault protocol config (authority-gated; no on-chain timelock).
-    /// Cannot raise `protocol_share_bps` above the Charter ceiling (2000 bps).
-    pub fn update_protocol_config(
-        ctx: Context<UpdateProtocolConfig>,
+    /// Queue a timelocked GraveVault config update (authority-gated;
+    /// validates all bounds fail-fast before writing PendingConfigUpdate PDA).
+    pub fn queue_config_update(
+        ctx: Context<QueueConfigUpdate>,
         params: UpdateProtocolConfigParams,
     ) -> Result<()> {
-        instructions::update_protocol_config::handler(ctx, params)
+        instructions::update_protocol_config::queue_config_update(ctx, params)
+    }
+
+    /// Execute a queued GraveVault config update once its timelock has elapsed
+    /// and `pending.proposer == cfg.authority`. Closes the pending PDA.
+    pub fn execute_config_update(ctx: Context<ExecuteConfigUpdate>) -> Result<()> {
+        instructions::update_protocol_config::execute_config_update(ctx)
+    }
+
+    /// Cancel a queued GraveVault config update and refund rent to `authority`.
+    pub fn cancel_config_update(ctx: Context<CancelConfigUpdate>) -> Result<()> {
+        instructions::update_protocol_config::cancel_config_update(ctx)
+    }
+
+    /// Step 1 of 2-step authority transfer (authority-gated, timelocked).
+    pub fn propose_authority(ctx: Context<ProposeAuthority>, new_authority: Pubkey) -> Result<()> {
+        instructions::governance::propose_authority(ctx, new_authority)
+    }
+
+    /// Step 2 of 2-step authority transfer (signed by `pending_authority`
+    /// once `Clock::unix_timestamp >= pending_authority_eta`).
+    pub fn accept_authority(ctx: Context<AcceptAuthority>) -> Result<()> {
+        instructions::governance::accept_authority(ctx)
+    }
+
+    /// Cancel an active pending authority transfer (authority-gated).
+    pub fn cancel_authority_transfer(ctx: Context<CancelAuthorityTransfer>) -> Result<()> {
+        instructions::governance::cancel_authority_transfer(ctx)
+    }
+
+    /// Authority-gated withdrawal from `protocol_treasury`, preserving the
+    /// 0-byte rent-exempt minimum (`OBS-04`). Strictly isolated from
+    /// unsweepable `lp_holder_pool_vault`.
+    pub fn withdraw_protocol_treasury(
+        ctx: Context<WithdrawProtocolTreasury>,
+        amount_lamports: u64,
+    ) -> Result<()> {
+        instructions::withdraw_protocol_treasury::handler(ctx, amount_lamports)
     }
 
     /// Governance-authority-gated. Pauses new salvages immediately.

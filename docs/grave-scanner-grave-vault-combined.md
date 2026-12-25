@@ -112,7 +112,7 @@ with offsets binding the signature to the embedded message.
 The two signing keys are deliberately separate governance-registered
 Ed25519 identities (`ProtocolConfig.activity_oracle` and
 `ProtocolConfig.launch_price_oracle`), both rotatable via
-`update_protocol_config`: the launch-price baseline is permanently binding,
+`queue_config_update`/`execute_config_update`: the launch-price baseline is permanently binding,
 so its key is isolated from the hotter activity key. The residual trust
 boundary — oracle honesty about derivation and service availability — is
 documented (spec §6.3 / D8 / D9), not hidden, and remains the protocol's
@@ -132,7 +132,8 @@ and the pre-mainnet checklist
 | `evaluate_pool_phase_2` | Permissionless + oracle signature | Re-evaluates after the epoch gap; requires fresh C1 and bitmap equality with the anchor; creates or reissues EligibilityCert. |
 | `invalidate_anchor` | Authority | Marks an anchor invalid; it can never lead to a certificate. |
 | `sweep_stale_anchor` | Permissionless | Closes an uncertified anchor after the staleness window (default 14 days); rent returns to the writer. |
-| `update_protocol_config` | Authority | Updates bounded thresholds and oracle keys; violates a locked invariant → `InvariantViolation` (6006); TTL floor 10 minutes (6019). |
+| `queue_config_update` / `execute_config_update` / `cancel_config_update` | Authority | Timelocked (`>= 72h`, `PendingConfigUpdate` PDA) bounded threshold/oracle/timelock updates enforcing Mainnet floors (`6006`), TTL floor 10 min (`6019`), and `TimelockNotElapsed` (`6035`). Replaces immediate `update_protocol_config` (`DR-015`). |
+| `propose_authority` / `accept_authority` / `cancel_authority_transfer` | Authority / Pending authority | 2-step authority handover gated by `>= 72h` timelock (`6035..=6037`, `DR-015`). |
 | `emergency_pause` | Authority | Sets/clears the Scanner pause flag; gates Phase 1/2 only. |
 
 ### 4.2 State
@@ -164,8 +165,10 @@ score; the resulting bitmap must be `0x3F` for settlement.
 
 | Instruction | Access | Behavior summary |
 |-------------|--------|------------------|
-| `initialize` | Authority (one-time) | Creates the Vault ProtocolConfig: split parameters, slippage/dust/fee policy, pause flag, `snapshot_oracle` (defaults to `authority`; rejects `Pubkey::default()`, 7022), and `min_lp_burn_bps` (default `100` = 1.00%). |
-| `update_protocol_config` | Authority | Updates bounded parameters; `protocol_share_bps` can never exceed 2,000 (7005); `snapshot_oracle` (non-zero) and `min_lp_burn_bps` (`1..=10_000`) validated with 7022. |
+| `initialize` | Authority (one-time) | Creates the Vault ProtocolConfig (split parameters, slippage `1..=1_000`, `timelock_seconds` `72h..=30d`, dust/fee policy, pause flag, `snapshot_oracle` default `authority`, `min_lp_burn_bps` default `100`) and pre-seeds `protocol_treasury` to `890,880` lamports (`OBS-04`). |
+| `queue_config_update` / `execute_config_update` / `cancel_config_update` | Authority | Timelocked (`>= 72h`, `PendingConfigUpdate` PDA) bounded updates enforcing `protocol_share_bps <= 2_000` (7005), `max_slippage_bps` `1..=1_000` (7007), `min_lp_burn_bps` `1..=10_000` (7022), `timelock_seconds` `72h..=30d` (7022), non-zero `snapshot_oracle` (7022), and `TimelockNotElapsed` (7014). Replaces immediate `update_protocol_config` (`DR-015`). |
+| `propose_authority` / `accept_authority` / `cancel_authority_transfer` | Authority / Pending authority | 2-step authority handover gated by `>= 72h` timelock (`7014`, `7032..=7033`, `DR-015`). |
+| `withdraw_protocol_treasury` | Authority | Withdraws accumulated protocol share lamports from `protocol_treasury`, preserving 0-byte rent-exempt minimum (`7031`); isolated from unsweepable `lp_holder_pool_vault` (`DR-015`). |
 | `emergency_pause` | Authority | Pauses new `salvage_pool` calls; `claim_lp_proceeds` stays live (Charter). |
 | `salvage_pool` | Permissionless | Full settlement path: cert validation → orientation check → oracle-attested 192-byte `GY_SNAP1` snapshot Merkle root via adjacent `ed25519_program` precompile (P1.1 CPI-wrapper defense + `SlotHashes` freshness, 7023–7029) → live LP supply pin (7018) → minimum LP burn floor `max(ceil(supply * min_lp_burn_bps / 10_000).max(1), attested_min_lp_burn)` (7030) → lazy-init system PDAs → Raydium V4 withdraw CPI (LP burned in the salvor's own account) → guarded Jupiter conversion → WSOL→SOL → 40/40/20 → init-once registry/receipt + events. |
 | `claim_lp_proceeds` | Permissionless per holder | Merkle-verified pro-rata payout from `lp_holder_pool_vault`; ClaimRecord prevents double claims; callable during pause; no expiration. |
@@ -260,7 +263,7 @@ When this document and `error_codes.md` disagree, `error_codes.md` wins.
 | Route safety | On-chain | Route accounts screened against Vault custody/state; Vault WSOL destination must be present; pre-CPI floor + post-CPI output floor; per-tx slippage override can only tighten. |
 | Restitution guarantee | On-chain PDA topology | `lp_holder_pool_vault` has no debit path except Merkle-verified claims; claims live during pause; no expiration. |
 | Priority-fee ceiling | SDK/operator only | A callee program cannot observe compute-unit prices; 7008 is reserved. See [`architecture/priority-fee-policy.md`](architecture/priority-fee-policy.md). |
-| 72-hour parameter timelock | Governance process (Squads v4 buffers) | Not program-enforced in v1.0 (7014 reserved; GOV-001 open). |
+| 72-hour parameter timelock & 2-step authority transfer | On-chain (both programs, `DR-015`) | Bytecode-enforced via `PendingConfigUpdate` PDA & `pending_authority` (`7014`/`6035` live; `GOV-001` retired). `emergency_pause` & `invalidate_anchor` remain immediate; program upgrades remain Squads process. |
 
 ## 9. Deployment status
 

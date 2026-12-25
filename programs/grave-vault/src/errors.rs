@@ -172,6 +172,22 @@ pub enum GraveVaultError {
     /// attested_min_lp_burn_amount)`). Closes 1-LP-unit griefing.
     #[msg("Insufficient LP burn: salvor_lp_amount is below the required minimum LP burn floor.")]
     InsufficientLpBurn = 30,
+
+    // ----- P1.7 (OD-4 Option A / DR-015): treasury & governance codes (7031..=7033) -----
+    /// On-chain code 7031. `withdraw_protocol_treasury` would drop
+    /// `protocol_treasury` below the 0-byte rent-exempt minimum.
+    #[msg("Insufficient treasury balance: withdrawal would violate rent-exempt minimum.")]
+    InsufficientTreasuryBalance = 31,
+
+    /// On-chain code 7032. `propose_authority` called while a
+    /// `pending_authority` transfer is already active; cancel it first.
+    #[msg("An authority transfer is already pending; cancel it before proposing another.")]
+    AuthorityTransferPending = 32,
+
+    /// On-chain code 7033. `accept_authority` or `cancel_authority_transfer`
+    /// called when no authority transfer is pending.
+    #[msg("No authority transfer is currently pending.")]
+    NoPendingAuthorityTransfer = 33,
 }
 
 #[cfg(test)]
@@ -180,7 +196,7 @@ mod tests {
 
     /// Locks down the on-chain error code numbering against accidental drift.
     ///
-    /// `docs/error_codes.md` documents 7000..=7030 as the canonical GraveVault
+    /// `docs/error_codes.md` documents 7000..=7033 as the canonical GraveVault
     /// range. Without `#[error_code(offset = 7000)]`, Anchor would add the
     /// default 6000 offset on top of any explicit discriminant — silently
     /// shifting every code by +6000 and breaking downstream consumers.
@@ -218,6 +234,9 @@ mod tests {
             (GraveVaultError::SnapshotAttestationSlotHashMismatch, 7028),
             (GraveVaultError::SnapshotAttestationSlotInvalid, 7029),
             (GraveVaultError::InsufficientLpBurn, 7030),
+            (GraveVaultError::InsufficientTreasuryBalance, 7031),
+            (GraveVaultError::AuthorityTransferPending, 7032),
+            (GraveVaultError::NoPendingAuthorityTransfer, 7033),
         ];
         for (variant, expected) in cases {
             let actual: u32 = u32::from(*variant);

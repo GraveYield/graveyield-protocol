@@ -20,6 +20,7 @@
 pub use emergency_pause::*;
 pub use evaluate_pool_phase1::*;
 pub use evaluate_pool_phase2::*;
+pub use governance::*;
 pub use initialize::*;
 pub use invalidate_anchor::*;
 pub use record_launch_price::*;
@@ -29,6 +30,7 @@ pub use update_protocol_config::*;
 pub mod emergency_pause;
 pub mod evaluate_pool_phase1;
 pub mod evaluate_pool_phase2;
+pub mod governance;
 pub mod initialize;
 pub mod invalidate_anchor;
 pub mod record_launch_price;
