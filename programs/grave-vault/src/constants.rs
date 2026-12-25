@@ -45,8 +45,9 @@ pub const DEFAULT_MAX_SLIPPAGE_BPS: u16 = 300;
 /// rejects any value above this regardless of multisig vote.
 pub const HARD_MAX_SLIPPAGE_BPS: u16 = 1_000;
 
-/// Default Jupiter dust threshold in lamports — skip swap if quote output
-/// would be below this. Matches the operating-parameter brief.
+/// Default Jupiter dust threshold in lamports — skip swap if the pool-implied
+/// WSOL value of `memecoin_received` would be below this (P1.5). Matches the
+/// operating-parameter brief.
 pub const DEFAULT_JUPITER_DUST_THRESHOLD_LAMPORTS: u64 = 666_666;
 
 /// Default timelock for parameter changes (72 hours, expressed in seconds).
@@ -68,9 +69,9 @@ pub const PROTOCOL_TREASURY_SEED: &[u8] = b"protocol_treasury";
 pub const VAULT_AUTHORITY_SEED: &[u8] = b"vault_authority";
 
 /// Per-pool transient SOL holding PDA. Receives native SOL when the vault's
-/// WSOL token account is closed after the Jupiter swap, before the 40/40/20
-/// distribution transfers fan out. Lazy-init via `create_account` CPI on
-/// first salvage of a given pool (same pattern as `lp_holder_pool_vault`).
+/// WSOL token account is closed after the Jupiter swap, fans out the 40/40/20
+/// distribution transfers, and sweeps the remaining ATA rent back to `salvor`
+/// so the holding PDA drains cleanly to zero lamports (P1.4(c)).
 pub const VAULT_SOL_HOLDING_SEED: &[u8] = b"vault_sol_holding";
 
 // Cross-program seeds we read from GraveScanner.
@@ -82,6 +83,11 @@ pub const ELIGIBILITY_CERT_SEED: &[u8] = b"eligibility_cert";
 
 /// Wrapped SOL mint — fixed Solana network constant.
 pub const WSOL_MINT: Pubkey = pubkey!("So11111111111111111111111111111111111111112");
+
+/// SPL Token-2022 (Token Extensions) program — checked alongside classic SPL
+/// Token when vetting opaque Jupiter route accounts against foreign
+/// `vault_authority`-controlled token accounts (P1.4(b)).
+pub const TOKEN_2022_PROGRAM_ID: Pubkey = pubkey!("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
 
 /// Raydium V4 AMM program — mainnet.
 pub const RAYDIUM_V4_PROGRAM_ID: Pubkey = pubkey!("675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8");

@@ -905,11 +905,18 @@ async fn run_dust_skip_salvage(
 ) -> Option<(BanksClient, PoolEnv, u64, u64)> {
     // Propagated, not fabricated: a (0, 0, 0) fallback here would both
     // fake the measurement and corrupt the dust threshold below.
-    let (p_mem, wsol_after, _mem_after) = dry_run_withdraw().await?;
+    let (p_mem, wsol_after, mem_after) = dry_run_withdraw().await?;
+    // P1.5: jupiter_dust_threshold_lamports is evaluated against pool-implied
+    // WSOL lamports, not raw memecoin units.
+    let implied = implied_wsol(p_mem, wsol_after, mem_after);
+    let dust_threshold = u64::try_from(implied)
+        .expect("implied_wsol fits in u64")
+        .checked_add(1)
+        .expect("implied + 1 fits in u64");
 
     let salvor = Keypair::new();
     let boot = build_genesis_with(
-        p_mem + 1, // threshold just above the payout -> conversion skipped
+        dust_threshold, // threshold just above implied WSOL -> conversion skipped
         (0, 0, 0),
         [
             extra,
@@ -1072,7 +1079,6 @@ async fn dust_skip_records_dust_and_settles_withdraw_only() {
         skip_or_fail!("required fork fixture ELF(s) missing");
     };
     let rent0 = Rent::default().minimum_balance(0);
-    let rent_ta = Rent::default().minimum_balance(165);
 
     // ---- receipt: dust fields + memecoin mint binding + settlement split
     let receipt = acct(&mut client, &env.salvage_receipt).await;
@@ -1108,9 +1114,8 @@ async fn dust_skip_records_dust_and_settles_withdraw_only() {
         exp
     );
 
-    // Settlement landed exactly where it should.
-    let holding = acct(&mut client, &env.vault_sol_holding).await;
-    assert_eq!(holding.lamports, rent0 + rent_ta);
+    // Settlement landed exactly where it should; vault_sol_holding drained to 0 (P1.4(c)).
+    expect_closed(&mut client, &env.vault_sol_holding, "vault_sol_holding").await;
     let treasury = acct(&mut client, &env.protocol_treasury).await;
     assert_eq!(treasury.lamports, protocol_amt);
     let lp_pool = acct(&mut client, &env.lp_holder_pool_vault).await;
@@ -1465,9 +1470,8 @@ async fn settlement_shares_follow_custom_config_and_rounding() {
     assert!(protocol_amt * 10_000 <= total * 2_000);
 
     // Balances: treasury got exactly its share; the LP bucket holds the
-    // rent + its share; the holding account retains only the two rents.
+    // rent + its share; the holding account drained cleanly to 0 (P1.4(c)).
     let rent0 = Rent::default().minimum_balance(0);
-    let rent_ta = Rent::default().minimum_balance(165);
     assert_eq!(
         acct(&mut client, &env.protocol_treasury).await.lamports,
         protocol_amt
@@ -1476,10 +1480,7 @@ async fn settlement_shares_follow_custom_config_and_rounding() {
         acct(&mut client, &env.lp_holder_pool_vault).await.lamports,
         rent0 + lp_amt
     );
-    assert_eq!(
-        acct(&mut client, &env.vault_sol_holding).await.lamports,
-        rent0 + rent_ta
-    );
+    expect_closed(&mut client, &env.vault_sol_holding, "vault_sol_holding").await;
 }
 
 // =====================================================================

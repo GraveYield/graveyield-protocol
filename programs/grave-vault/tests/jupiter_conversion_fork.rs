@@ -969,13 +969,9 @@ async fn run_full_pipeline(env_sel: &PoolEnv) {
 
     // -------- 40/40/20 settlement on the TOTAL recovery (withdraw + swap)
     let rent0 = Rent::default().minimum_balance(0);
-    let rent_ta = Rent::default().minimum_balance(165);
-    let holding = acct(&mut client, &env.vault_sol_holding).await;
-    assert_eq!(
-        holding.lamports,
-        rent0 + rent_ta,
-        "vault_sol_holding must retain exactly the two rents after distribution"
-    );
+    // P1.4(c): vault_sol_holding drains cleanly to 0 lamports after
+    // distributing proceeds and reclaiming the WSOL ATA rent to `salvor`.
+    expect_closed(&mut client, &env.vault_sol_holding, "vault_sol_holding").await;
 
     // Receipt layout (borsh, after 8-byte discriminator): pool_address (32),
     // salvor (32), lp_holder_amount (8), salvor_amount (8), protocol_amount
@@ -1541,4 +1537,715 @@ async fn route_referencing_protected_accounts_rejected() {
     );
     let supply = mint_supply(&acct(&mut client, &env.lp_mint).await);
     assert_eq!(supply, env.lp_supply, "no state may move");
+}
+
+// =====================================================================
+// Tests — Roadmap v2.0 Phase 1 Batch 2 (P1.4 & P1.5 security fixes)
+// =====================================================================
+
+/// Build a valid native-SOL Wrapped SOL (WSOL) SPL Token account with
+/// `is_native = Some(rent_ta)` and `lamports = rent_ta + amount` so SPL
+/// Token's `transfer` and `close_account` unwrap the exact `amount + rent_ta`.
+fn forged_wsol_token_account(owner: &Pubkey, amount: u64) -> Account {
+    let rent_ta = Rent::default().minimum_balance(165);
+    let mut data = vec![0u8; 165];
+    data[0..32].copy_from_slice(WSOL_MINT.as_ref());
+    data[32..64].copy_from_slice(owner.as_ref());
+    data[TA_AMOUNT..TA_AMOUNT + 8].copy_from_slice(&amount.to_le_bytes());
+    data[108] = 1; // AccountState::Initialized
+    data[109..113].copy_from_slice(&1u32.to_le_bytes()); // is_native = COption::Some
+    data[113..121].copy_from_slice(&rent_ta.to_le_bytes());
+    Account {
+        lamports: rent_ta + amount,
+        data,
+        owner: spl_token_id(),
+        executable: false,
+        rent_epoch: u64::MAX,
+    }
+}
+
+/// P1.4(a): Pre-funding the singleton `vault_base_token_account` (WSOL ATA)
+/// BEFORE `salvage_pool` MUST NOT satisfy `min_quote_output_lamports` when
+/// the Jupiter swap delivers insufficient WSOL. Positive control: an honest
+/// route with the same pre-funded ATA still settles cleanly and distributes
+/// all WSOL 40/40/20.
+#[tokio::test]
+async fn p1_4a_prefunded_wsol_cannot_bypass_jupiter_slippage_floor() {
+    let Some(probe_boot) = build_genesis(0, vec![]) else {
+        skip_or_fail!("required fork fixture ELF(s) missing");
+    };
+    let Some((p_mem, wsol_after, mem_after)) =
+        dry_run_withdraw(&probe_boot.env1, &probe_boot.salvor).await
+    else {
+        skip_or_fail!("withdraw-leg measurement rig unavailable (fork fixtures missing)");
+    };
+    let implied = implied_wsol(p_mem, wsol_after, mem_after);
+    let floor = harness_floor(implied);
+    assert!(floor > 0, "test precondition: floor must be positive");
+    let prefund = floor.saturating_mul(2);
+
+    // ---- Negative vector: pre-fund vault WSOL ATA with 2x floor, then
+    // submit a hijacked route delivering 0 WSOL to vault_base_ata. Under the
+    // old `vault_base.amount - removal.base_received` math, `prefund >= floor`
+    // bypassed SlippageExceeded; under P1.4(a) `jupiter_swap`'s exact delta
+    // (0) MUST revert 7007.
+    let attacker = Keypair::new();
+    let attacker_wsol_ata = Pubkey::find_program_address(
+        &[
+            attacker.pubkey().as_ref(),
+            spl_token_id().as_ref(),
+            WSOL_MINT.as_ref(),
+        ],
+        &spl_ata_id(),
+    )
+    .0;
+    let vault_base_ata = probe_boot.env1.vault_base_ata;
+    let vault_authority = probe_boot.env1.vault_authority;
+
+    let Some(boot) = build_genesis(
+        0,
+        vec![
+            (
+                vault_base_ata,
+                forged_wsol_token_account(&vault_authority, prefund),
+            ),
+            (
+                attacker_wsol_ata,
+                forged_wsol_token_account(&attacker.pubkey(), 0),
+            ),
+        ],
+    ) else {
+        skip_or_fail!("required fork fixture ELF(s) missing");
+    };
+    let (mut client, boot) = start(boot).await;
+    let env = &boot.env1;
+    let bad_route = jupiter_route(env, p_mem, 0, 0, Some(attacker_wsol_ata), vec![]);
+    let bad_opts = SalvageOpts {
+        lp_amount: env.lp_burn_plan,
+        pool_account: env.pool,
+        amm_program_override: None,
+        memecoin_mint: env.memecoin_mint,
+        memecoin_ata: env.vault_memecoin_ata,
+        lp_mint: env.lp_mint,
+        salvor_lp_ata: env.salvor_lp_ata,
+        min_quote_output_lamports: floor,
+        slippage_override: None,
+        route: Some(bad_route),
+    };
+    let err = send(&mut client, &boot.salvor, &[salvage_ix(env, &bad_opts)])
+        .await
+        .unwrap_err();
+    expect_custom(
+        err,
+        ERR_SLIPPAGE_EXCEEDED,
+        "P1.4(a): pre-funded WSOL ATA must not bypass jupiter_swap delta floor",
+    );
+    assert_eq!(
+        token_amount(&acct(&mut client, &attacker_wsol_ata).await),
+        0,
+        "reverted tx must deliver zero tokens to attacker"
+    );
+    assert_eq!(
+        mint_supply(&acct(&mut client, &env.lp_mint).await),
+        env.lp_supply,
+        "atomic rollback leaves LP supply untouched"
+    );
+
+    // ---- Positive control: honest Jupiter route with the same pre-funded
+    // WSOL ATA succeeds, closes vault_base_ata, drains vault_sol_holding to 0,
+    // and distributes total WSOL (withdraw + swap + prefund) 40/40/20.
+    let good_route = jupiter_route(env, p_mem, 0, 0, None, vec![]);
+    let good_opts = SalvageOpts {
+        lp_amount: env.lp_burn_plan,
+        pool_account: env.pool,
+        amm_program_override: None,
+        memecoin_mint: env.memecoin_mint,
+        memecoin_ata: env.vault_memecoin_ata,
+        lp_mint: env.lp_mint,
+        salvor_lp_ata: env.salvor_lp_ata,
+        min_quote_output_lamports: floor,
+        slippage_override: None,
+        route: Some(good_route),
+    };
+    send(&mut client, &boot.salvor, &[salvage_ix(env, &good_opts)])
+        .await
+        .unwrap_or_else(|e| panic!("P1.4(a) positive control failed: {e:?}"));
+    expect_closed(&mut client, &env.vault_base_ata, "vault_base_ata").await;
+    expect_closed(&mut client, &env.vault_sol_holding, "vault_sol_holding").await;
+    let receipt = acct(&mut client, &env.salvage_receipt).await;
+    let total = read_u64(&receipt.data, 96);
+    assert!(
+        total > prefund,
+        "total proceeds ({total}) must include withdraw + swap + pre-funded WSOL ({prefund})"
+    );
+}
+
+/// P1.4(b): Cross-pool `vault_authority` token isolation during Jupiter CPI.
+///   Vector 1 (cross-mint): a route containing another pool's unswept
+///     `vault_authority`-owned token account MUST revert `PreflightFailed` (7013).
+///   Vector 2 (same-mint): pre-existing unswept dust in `vault_memecoin_ata`
+///     from an earlier pool sharing the same mint MUST NOT be spent by the
+///     swap route (reverts `7013`), while an honest route spending only this
+///     pool's `p_mem` succeeds and preserves the pre-existing dust untouched.
+#[tokio::test]
+async fn p1_4b_foreign_vault_authority_token_account_in_route_rejected() {
+    let Some(probe_boot) = build_genesis(0, vec![]) else {
+        skip_or_fail!("required fork fixture ELF(s) missing");
+    };
+    let Some((p_mem, wsol_after, mem_after)) =
+        dry_run_withdraw(&probe_boot.env1, &probe_boot.salvor).await
+    else {
+        skip_or_fail!("withdraw-leg measurement rig unavailable (fork fixtures missing)");
+    };
+    let floor = harness_floor(implied_wsol(p_mem, wsol_after, mem_after));
+
+    // ---- Vector 1: foreign vault_authority-owned ATA for another mint.
+    let foreign_mint = Pubkey::new_unique();
+    let vault_authority = probe_boot.env1.vault_authority;
+    let foreign_vault_ata = Pubkey::find_program_address(
+        &[
+            vault_authority.as_ref(),
+            spl_token_id().as_ref(),
+            foreign_mint.as_ref(),
+        ],
+        &spl_ata_id(),
+    )
+    .0;
+    let foreign_dust: u64 = 1_000_000;
+    let Some(boot1) = build_genesis(
+        0,
+        vec![
+            (foreign_mint, forged_mint(6)),
+            (
+                foreign_vault_ata,
+                forged_token_account(&foreign_mint, &vault_authority, foreign_dust),
+            ),
+        ],
+    ) else {
+        skip_or_fail!("required fork fixture ELF(s) missing");
+    };
+    let (mut client1, boot1) = start(boot1).await;
+    let env1 = &boot1.env1;
+    let bad_route = jupiter_route(env1, p_mem, 0, 0, None, vec![(foreign_vault_ata, true)]);
+    let opts1 = SalvageOpts {
+        lp_amount: env1.lp_burn_plan,
+        pool_account: env1.pool,
+        amm_program_override: None,
+        memecoin_mint: env1.memecoin_mint,
+        memecoin_ata: env1.vault_memecoin_ata,
+        lp_mint: env1.lp_mint,
+        salvor_lp_ata: env1.salvor_lp_ata,
+        min_quote_output_lamports: floor,
+        slippage_override: None,
+        route: Some(bad_route),
+    };
+    let err1 = send(&mut client1, &boot1.salvor, &[salvage_ix(env1, &opts1)])
+        .await
+        .unwrap_err();
+    expect_custom(
+        err1,
+        ERR_PREFLIGHT_FAILED,
+        "P1.4(b): foreign vault_authority-owned token account in route must revert 7013",
+    );
+    assert_eq!(
+        token_amount(&acct(&mut client1, &foreign_vault_ata).await),
+        foreign_dust,
+        "foreign pool's unswept dust must remain untouched"
+    );
+
+    // ---- Vector 2: same-mint pre-existing dust on vault_memecoin_ata.
+    let pre_dust: u64 = (p_mem / 10).max(1);
+    let memecoin_mint = probe_boot.env1.memecoin_mint;
+    let vault_memecoin_ata = probe_boot.env1.vault_memecoin_ata;
+    let Some(boot2) = build_genesis(
+        0,
+        vec![(
+            vault_memecoin_ata,
+            forged_token_account(&memecoin_mint, &vault_authority, pre_dust),
+        )],
+    ) else {
+        skip_or_fail!("required fork fixture ELF(s) missing");
+    };
+    let (mut client2, boot2) = start(boot2).await;
+    let env2 = &boot2.env1;
+
+    // 2A: route attempts to spend `p_mem + pre_dust` (dipping into prior pool's dust) -> 7013.
+    let steal_route = jupiter_route(env2, p_mem + pre_dust, 0, 0, None, vec![]);
+    let steal_opts = SalvageOpts {
+        lp_amount: env2.lp_burn_plan,
+        pool_account: env2.pool,
+        amm_program_override: None,
+        memecoin_mint: env2.memecoin_mint,
+        memecoin_ata: env2.vault_memecoin_ata,
+        lp_mint: env2.lp_mint,
+        salvor_lp_ata: env2.salvor_lp_ata,
+        min_quote_output_lamports: floor,
+        slippage_override: None,
+        route: Some(steal_route),
+    };
+    let err2 = send(
+        &mut client2,
+        &boot2.salvor,
+        &[salvage_ix(env2, &steal_opts)],
+    )
+    .await
+    .unwrap_err();
+    expect_custom(
+        err2,
+        ERR_PREFLIGHT_FAILED,
+        "P1.4(b): Jupiter route spending pre-existing same-mint vault dust must revert 7013",
+    );
+    assert_eq!(
+        token_amount(&acct(&mut client2, &env2.vault_memecoin_ata).await),
+        pre_dust
+    );
+
+    // 2B: honest route spending only `p_mem` succeeds, preserves `pre_dust`,
+    // and records `receipt.dust_memecoin_lamports == 0` for this salvage.
+    let honest_route = jupiter_route(env2, p_mem, 0, 0, None, vec![]);
+    let honest_opts = SalvageOpts {
+        lp_amount: env2.lp_burn_plan,
+        pool_account: env2.pool,
+        amm_program_override: None,
+        memecoin_mint: env2.memecoin_mint,
+        memecoin_ata: env2.vault_memecoin_ata,
+        lp_mint: env2.lp_mint,
+        salvor_lp_ata: env2.salvor_lp_ata,
+        min_quote_output_lamports: floor,
+        slippage_override: None,
+        route: Some(honest_route),
+    };
+    send(
+        &mut client2,
+        &boot2.salvor,
+        &[salvage_ix(env2, &honest_opts)],
+    )
+    .await
+    .unwrap_or_else(|e| panic!("P1.4(b) same-mint positive control failed: {e:?}"));
+    assert_eq!(
+        token_amount(&acct(&mut client2, &env2.vault_memecoin_ata).await),
+        pre_dust,
+        "pre-existing same-mint dust must remain intact for sweep_dust"
+    );
+    let receipt = acct(&mut client2, &env2.salvage_receipt).await;
+    assert_eq!(
+        read_u64(&receipt.data, 152),
+        0,
+        "this salvage retained 0 net dust"
+    );
+}
+
+/// P1.4(c): Exact single-lamport accounting proving `vault_sol_holding_account`
+/// drains cleanly to 0 lamports and `salvor` reclaims the closed WSOL ATA rent
+/// without locking up 890,880 + 2,039,280 lamports (~0.00293 SOL) per salvage.
+#[tokio::test]
+async fn p1_4c_vault_sol_holding_and_wsol_ata_rent_reclaimed_to_salvor() {
+    let Some(boot) = build_genesis(0, vec![]) else {
+        skip_or_fail!("required fork fixture ELF(s) missing");
+    };
+    let Some((p_mem, wsol_after, mem_after)) = dry_run_withdraw(&boot.env1, &boot.salvor).await
+    else {
+        skip_or_fail!("withdraw-leg measurement rig unavailable (fork fixtures missing)");
+    };
+    let floor = harness_floor(implied_wsol(p_mem, wsol_after, mem_after));
+
+    let (mut client, boot) = start(boot).await;
+    let env = &boot.env1;
+    let salvor_before = acct(&mut client, &boot.salvor.pubkey()).await.lamports;
+
+    let route = jupiter_route(env, p_mem, 0, 0, None, vec![]);
+    let opts = SalvageOpts {
+        lp_amount: env.lp_burn_plan,
+        pool_account: env.pool,
+        amm_program_override: None,
+        memecoin_mint: env.memecoin_mint,
+        memecoin_ata: env.vault_memecoin_ata,
+        lp_mint: env.lp_mint,
+        salvor_lp_ata: env.salvor_lp_ata,
+        min_quote_output_lamports: floor,
+        slippage_override: None,
+        route: Some(route),
+    };
+    send(&mut client, &boot.salvor, &[salvage_ix(env, &opts)])
+        .await
+        .unwrap_or_else(|e| panic!("P1.4(c) salvage failed: {e:?}"));
+
+    expect_closed(&mut client, &env.vault_base_ata, "vault_base_ata").await;
+    expect_closed(&mut client, &env.vault_sol_holding, "vault_sol_holding").await;
+
+    let receipt = acct(&mut client, &env.salvage_receipt).await;
+    let salvor_share = read_u64(&receipt.data, 80);
+    let rent0 = Rent::default().minimum_balance(0);
+    let rent_ta = Rent::default().minimum_balance(165);
+    let registry_rent = Rent::default()
+        .minimum_balance(8 + <grave_vault::state::PoolRegistry as anchor_lang::Space>::INIT_SPACE);
+    let receipt_rent = Rent::default().minimum_balance(
+        8 + <grave_vault::state::SalvageReceipt as anchor_lang::Space>::INIT_SPACE,
+    );
+    const TX_FEE: u64 = 5_000;
+
+    let salvor_after = acct(&mut client, &boot.salvor.pubkey()).await.lamports;
+    let expected_salvor_after = salvor_before
+        - TX_FEE
+        - registry_rent
+        - receipt_rent
+        - rent0 // lp_holder_pool_vault
+        - rent_ta // vault_memecoin_ata (WSOL ATA rent reclaimed; holding rent = 0)
+        + salvor_share;
+    assert_eq!(
+        salvor_after, expected_salvor_after,
+        "P1.4(c): salvor must reclaim WSOL ATA rent and lock 0 rent in vault_sol_holding"
+    );
+}
+
+/// P1.5: `jupiter_dust_threshold_lamports` is evaluated against pool-implied
+/// WSOL value (`memecoin_received * wsol_reserve / memecoin_reserve`), NOT raw
+/// `memecoin_received` units. Proven live on SOL/USDC (9-dec WSOL vs 6-dec
+/// USDC) both strictly between `p_mem` and `implied_wsol`, and at the exact
+/// 1-lamport boundary `[implied, implied + 1]`.
+#[tokio::test]
+async fn p1_5_dust_threshold_evaluated_in_implied_wsol_lamports() {
+    let Some(probe_boot) = build_genesis(0, vec![]) else {
+        skip_or_fail!("required fork fixture ELF(s) missing");
+    };
+    let Some((p_mem, wsol_after, mem_after)) =
+        dry_run_withdraw(&probe_boot.env1, &probe_boot.salvor).await
+    else {
+        skip_or_fail!("withdraw-leg measurement rig unavailable (fork fixtures missing)");
+    };
+    let implied = implied_wsol(p_mem, wsol_after, mem_after);
+    let implied_u64 = u64::try_from(implied).expect("implied WSOL fits in u64");
+    let floor = harness_floor(implied);
+    assert_ne!(
+        implied_u64, p_mem,
+        "test precondition: SOL/USDC implied WSOL ({implied_u64}) must differ from raw USDC units ({p_mem})"
+    );
+
+    // ---- Case 1: threshold strictly between raw `p_mem` and `implied_u64`.
+    if implied_u64 > p_mem {
+        // Under the old raw-unit comparison, `threshold = p_mem + 1` wrongly
+        // SKIPPED the swap. Under P1.5 (`implied_u64 >= p_mem + 1`), the swap
+        // MUST execute: an empty route reverts 7013 (did NOT skip) and a real
+        // route converts all memecoin cleanly.
+        let mid_threshold = p_mem + 1;
+        let Some(boot_mid) = build_genesis(mid_threshold, vec![]) else {
+            skip_or_fail!("required fork fixture ELF(s) missing");
+        };
+        let (mut client, boot_mid) = start(boot_mid).await;
+        let env = &boot_mid.env1;
+
+        let empty_opts = SalvageOpts {
+            lp_amount: env.lp_burn_plan,
+            pool_account: env.pool,
+            amm_program_override: None,
+            memecoin_mint: env.memecoin_mint,
+            memecoin_ata: env.vault_memecoin_ata,
+            lp_mint: env.lp_mint,
+            salvor_lp_ata: env.salvor_lp_ata,
+            min_quote_output_lamports: 0,
+            slippage_override: None,
+            route: None,
+        };
+        let err = send(
+            &mut client,
+            &boot_mid.salvor,
+            &[salvage_ix(env, &empty_opts)],
+        )
+        .await
+        .unwrap_err();
+        expect_custom(
+            err,
+            ERR_PREFLIGHT_FAILED,
+            "P1.5: implied_wsol >= threshold must attempt Jupiter swap even when raw p_mem < threshold",
+        );
+
+        let route = jupiter_route(env, p_mem, 0, 0, None, vec![]);
+        let swap_opts = SalvageOpts {
+            lp_amount: env.lp_burn_plan,
+            pool_account: env.pool,
+            amm_program_override: None,
+            memecoin_mint: env.memecoin_mint,
+            memecoin_ata: env.vault_memecoin_ata,
+            lp_mint: env.lp_mint,
+            salvor_lp_ata: env.salvor_lp_ata,
+            min_quote_output_lamports: floor,
+            slippage_override: None,
+            route: Some(route),
+        };
+        send(
+            &mut client,
+            &boot_mid.salvor,
+            &[salvage_ix(env, &swap_opts)],
+        )
+        .await
+        .unwrap_or_else(|e| panic!("P1.5 swap at mid_threshold failed: {e:?}"));
+        assert_eq!(
+            token_amount(&acct(&mut client, &env.vault_memecoin_ata).await),
+            0,
+            "memecoin must be fully converted when implied_wsol >= threshold"
+        );
+    } else {
+        // Reverse ratio (implied_u64 < p_mem): `threshold = implied_u64 + 1`
+        // MUST skip swap even though raw `p_mem >= threshold`.
+        let Some(boot_mid) = build_genesis(implied_u64 + 1, vec![]) else {
+            skip_or_fail!("required fork fixture ELF(s) missing");
+        };
+        let (mut client, boot_mid) = start(boot_mid).await;
+        let env = &boot_mid.env1;
+        let skip_opts = SalvageOpts {
+            lp_amount: env.lp_burn_plan,
+            pool_account: env.pool,
+            amm_program_override: None,
+            memecoin_mint: env.memecoin_mint,
+            memecoin_ata: env.vault_memecoin_ata,
+            lp_mint: env.lp_mint,
+            salvor_lp_ata: env.salvor_lp_ata,
+            min_quote_output_lamports: 0,
+            slippage_override: None,
+            route: None,
+        };
+        send(
+            &mut client,
+            &boot_mid.salvor,
+            &[salvage_ix(env, &skip_opts)],
+        )
+        .await
+        .unwrap_or_else(|e| panic!("P1.5 dust-skip below implied_wsol failed: {e:?}"));
+        assert_eq!(
+            token_amount(&acct(&mut client, &env.vault_memecoin_ata).await),
+            p_mem
+        );
+    }
+
+    // ---- Case 2: exact 1-lamport boundary: threshold == implied_u64 swaps;
+    // threshold == implied_u64 + 1 skips cleanly.
+    let Some(boot_eq) = build_genesis(implied_u64, vec![]) else {
+        skip_or_fail!("required fork fixture ELF(s) missing");
+    };
+    let (mut client_eq, boot_eq) = start(boot_eq).await;
+    let env_eq = &boot_eq.env1;
+    let eq_route = jupiter_route(env_eq, p_mem, 0, 0, None, vec![]);
+    let eq_opts = SalvageOpts {
+        lp_amount: env_eq.lp_burn_plan,
+        pool_account: env_eq.pool,
+        amm_program_override: None,
+        memecoin_mint: env_eq.memecoin_mint,
+        memecoin_ata: env_eq.vault_memecoin_ata,
+        lp_mint: env_eq.lp_mint,
+        salvor_lp_ata: env_eq.salvor_lp_ata,
+        min_quote_output_lamports: floor,
+        slippage_override: None,
+        route: Some(eq_route),
+    };
+    send(
+        &mut client_eq,
+        &boot_eq.salvor,
+        &[salvage_ix(env_eq, &eq_opts)],
+    )
+    .await
+    .unwrap_or_else(|e| panic!("P1.5 exact boundary swap failed: {e:?}"));
+    assert_eq!(
+        token_amount(&acct(&mut client_eq, &env_eq.vault_memecoin_ata).await),
+        0
+    );
+
+    let Some(boot_above) = build_genesis(implied_u64 + 1, vec![]) else {
+        skip_or_fail!("required fork fixture ELF(s) missing");
+    };
+    let (mut client_above, boot_above) = start(boot_above).await;
+    let env_above = &boot_above.env1;
+    let above_opts = SalvageOpts {
+        lp_amount: env_above.lp_burn_plan,
+        pool_account: env_above.pool,
+        amm_program_override: None,
+        memecoin_mint: env_above.memecoin_mint,
+        memecoin_ata: env_above.vault_memecoin_ata,
+        lp_mint: env_above.lp_mint,
+        salvor_lp_ata: env_above.salvor_lp_ata,
+        min_quote_output_lamports: 0,
+        slippage_override: None,
+        route: None,
+    };
+    send(
+        &mut client_above,
+        &boot_above.salvor,
+        &[salvage_ix(env_above, &above_opts)],
+    )
+    .await
+    .unwrap_or_else(|e| panic!("P1.5 implied+1 dust skip failed: {e:?}"));
+    assert_eq!(
+        token_amount(&acct(&mut client_above, &env_above.vault_memecoin_ata).await),
+        p_mem
+    );
+}
+
+/// P1.4(a) (HIGH-01): Unsynced native SOL lamports sent directly to the
+/// singleton WSOL ATA (`vault_base_ata`, with `amount == 0` and
+/// `lamports == rent_ta + unsynced_sol`) MUST:
+///   1. NOT satisfy `min_quote_output_lamports` when the Jupiter swap delivers
+///      insufficient WSOL (reverts `SlippageExceeded` 7007), AND
+///   2. Fold into `total_recovered_wsol` via `sync_native_wsol` so stray SOL
+///      distributes 40/40/20 rather than leaking 100% to `salvor` via
+///      `holding_reclaim`.
+#[tokio::test]
+async fn p1_4a_unsynced_native_sol_on_wsol_ata_cannot_bypass_floor_or_leak_to_salvor() {
+    let Some(probe_boot) = build_genesis(0, vec![]) else {
+        skip_or_fail!("required fork fixture ELF(s) missing");
+    };
+    let Some((p_mem, wsol_after, mem_after)) =
+        dry_run_withdraw(&probe_boot.env1, &probe_boot.salvor).await
+    else {
+        skip_or_fail!("withdraw-leg measurement rig unavailable (fork fixtures missing)");
+    };
+    let implied = implied_wsol(p_mem, wsol_after, mem_after);
+    let floor = harness_floor(implied);
+    assert!(floor > 0, "test precondition: floor must be positive");
+    let unsynced_sol = floor.saturating_mul(2);
+
+    let vault_base_ata = probe_boot.env1.vault_base_ata;
+    let vault_authority = probe_boot.env1.vault_authority;
+    let w_withdraw: u64 = if probe_boot.env1.base_is_coin_side {
+        probe_boot.env1.coin_reserve - wsol_after
+    } else {
+        probe_boot.env1.pc_reserve - wsol_after
+    };
+
+    // Build a native WSOL ATA with `amount == 0` and `unsynced_sol` extra
+    // lamports sitting unsynced on top of `rent_ta`.
+    let make_unsynced_wsol_ata = || {
+        let mut a = forged_wsol_token_account(&vault_authority, 0);
+        a.lamports += unsynced_sol;
+        a
+    };
+
+    // ---- Vector 1 (negative): hijacked route delivering 0 WSOL must revert
+    // 7007 even with `unsynced_sol = 2 * floor` sitting on `vault_base_ata`.
+    let attacker = Keypair::new();
+    let attacker_wsol_ata = Pubkey::find_program_address(
+        &[
+            attacker.pubkey().as_ref(),
+            spl_token_id().as_ref(),
+            WSOL_MINT.as_ref(),
+        ],
+        &spl_ata_id(),
+    )
+    .0;
+    let Some(boot1) = build_genesis(
+        0,
+        vec![
+            (vault_base_ata, make_unsynced_wsol_ata()),
+            (
+                attacker_wsol_ata,
+                forged_wsol_token_account(&attacker.pubkey(), 0),
+            ),
+        ],
+    ) else {
+        skip_or_fail!("required fork fixture ELF(s) missing");
+    };
+    let (mut client1, boot1) = start(boot1).await;
+    let env1 = &boot1.env1;
+    let bad_route = jupiter_route(env1, p_mem, 0, 0, Some(attacker_wsol_ata), vec![]);
+    let bad_opts = SalvageOpts {
+        lp_amount: env1.lp_burn_plan,
+        pool_account: env1.pool,
+        amm_program_override: None,
+        memecoin_mint: env1.memecoin_mint,
+        memecoin_ata: env1.vault_memecoin_ata,
+        lp_mint: env1.lp_mint,
+        salvor_lp_ata: env1.salvor_lp_ata,
+        min_quote_output_lamports: floor,
+        slippage_override: None,
+        route: Some(bad_route),
+    };
+    let err = send(&mut client1, &boot1.salvor, &[salvage_ix(env1, &bad_opts)])
+        .await
+        .unwrap_err();
+    expect_custom(
+        err,
+        ERR_SLIPPAGE_EXCEEDED,
+        "HIGH-01: unsynced native SOL on vault_base_ata must not bypass slippage floor",
+    );
+    assert_eq!(
+        token_amount(&acct(&mut client1, &attacker_wsol_ata).await),
+        0
+    );
+    assert_eq!(
+        mint_supply(&acct(&mut client1, &env1.lp_mint).await),
+        env1.lp_supply
+    );
+
+    // ---- Vector 2 (no-leak on dust-skip): with conversion skipped (u64::MAX),
+    // `sync_native_wsol` folds `unsynced_sol` into `total_recovered_wsol` so
+    // it distributes 40/40/20 instead of leaking 100% to `salvor` via
+    // `holding_reclaim`.
+    let Some(boot2) = build_genesis(u64::MAX, vec![(vault_base_ata, make_unsynced_wsol_ata())])
+    else {
+        skip_or_fail!("required fork fixture ELF(s) missing");
+    };
+    let (mut client2, boot2) = start(boot2).await;
+    let env2 = &boot2.env1;
+    let salvor_before = acct(&mut client2, &boot2.salvor.pubkey()).await.lamports;
+    let skip_opts = SalvageOpts {
+        lp_amount: env2.lp_burn_plan,
+        pool_account: env2.pool,
+        amm_program_override: None,
+        memecoin_mint: env2.memecoin_mint,
+        memecoin_ata: env2.vault_memecoin_ata,
+        lp_mint: env2.lp_mint,
+        salvor_lp_ata: env2.salvor_lp_ata,
+        min_quote_output_lamports: 0,
+        slippage_override: None,
+        route: None,
+    };
+    send(&mut client2, &boot2.salvor, &[salvage_ix(env2, &skip_opts)])
+        .await
+        .unwrap_or_else(|e| panic!("HIGH-01 dust-skip salvage failed: {e:?}"));
+
+    expect_closed(&mut client2, &env2.vault_base_ata, "vault_base_ata").await;
+    expect_closed(&mut client2, &env2.vault_sol_holding, "vault_sol_holding").await;
+
+    let expected_total = w_withdraw + unsynced_sol;
+    let exp_salvor = (expected_total as u128 * 4_000 / BPS_DEN) as u64;
+    let exp_lp = (expected_total as u128 * 4_000 / BPS_DEN) as u64;
+    let exp_protocol = expected_total - exp_salvor - exp_lp;
+
+    let receipt = acct(&mut client2, &env2.salvage_receipt).await;
+    assert_eq!(
+        read_u64(&receipt.data, 96),
+        expected_total,
+        "HIGH-01: unsynced SOL must be folded into total_proceeds_lamports"
+    );
+    assert_eq!(read_u64(&receipt.data, 72), exp_lp);
+    assert_eq!(read_u64(&receipt.data, 80), exp_salvor);
+    assert_eq!(read_u64(&receipt.data, 88), exp_protocol);
+
+    let rent0 = Rent::default().minimum_balance(0);
+    let registry_rent = Rent::default()
+        .minimum_balance(8 + <grave_vault::state::PoolRegistry as anchor_lang::Space>::INIT_SPACE);
+    let receipt_rent = Rent::default().minimum_balance(
+        8 + <grave_vault::state::SalvageReceipt as anchor_lang::Space>::INIT_SPACE,
+    );
+    const TX_FEE: u64 = 5_000;
+
+    assert_eq!(
+        acct(&mut client2, &env2.protocol_treasury).await.lamports,
+        exp_protocol
+    );
+    assert_eq!(
+        acct(&mut client2, &env2.lp_holder_pool_vault)
+            .await
+            .lamports,
+        rent0 + exp_lp
+    );
+    // `vault_base_ata` was pre-created in genesis (rent_ta reclaimed to salvor)
+    // and `vault_memecoin_ata` was created by salvor (-rent_ta), so the two
+    // `rent_ta` terms cancel exactly, proving ZERO of `unsynced_sol` leaked
+    // to `salvor` beyond `exp_salvor`.
+    let salvor_after = acct(&mut client2, &boot2.salvor.pubkey()).await.lamports;
+    let expected_salvor_after =
+        salvor_before - TX_FEE - registry_rent - receipt_rent - rent0 + exp_salvor;
+    assert_eq!(
+        salvor_after, expected_salvor_after,
+        "HIGH-01: unsynced SOL must distribute 40/40/20, never leak to salvor via holding_reclaim"
+    );
 }

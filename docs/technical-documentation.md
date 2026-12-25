@@ -199,18 +199,21 @@ proceeds.
    LP token account in place. Recovered tokens are received by
    Vault-controlled token accounts.
 5. Validate Jupiter route accounts: they may not reference Vault
-   custody/state accounts, and the Vault WSOL destination must be present.
-   Route instruction data itself is forwarded as an opaque Jupiter v6
-   payload.
+   custody/state accounts or any foreign `vault_authority`-controlled SPL
+   Token / Token-2022 account, and the Vault WSOL destination must be
+   present. Multi-hop Jupiter v6 swaps must use `shared_accounts_route`
+   (`useSharedAccounts=true`) so intermediate token accounts are owned by
+   Jupiter's authority rather than `vault_authority`. Route instruction data
+   itself is forwarded as an opaque Jupiter v6 payload.
 6. When the swap leg is active, enforce a pre-CPI floor based on the
    pool-implied conversion and the effective slippage cap. The default
    configured slippage cap is 300 bps; a per-transaction override can only
    tighten it, and a hard maximum is also applied. Enforce the delivered
    swap-leg output floor after the CPI.
-7. If the amount eligible for conversion is below the configured dust
-   threshold (default 666,666 raw units), the swap can be skipped. Retained
-   memecoin and mint are recorded in the receipt rather than silently
-   counted as settled proceeds.
+7. If the pool-implied WSOL value of `memecoin_received` is below the
+   configured dust threshold (default 666,666 lamports), the swap can be
+   skipped. Retained memecoin and mint are recorded in the receipt rather
+   than silently counted as settled proceeds.
 8. Convert recovered WSOL to native SOL, distribute the proceeds, populate
    PoolRegistry and SalvageReceipt, and emit settlement events. Rounding
    remainder is allocated to the protocol share so the distribution
@@ -497,7 +500,7 @@ Solana program-test fork harness.
 | `min_tvl_lamports` | 500,000,000 raw PC-side units | `protocol_share_bps` | 2,000 (20% ceiling/default) |
 | `anchor_staleness_seconds` | 1,209,600 (14 days) | `max_priority_fee_ceiling_lamports` | 1,000,000,000 (SDK advisory policy value) |
 | `lp_burn_dust_threshold` | 1,000 raw LP units | `max_slippage_bps` | 300 (3%) |
-| `cert_ttl_seconds` | 3,600 (1 hour; 600-second minimum) | `jupiter_dust_threshold_lamports` | 666,666 raw units |
+| `cert_ttl_seconds` | 3,600 (1 hour; 600-second minimum) | `jupiter_dust_threshold_lamports` | 666,666 lamports (pool-implied WSOL) |
 | `timelock_seconds` | 259,200 (72 hours; process enforced) | | |
 
 ## 10. Pre-mainnet blockers and unresolved design questions
