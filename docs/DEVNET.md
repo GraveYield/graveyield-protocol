@@ -168,7 +168,7 @@ script and CI (PR #82 provenance, values recorded verbatim):
 | Artifact | SHA-256 |
 |---|---|
 | `target/deploy/grave_scanner.so` *(PR `#196` Phase 1 `P1.2` WSOL-orientation security rebuild; 2026-11-12 live NS-3 Devnet deployment remains `e24ddc5ea3fbfe13f5732166a6a3c68d91fdc6de98b4046e05d35f4483cd6c98` until owner-executed redeploy)* | `80adae258c070ffb7f59c659abe15671a541bf2c8c8483abeb83bbf4678f0cb6` |
-| `target/deploy/grave_vault.so` *(PR `#195` Phase 1 `P1.4`+`P1.5` security rebuild; 2026-11-12 live NS-3 Devnet deployment remains `8c71fe9d8d02c0adc8006f3616b984fc57b4a6c01f37f371b850bfd2ec033e83` until owner-executed redeploy)* | `ce9f880e43c86eb1a4404b3dd6d739d96ad86e6db329c6e64108f8db9905c8ce` |
+| `target/deploy/grave_vault.so` *(PR `#197` Phase 1 `P1.3` security rebuild; 2026-11-12 live NS-3 Devnet deployment remains `8c71fe9d8d02c0adc8006f3616b984fc57b4a6c01f37f371b850bfd2ec033e83` until owner-executed redeploy)* | `983200c73945f6581b9621e0fd4fdcea8f90c8421fe1801c8aa7d939b14686ca` |
 | platform-tools v1.54 tarball (linux-x86_64) | `fcc41631c7f77561bf5412218bf297501dccf0305ea280f338f0ace2aab9f31e` |
 
 > **Deferred Rust-source comment corrections (PR #111 revision, owner

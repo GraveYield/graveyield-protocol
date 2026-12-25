@@ -103,11 +103,11 @@ const W2_RECORDED_PD = {
   vault: "9wyRhAC8Sasb46bhWW4jxsK6rGKpEGXf6Riz2ibKZgC4",
 };
 // The approved digests (docs/DEVNET.md § provenance; updated per PR #196
-// reviewed Phase 1 P1.2 WSOL-orientation rebuild of grave_scanner and PR #195
-// reviewed Phase 1 P1.4+P1.5 security rebuild of grave_vault).
+// reviewed Phase 1 P1.2 WSOL-orientation rebuild of grave_scanner and PR #197
+// reviewed Phase 1 P1.3 snapshot-attestation security rebuild of grave_vault).
 const APPROVED_DIGESTS = {
   grave_scanner: "80adae258c070ffb7f59c659abe15671a541bf2c8c8483abeb83bbf4678f0cb6",
-  grave_vault: "ce9f880e43c86eb1a4404b3dd6d739d96ad86e6db329c6e64108f8db9905c8ce",
+  grave_vault: "983200c73945f6581b9621e0fd4fdcea8f90c8421fe1801c8aa7d939b14686ca",
 };
 
 // ------------------------------------------------------------ fixtures
