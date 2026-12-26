@@ -259,6 +259,17 @@ describe("SnapshotMerkleTree — canonical ordering enforcement", () => {
   test("rejects empty set", () => {
     assert.throws(() => SnapshotMerkleTree.fromEntries([]), /empty entry set/);
   });
+  test("ORAC-09: accepts exact u64::MAX and rejects > u64::MAX without silent wrap", () => {
+    const u64Max = (1n << 64n) - 1n;
+    const okLeaf = computeLeaf(pk(0x10), u64Max);
+    assert.equal(okLeaf.length, 32);
+    const tree = SnapshotMerkleTree.fromEntries([entry(0x10, u64Max)]);
+    assert.deepEqual(Buffer.from(tree.root()), Buffer.from(okLeaf));
+
+    assert.throws(() => computeLeaf(pk(0x10), u64Max + 1n), RangeError);
+    assert.throws(() => computeLeaf(pk(0x10), -1n), RangeError);
+    assert.throws(() => SnapshotMerkleTree.fromEntries([entry(0x10, u64Max + 1n)]), /u64::MAX/);
+  });
 });
 
 // ----------------------------------------------------------- determinism
