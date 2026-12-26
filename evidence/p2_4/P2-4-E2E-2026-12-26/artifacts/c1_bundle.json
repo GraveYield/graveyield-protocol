@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "destination": {
+    "cluster": "local-mainnet-fork",
+    "scannerProgramId": "EFJpKtWx5gDnc4Hh6GEEgPLUrPh377E4Nfic8jsJAQJL",
+    "protocolConfigPda": "5PK9pz4FcmiWGG3h81WquD2QpwuEj2GeAXxLGGMJkKKe"
+  },
+  "poolIdentity": {
+    "ammProgramId": "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+    "poolAddress": "EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS",
+    "baseMint": "6CAtDdqiY8QmB7NBneT9fNoG2mYQPWrAhTo6A5X1Gxws",
+    "quoteMint": "So11111111111111111111111111111111111111112",
+    "lpMint": "DPYCSBmFzHgkVKKCDU3KZvkWpPzctWEajiKCPzUC3sNY",
+    "coinVault": "CEpRf1ie4ekiipuVRbn8F7gFtxew2C5tTfcfvpBSzh8G",
+    "pcVault": "GYd4RpVoutMwwaQ6byHPf3mcyh2WFme1z85UtdEiho32"
+  },
+  "activity": {
+    "lastSwapUnixTs": 1790382627,
+    "lastSwapSlot": 400000000,
+    "lastSwapSignature": "1111111111111111111111111111111111111111111111111111111111111111",
+    "derivationCluster": "mainnet-beta"
+  },
+  "issuance": {
+    "issuedSlot": 2801,
+    "slotHashHex": "baf0c1ade9786763254dabf889fd6a3f765158396ed73257679fa2483bb6f6ac",
+    "issuedAtUnixMs": 1798245029068
+  },
+  "attestation": {
+    "msgHex": "4bd949c43602c33f207790ed16a3524ca1b9975cf121a2a90cffec7df8b68acdc8c7bb490d5819a589ae49aaa986b2db2bcf04a9a7f3708ed34a66ce29381ba32312b76a00000000f10a000000000000baf0c1ade9786763254dabf889fd6a3f765158396ed73257679fa2483bb6f6ac",
+    "signatureHex": "8eee16d818b99acf277254ab9fc558a54fb7b58f17d670bc32d55a539e500e3aed5a5e5a68cb172b19e6ad7cab51216d2deea7883b24e7585c96652893e71109",
+    "oraclePublicKey": "FNLhtpJyiQzboMcemCMWVaKLBfdivFbz8dpxZjUGiVBE"
+  },
+  "discoveryFingerprint": null,
+  "createdAtUnixMs": 1798245029069
+}

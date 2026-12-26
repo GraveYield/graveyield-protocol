@@ -134,6 +134,7 @@ Every phase below MUST preserve these non-negotiable rules; modifying any of the
 ---
 
 ### Phase 2 — Off-Chain Runtime, Indexer & Console Hardening
+**Status:** **COMPLETE (2026-12-26)** — all P2.1–P2.4 code merged and Phase 2 exit gate satisfied ([`evidence/p2_4/P2-4-E2E-2026-12-26/README.md`](../evidence/p2_4/P2-4-E2E-2026-12-26/README.md))
 **Target:** Parallel with late Phase 1 / immediately following Phase 1 · **Repos:** `salvor-bots`, `grave-indexer`, `graveyield-console`, `graveyield-protocol/sdk`
 
 **Objectives:** Eliminate all confirmed execution bugs across the off-chain stack so the *actual production pipeline* (`grave-indexer → salvor-bots → graveyield-console`) executes an entire lifecycle end-to-end without manual standalone scripts.
@@ -145,7 +146,7 @@ Every phase below MUST preserve these non-negotiable rules; modifying any of the
    - Quote Jupiter on burned LP proportion (`salvorLpAmount / lpSupply`), not full pool reserve (`pipeline.ts:285`).
    - Migrate `certify-and-salvage` submission from legacy `Transaction` to v0 `VersionedTransaction` consuming Jupiter + protocol ALTs (`pipeline.ts:684`).
    - Wire N1 `forbiddenAccounts` into `validateRouteForSalvage` (`pipeline.ts:569`).
-   - Include `c1Precompile` in `buildCertifyAndSalvageIxs` (`src/client.ts:631`); replace unsliced `getProgramAccounts` in `scout/src/source.ts` with filtered/paginated queries.
+   - Include `c1Precompile` in `buildCertifyAndSalvageIxs` (`src/client.ts:640`); replace unsliced `getProgramAccounts` in `scout/src/source.ts` with filtered/paginated queries.
    - Accept `"local-mainnet-fork"` in `scout/src/canonicalC1.ts` so `grave-indexer` Track 3B bundles interoperate seamlessly.
    - Sync mirrored `@graveyield/sdk` with Phase 1 protocol changes.
 2. **`grave-indexer` (3 Confirmed Bugs + Submodule Refresh):**
@@ -161,7 +162,7 @@ Every phase below MUST preserve these non-negotiable rules; modifying any of the
 4. **Solana Transaction `v1` (`SIMD-0385`) Alignment:**
    - Update `launchPriceAttestation.ts` and `client.ts` (`sdk` & `salvor-bots`) to use `maxSupportedTransactionVersion: 1` (with `0` fallback), matching `lastSwapAttestation.ts`.
 
-**Exit Gate:** Full end-to-end local Mainnet-fork integration test driven purely by `grave-indexer` + `salvor-bots` + `graveyield-console` (claim transaction submitted, confirmed, and reconciled cleanly in Console UI).
+**Exit Gate:** **SATISFIED (2026-12-26)** — Full end-to-end local Mainnet-fork integration test (`grave-indexer → salvor-bots → graveyield-console`) passed using CI-pinned Phase 1 ELFs (`11558ca2…`/`1588b5f7…`), accelerated `slotsPerEpoch=32`, and Option A ephemeral loopback claim gate (all committed files remain `GY_CLAIMS_ACTIONABILITY_GATE=OFF`). On-chain `ClaimRecord` PDA `HMoXF9TR2pVY7ezgtweYTgRkHan2w5mjRq3FunA9jqmD` confirmed and reconciled in the Console UI (`claimable` → `claimed — on-chain record`); companion fixes merged in `salvor-bots` PR `#45` (`4327988`) and `graveyield-console` PR `#35` (`8c0b47b`). Non-secret evidence: [`evidence/p2_4/P2-4-E2E-2026-12-26/README.md`](../evidence/p2_4/P2-4-E2E-2026-12-26/README.md). **Phase 2 completion does not authorize Testnet/Mainnet launch (`OD-6`).**
 
 ---
 
@@ -294,7 +295,7 @@ No agent or engineer may decide these items on the owner's behalf:
 - [x] **P2.1:** Fix all 6 `salvor-bots` bugs (`BigInt` sim/errors, `remainingAccounts`, partial-LP Jupiter quote, v0 ALT tx, N1 `forbiddenAccounts`, `c1Precompile` + filtered `getProgramAccounts`) + `local-mainnet-fork` enum (salvor-bots PR `#44`, `15615de`; protocol PR `#199`, `d1fa045`)
 - [x] **P2.2:** Fix all 3 `grave-indexer` bugs (`verify.ts` `indeterminate`, `issue.ts` `fetchRecentSlotHash`, `ingest.ts` rewind/provenance) + update `vendor/protocol` (grave-indexer PR `#76`, `15133cd`)
 - [x] **P2.3:** Fix both `graveyield-console` LP-claim bugs (`reconcileClaimRecord` `PublicKey`, `onApproveAndSubmit` deps + ESLint) + telemetry RPC, NS-3 `deployedAt`, dust display, `sweep_dust`/`7022` (graveyield-console PR `#34`, `937407d`)
-- [ ] **P2.4:** Align Solana tx `v1` (`SIMD-0385`) fallback across `launchPriceAttestation.ts` / `client.ts` *(code merged in protocol PR `#199`, `d1fa045` & salvor-bots PR `#44`, `15615de`)* and pass full cross-repo fork integration test (`indexer → bots → console`) *(Phase 2 exit gate open)*
+- [x] **P2.4:** Align Solana tx `v1` (`SIMD-0385`) fallback across `launchPriceAttestation.ts` / `client.ts` (protocol PR `#199`, `d1fa045`; salvor-bots PR `#44`, `15615de`) and pass full cross-repo local Mainnet-fork E2E (`indexer → bots → console`) with fixes merged in `salvor-bots` PR `#45` (`4327988`) & `graveyield-console` PR `#35` (`8c0b47b`) — Phase 2 exit gate **satisfied** (`GY_CLAIMS_ACTIONABILITY_GATE=OFF` preserved; evidence: [`evidence/p2_4/P2-4-E2E-2026-12-26/`](../evidence/p2_4/P2-4-E2E-2026-12-26/README.md))
 
 ### Phase 3 — Operational Acceptance & Audit Freeze
 - [x] D5 operational acceptance (`DR-012` / `GY-D5-OD7-ACCEPTANCE-001.md`: `9/9 CLOSED`, `PASS_WITH_QUALIFICATIONS`, `GY_CLAIMS_ACTIONABILITY_GATE=OFF`)

@@ -1,0 +1,26 @@
+{
+  "genesisHash": "3gwU5JXgNu5kHgE6U12ZprPswMo4CiEwAAc62k6ujquP",
+  "pool": "EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS",
+  "lpMint": "DPYCSBmFzHgkVKKCDU3KZvkWpPzctWEajiKCPzUC3sNY",
+  "lpHolder": "E9xJbwYCNdrrPVwEPdUt4kouy7HFbvh9eHFCX9tmrLiD",
+  "scannerOracle": "FNLhtpJyiQzboMcemCMWVaKLBfdivFbz8dpxZjUGiVBE",
+  "vaultSnapshotOracle": "FD4HJqrNR9RUx7ZGyXe7KCTCKZrojysg3i9v7hc4KmSb",
+  "oraclesDistinct": true,
+  "salvageSig": "5SbmpafXTkHs6KPeycXpCt8bCRkEzeowDuBhL74FzQJmMnNsfymMCxNTQXziBXR3kENdEjgL5USkqBTSE9Km9ysN",
+  "altAddress": "6vtBuhv1jeVSFgY5D3xR1DFXH6R919wn4FLt6WrqGMSu",
+  "v0TxBytes": 852,
+  "cuConsumed": 275962,
+  "merkleRoot": "c084c745483721165b353852b6438beb8ed22bf4733218efa14ac799071c4112",
+  "snapshotSlot": "2839",
+  "lpTotalSupplyAtSnapshot": "20727118657968",
+  "leaves": 2,
+  "versionedTag": "claims-artifact-prod-20261226T003043Z-070ec5c00000",
+  "receipt": {
+    "totalProceedsLamports": "29431203",
+    "salvorAmountLamports": "11772481",
+    "lpHolderAmountLamports": "11772481",
+    "protocolAmountLamports": "5886241"
+  },
+  "lpVaultLamportsAfterSalvage": "12663361",
+  "treasuryDeltaLamports": "5886241"
+}

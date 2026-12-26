@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "ledger_id": "p2-4-local-fork-e2e-empty-ledger",
+  "pool_address": "EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS",
+  "amm_program_id": "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+  "lp_mint": "DPYCSBmFzHgkVKKCDU3KZvkWpPzctWEajiKCPzUC3sNY",
+  "entries": []
+}
