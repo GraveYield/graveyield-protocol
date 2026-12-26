@@ -133,8 +133,8 @@
       "id": "E2E-NOTE-4",
       "repo": "salvor-bots",
       "file": "fleet-core/src/pipeline.ts:142",
-      "summary": "LocalAttestationSource accesses oracle.secretKey, which does not exist on @solana/web3.js@3.1.1 Keypair.",
-      "status": "logged for Phase 3 / Risk Notes"
+      "summary": "Retracted during PR review: initial E2E note stated oracle.secretKey did not exist on @solana/web3.js@3.1.1 Keypair, but @solana/web3.js@3.1.1 declares get secretKey(): Uint8Array (64 bytes) and LocalAttestationSource works as typed.",
+      "status": "retracted (no code defect)"
     }
   ]
 }

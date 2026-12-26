@@ -94,7 +94,7 @@ No private keys, keypair files, validator account dumps, or keyed RPC URLs are i
   - `claimedAtTs`: `1798245151`
   - SDK decode verified: `true`
 - **`PoolRegistry` claimed after:** `11,537,031` lamports
-- **`lp_holder_pool_vault` delta:** `-11,537,031` (`12,663,361 → 1,126,330` = `890,880` rent floor + `235,450` stranded salvor leaf)
+- **`lp_holder_pool_vault` delta:** `-11,537,031` (`12,663,361 → 1,126,330` = `890,880` rent floor + `235,450`, i.e., `235,449` salvor floor share + `1` lamport rounding dust)
 - **`lpHolder` balance:** `110,000,000,000 → 110,009,687,631` (net delta `+9,687,631` = `11,537,031` payout − `1,844,400` `ClaimRecord` rent − `5,000` single-signature tx fee; exact)
 - **UI state transition:** `claimable` → `claimed — on-chain record` (`confirmationUnknownTrapHit: false`)
 
@@ -112,8 +112,8 @@ Screenshots:
 ## 9. Follow-Up Notes Carried to Phase 3
 
 - **`E2E-NOTE-3` (`salvor-bots/fleet-core/src/pipeline.ts`):** Raydium V4 withdraw deducts `needTakePnlCoin` + dynamic `calcPnlX` and divides by `pool.lpReserve` (not `lp_mint.supply`), yielding ~0.03% fewer tokens than `coinVault * lp / lpMint.supply` and causing `0x28` Insufficient funds if Jupiter swaps the unadjusted estimate.
-- **`E2E-NOTE-4` (`salvor-bots/fleet-core/src/pipeline.ts:142`):** `LocalAttestationSource` accesses `oracle.secretKey`, which does not exist on `@solana/web3.js@3.1.1` `Keypair`.
-- **`salvor-bots/fleet-core/src/pipeline.ts:304`:** Quote slippage is not clamped to `1,000` bps; `jupiterDustThresholdLamports` is not bounds-checked.
+- **`E2E-NOTE-4` (`salvor-bots/fleet-core/src/pipeline.ts:142`, retracted):** Initial E2E note claimed `oracle.secretKey` did not exist on `@solana/web3.js@3.1.1` `Keypair`; PR review verified `@solana/web3.js@3.1.1` declares `get secretKey(): Uint8Array` (64 bytes), so `LocalAttestationSource` has no defect there.
+- **`salvor-bots/fleet-core/src/pipeline.ts:304-307` & `:349`:** `effectiveSlippage` at lines `304-307` omits the `1,000` bps clamp (clamped downstream in `estimator.ts`); `jupiterDustThresholdLamports` at line `349` is passed without a bounds check.
 - **`graveyield-console/src/lib/gy/estimator.ts`:** Sync estimator port with `GraveYield/salvor-bots#45`.
 - **`graveyield-console/src/app/api/gy/claims/route.ts:267`:** Pass the RPC endpoint argument to `scrubRpcError(e)`.
 
