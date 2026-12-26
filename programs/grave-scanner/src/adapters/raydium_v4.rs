@@ -836,7 +836,11 @@ mod adversary_tests {
 
         let pool = info(Pubkey::new_unique(), &PROGRAM_ID, pool_bytes.clone());
         let rem = vec![
-            info(coin_vault, &SPL_TOKEN_PROGRAM_ID, token_account(&coin_mint, 1_000)),
+            info(
+                coin_vault,
+                &SPL_TOKEN_PROGRAM_ID,
+                token_account(&coin_mint, 1_000),
+            ),
             info(
                 pc_vault,
                 &SPL_TOKEN_PROGRAM_ID,
@@ -850,7 +854,11 @@ mod adversary_tests {
 
         // Underflow when need_take_pnl_pc > pc_vault.amount fails closed.
         let rem_underflow = vec![
-            info(coin_vault, &SPL_TOKEN_PROGRAM_ID, token_account(&coin_mint, 1_000)),
+            info(
+                coin_vault,
+                &SPL_TOKEN_PROGRAM_ID,
+                token_account(&coin_mint, 1_000),
+            ),
             info(
                 pc_vault,
                 &SPL_TOKEN_PROGRAM_ID,
@@ -879,7 +887,11 @@ mod adversary_tests {
             let mut bad_pc = token_account(&pc_mint, 1_000_000_000);
             bad_pc[offsets::TOKEN_ACCOUNT_STATE] = bad_state;
             let rem = vec![
-                info(coin_vault, &SPL_TOKEN_PROGRAM_ID, token_account(&coin_mint, 1_000)),
+                info(
+                    coin_vault,
+                    &SPL_TOKEN_PROGRAM_ID,
+                    token_account(&coin_mint, 1_000),
+                ),
                 info(pc_vault, &SPL_TOKEN_PROGRAM_ID, bad_pc),
                 info(lp_mint, &SPL_TOKEN_PROGRAM_ID, mint_account(10_000)),
             ];

@@ -611,9 +611,8 @@ mod tests {
         // Uninitialized (0) and invalid (>2) must be rejected.
         for bad in [0u8, 3u8, 255u8] {
             data[108] = bad;
-            let err =
-                parse_spl_token_account(Pubkey::new_from_array([1u8; 32]), &data, &mint())
-                    .unwrap_err();
+            let err = parse_spl_token_account(Pubkey::new_from_array([1u8; 32]), &data, &mint())
+                .unwrap_err();
             assert!(matches!(err, SnapshotError::Source(_)));
         }
     }
