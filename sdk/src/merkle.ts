@@ -35,9 +35,11 @@ export interface HolderEntry {
  * `grave_vault::merkle::compute_leaf` (40-byte preimage:
  * `pubkey (32B) || lp_balance_le_u64 (8B)`).
  */
+const U64_MAX = (1n << 64n) - 1n;
+
 export function computeLeaf(holder: PublicKey, lpBalance: bigint): Uint8Array {
-  if (lpBalance < 0n) {
-    throw new RangeError("lpBalance must be non-negative");
+  if (lpBalance < 0n || lpBalance > U64_MAX) {
+    throw new RangeError(`lpBalance must be in range 0..=${U64_MAX.toString()}`);
   }
   const buf = new Uint8Array(40);
   buf.set(holder.toBytes(), 0);
@@ -96,8 +98,10 @@ export class SnapshotMerkleTree {
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
       if (!e) continue;
-      if (e.lpBalance <= 0n) {
-        throw new Error(`SnapshotMerkleTree: entry ${i} has non-positive balance ${e.lpBalance}`);
+      if (e.lpBalance <= 0n || e.lpBalance > U64_MAX) {
+        throw new Error(
+          `SnapshotMerkleTree: entry ${i} has non-positive or > u64::MAX balance ${e.lpBalance}`,
+        );
       }
       if (i > 0) {
         const prev = entries[i - 1];
