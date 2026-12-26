@@ -713,3 +713,19 @@ jobs:
         run: |
           python3 -m pip install --disable-pip-version-check jsonschema==4.26.0
           python3 scripts/validate-locker-docs-schemas.py
+
+  # P1.8 (Owner CI Follow-Up): gate the M1 local-fork harness unit tests and
+  # independent Stage 15 evidence-bundle verifier on every PR/push (strictly
+  # local, zero network egress).
+  m1-fork-tooling-and-evidence:
+    name: m1 fork tooling + evidence verifier
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Run M1 fork harness unit tests
+        run: node --test 'scripts/m1_fork/*.test.mjs'
+      - name: Verify retained M1 Stage 15 evidence bundle
+        run: node scripts/m1_fork/m1_evidence_verifier.mjs --bundle-dir evidence/m1/M1-RUN-2026-12-23-06
