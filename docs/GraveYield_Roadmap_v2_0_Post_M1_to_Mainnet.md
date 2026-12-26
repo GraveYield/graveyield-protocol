@@ -172,9 +172,9 @@ Every phase below MUST preserve these non-negotiable rules; modifying any of the
 **Objectives:** Close remaining operational gates (`D6`, `ORACLE-003`/`OWN-14`; note **D5** is already `9/9 CLOSED` via `DR-012`) and freeze a clean, deterministic commit SHA for external auditors.
 
 **Tasks:**
-1. **D6 Salvor No-Claim Watchlist Audit & Acceptance:**
-   - Complete read-only end-to-end audit tracing authoritative on-chain `ClaimRecord` → `grave-indexer` → `graveyield-console` Watchlist UI (confirming freshness states, identity accuracy, and strictly read-only posture with zero claim/redistribution triggers).
-   - Fix any source-backed D6 gaps found and obtain independent review sign-off.
+1. **D6 Salvor No-Claim Watchlist Audit & Acceptance (`P3.1` Read-Only Audit COMPLETE — 2026-12-26):**
+   - Completed read-only end-to-end audit tracing authoritative on-chain `ClaimRecord` → `grave-indexer` → `graveyield-console` Watchlist UI across all 4 repos (`0` blocking code gaps; live D6 test suite `385 pass, 68 PG-only skip, 0 fail`; [`assessments/D6_P3_1_Salvor_Watchlist_ReadOnly_Audit_2026_12_26.md`](assessments/D6_P3_1_Salvor_Watchlist_ReadOnly_Audit_2026_12_26.md)).
+   - Operational activation remains fail-closed pending owner-supplied inputs, live `d6-a-6-10-drill.yml` dispatch, and `OD-5` / `D6-OD-13` owner acceptance (`GY_CLAIMS_ACTIONABILITY_GATE=OFF` preserved).
 2. **Hosted Oracle Service & Custody Runbook (`ORACLE-003` / `G-18` / `OWN-14`):**
    - Stand up hosted C1 (`deriveLastSwapV4`) & C2 (`deriveLaunchPriceV4` on full-archive RPC) oracle service using separate KMS/HSM/Keychain keys (`activity_oracle` ≠ `launch_price_oracle`, zero raw private keys on host disk).
    - Document and drill key rotation via `update_protocol_config`, C1 `< 512`-slot freshness alerts, funded payer policy, and fail-closed oracle-downtime behavior.
@@ -299,7 +299,7 @@ No agent or engineer may decide these items on the owner's behalf:
 
 ### Phase 3 — Operational Acceptance & Audit Freeze
 - [x] D5 operational acceptance (`DR-012` / `GY-D5-OD7-ACCEPTANCE-001.md`: `9/9 CLOSED`, `PASS_WITH_QUALIFICATIONS`, `GY_CLAIMS_ACTIONABILITY_GATE=OFF`)
-- [ ] **P3.1:** Complete D6 Salvor no-claim watchlist read-only audit and sign-off
+- [x] **P3.1:** Complete D6 Salvor no-claim watchlist read-only audit and sign-off (`PASS_WITH_NON_BLOCKING_NOTES`, 0 blocking code gaps, `385 pass / 68 PG-skip / 0 fail`; [`assessments/D6_P3_1_Salvor_Watchlist_ReadOnly_Audit_2026_12_26.md`](assessments/D6_P3_1_Salvor_Watchlist_ReadOnly_Audit_2026_12_26.md); operational activation remains gated on owner inputs & `OD-5` / `D6-OD-13`)
 - [ ] **P3.2:** Stand up hosted `ORACLE-003` C1/C2 oracle service (KMS/HSM keys, freshness alerts, rotation drill, `OWN-14` custody record)
 - [ ] **P3.3:** Confirm Pyth v1.0 vs v1.1 scope (`OD-5`)
 - [ ] **P3.4:** Freeze audit commit SHA, verify `PRE_MAINNET_CHECKLIST.md` (zero `🟥` blockers except `KEYS-003`), and hand off to external auditor
