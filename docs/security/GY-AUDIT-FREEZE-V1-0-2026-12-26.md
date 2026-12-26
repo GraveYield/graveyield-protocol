@@ -1,7 +1,7 @@
 # GY-AUDIT-FREEZE-V1-0 — External Security Audit Freeze Package (`P3.4`)
 
-- **Version:** 1.0.0
-- **Status:** FROZEN FOR EXTERNAL AUDIT HANDOFF (OWNER AUDITOR SELECTION PENDING UNDER `OD-5`)
+- **Version:** 1.1.0 (Post-Internal-Pre-Audit Refresh)
+- **Status:** INTERNAL PRE-AUDIT 100% CLOSED (27/27 MERGED) — PAID EXTERNAL AUDIT DEFERRED BY OWNER
 - **Date:** 2026-12-26
 - **Scope:** GraveYield `v1.0` Raydium AMM V4 (`grave_scanner`, `grave_vault`, `grave-snapshotter`, and `grave-indexer` Ed25519 oracle boundary)
 - **Governing Decisions:** `DR-012` (D5 acceptance), `DR-013` (`OD-1`/`OD-2` M1 acceptance with Phase 4 waivers `DEV-01`..`DEV-05`), `DR-014` (`GY_SNAP1` snapshot Merkle root + min LP burn floor), `DR-015` (2-step authority + 72h timelock retiring `GOV-001`), `DR-016` (`OD-5` Option 1 — `ORACLE-001` sole Mainnet v1.0 C2 mechanism; Pyth deferred to v1.1)
@@ -17,9 +17,9 @@ All on-chain Rust programs, SDK wire builders, snapshotter logic, and hosted ora
 
 | Repository | Frozen `main` Commit SHA | Role in External Audit |
 | --- | --- | --- |
-| **`GraveYield/graveyield-protocol`** | `6e4956285cea0963a6272dd6aa453d5dcefd60ce` (PR `#205`) | **Primary Audit Target:** `grave_scanner`, `grave_vault`, `grave-snapshotter`, Ed25519 attestation boundary, Raydium V4 & Jupiter v6 CPIs, Merkle LP claiming, 72h timelocked governance |
-| **`GraveYield/grave-indexer`** | `da00fe272b9ea0a604efd33385edc79ea4399e90` (PR `#77`) | **Oracle Boundary Target:** 3-domain Ed25519 signers (`112B` C1, `168B` C2, `192B` `GY_SNAP1`), `SolanaKeychainSignerBackend`, `< 512`-slot freshness monitor, fail-closed HTTP `503` service |
-| **`GraveYield/salvor-bots`** | `82d4ecd98f88450e69082c2cf84b4a456c25d9a4` | **Context / Off-Chain Caller:** v0 ALT salvage submission, partial-LP Jupiter quoting, N1 route account vetting (not in primary on-chain audit scope) |
+| **`GraveYield/graveyield-protocol`** | `3c1a47410c18f4e3dbe8f1568efd48869859002b` (PR `#208` + `#209`) | **Primary Audit Target:** `grave_scanner`, `grave_vault`, `grave-snapshotter`, Ed25519 attestation boundary, Raydium V4 & Jupiter v6 CPIs, Merkle LP claiming, 72h timelocked governance |
+| **`GraveYield/grave-indexer`** | `632f244ea37c758eea17c5c3956f60db6ff6a46d` (PR `#78`) | **Oracle Boundary Target:** 3-domain Ed25519 signers (`112B` C1, `168B` C2, `192B` `GY_SNAP1`), `SolanaKeychainSignerBackend`, `< 512`-slot freshness monitor, fail-closed HTTP `503` service |
+| **`GraveYield/salvor-bots`** | `5b1f7591ee9d4303ef47f1c72c404ed4d13a7546` (PR `#46`) | **Context / Off-Chain Caller:** v0 ALT salvage submission, partial-LP Jupiter quoting, N1 route account vetting (not in primary on-chain audit scope) |
 | **`GraveYield/graveyield-console`** | `78076dbcac8a61d03d754f7dba1f417ba84c2252` | **Context / LP Claim UI:** Merkle LP claim submission & `ClaimRecord` reconciliation (`GY_CLAIMS_ACTIONABILITY_GATE=OFF`; not in primary on-chain audit scope) |
 
 ### Primary Rust Audit Footprint (`graveyield-protocol@6e49562`)
@@ -46,8 +46,8 @@ Exact build inputs and verified SHA-256 ELF digests from [`../../scripts/devnet/
 | **Solana CLI** | `3.0.10` |
 | **Platform Tools** | `1.54` (`sha256: fcc41631c7f77561bf5412218bf297501dccf0305ea280f338f0ace2aab9f31e`) |
 | **SBPF Target** | `v0` (`e_machine: 263`, `e_flags: 0`) |
-| **`target/deploy/grave_scanner.so`** | `11558ca23c7d754f9ae211552852b440410204f76e17ae880c85eb503d985194` |
-| **`target/deploy/grave_vault.so`** | `1588b5f7ca8f095075ed7c94603af1ce6426f04d89495f92141f3530e1dac54e` |
+| **`target/deploy/grave_scanner.so`** | `9c203bfd36daf53db394905ae3ccca7b3326dc0c1d5d0051219b5bc6316beecc` |
+| **`target/deploy/grave_vault.so`** | `9148c6f7bac33c2bff226d58ae4549315bc3d74c1f3af9ec56eefc26b267d543` |
 
 Auditors can reproduce byte-identical ELFs using the pinned toolchain above and cross-check via `scripts/devnet/ns3_check_provenance.mjs`.
 
@@ -120,7 +120,6 @@ Auditors should prioritize adversarial review of the following Phase 1–3 secur
 
 | Field | Value |
 | --- | --- |
-| **Selected External Audit Firm** | `PENDING_OWNER_SIGN_OFF` (e.g., OtterSec / Neodyme / equivalent Solana specialist) |
-| **Audit Engagement Window** | `PENDING_OWNER_SIGN_OFF` |
-| **Confirmed Freeze Commit SHA** | `6e4956285cea0963a6272dd6aa453d5dcefd60ce` (`graveyield-protocol`) + `da00fe272b9ea0a604efd33385edc79ea4399e90` (`grave-indexer`) |
-| **Owner Handoff Approval (`OD-5`)** | `PENDING_OWNER_SIGN_OFF` |
+| **External Third-Party Audit** | `DEFERRED_BY_OWNER` (Zero-Cost Deep Internal Pre-Audit 100% Closed 2026-12-26: 27/27 valid findings remediated & merged) |
+| **Post-Pre-Audit Baseline SHA** | `3c1a47410c18f4e3dbe8f1568efd48869859002b` (`graveyield-protocol`) + `632f244ea37c758eea17c5c3956f60db6ff6a46d` (`grave-indexer`) + `5b1f7591ee9d4303ef47f1c72c404ed4d13a7546` (`salvor-bots`) |
+| **Owner Phase 4 Risk Acceptance (`OD-5`)** | `PENDING_OWNER_SIGN_OFF` (alongside `D6-OD-13`) |
