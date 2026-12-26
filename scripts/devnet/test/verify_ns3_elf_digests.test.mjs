@@ -107,7 +107,7 @@ const W2_RECORDED_PD = {
 // reviewed Phase 1 P1.3 snapshot-attestation security rebuild of grave_vault).
 const APPROVED_DIGESTS = {
   grave_scanner: "9c203bfd36daf53db394905ae3ccca7b3326dc0c1d5d0051219b5bc6316beecc",
-  grave_vault: "f2cb43b4dacbcce8274c4444a9dc293a250687536728efa0b674d28214aaae39",
+  grave_vault: "9148c6f7bac33c2bff226d58ae4549315bc3d74c1f3af9ec56eefc26b267d543",
 };
 
 // ------------------------------------------------------------ fixtures

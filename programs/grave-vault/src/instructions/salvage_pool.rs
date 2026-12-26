@@ -48,9 +48,13 @@
 //             than this salvage's `vault_base_token_account` and
 //             `vault_memecoin_token_account` (closes cross-pool dust theft),
 //          d. presence of `vault_base_token_account` as destination.
-//    14. Slippage ceiling (Phase 3 SLIP-001/B6 + P1.4(a)): with the swap
-//        leg active, enforce `min_quote_output_lamports >= implied_wsol_out
-//        * (1 - cap/10_000)` BEFORE the swap CPI (SlippageExceeded 7007).
+//    14. Slippage ceiling (Phase 3 SLIP-001/B6 + P1.4(a) + VAULT-03): with
+//        the swap leg active, enforce `min_quote_output_lamports >=
+//        cp_reference_wsol_out * (1 - cap/10_000)` BEFORE the swap CPI
+//        (SlippageExceeded 7007), where `cp_reference_wsol_out` uses the
+//        constant-product formula `memecoin_received * wsol_reserve /
+//        (memecoin_reserve + memecoin_received)` so AMM price impact on
+//        large LP withdrawals does not produce an unachievable floor.
 //        Execute Jupiter v6 swap CPI (`vault_authority` PDA-signs):
 //          a. Assert `swap_result.output_amount >= min_quote_output_lamports`
 //             using `jupiter_swap`'s exact pre/post delta (closes pre-funded
@@ -604,19 +608,28 @@ pub fn handler<'info>(
         )?;
 
         // ----------------------------------------------------------
-        // Phase 3 (SLIP-001/B6): protocol slippage ceiling.
+        // Phase 3 (SLIP-001/B6 + VAULT-03): protocol slippage ceiling.
         //
         // The floor a salvor submits must not be more permissive than the
-        // protocol allows RELATIVE to the pool-implied WSOL conversion
-        // computed above (`implied_wsol_out`). cap = min(config.max_slippage_bps,
-        // HARD_MAX_SLIPPAGE_BPS), tightened by the per-tx override when
-        // provided. A floor below `implied_wsol_out * (1 - cap/10_000)`
-        // reverts BEFORE the swap CPI — a losing route can never even
-        // execute.
+        // protocol allows RELATIVE to the constant-product zero-fee swap
+        // output (`cp_reference_wsol_out = memecoin_received * wsol_reserve
+        // / (memecoin_reserve + memecoin_received)`). Using constant-product
+        // rather than linear spot price accounts for intrinsic AMM price
+        // impact on larger LP withdrawals so single-venue derelict pools
+        // remain salvageable without loosening `max_slippage_bps`.
+        // cap = min(config.max_slippage_bps, HARD_MAX_SLIPPAGE_BPS),
+        // tightened by the per-tx override when provided. A floor below
+        // `cp_reference_wsol_out * (1 - cap/10_000)` reverts BEFORE the
+        // swap CPI — a losing route can never even execute.
         // ----------------------------------------------------------
         let effective_cap_bps =
             effective_slippage_cap_bps(cfg.max_slippage_bps, params.max_slippage_bps_override);
-        let min_floor = implied_wsol_out
+        let cp_reference_wsol_out = compute_constant_product_wsol_out(
+            removal.memecoin_received,
+            post_withdraw_reserves,
+            pre_withdraw_reserves,
+        )?;
+        let min_floor = cp_reference_wsol_out
             .checked_mul((BPS_DENOMINATOR as u128).saturating_sub(effective_cap_bps as u128))
             .ok_or(error!(GraveVaultError::MathOverflow))?
             .checked_div(BPS_DENOMINATOR as u128)
@@ -993,6 +1006,43 @@ pub(crate) fn compute_implied_wsol_out(
         .checked_mul(wsol_reserve as u128)
         .ok_or(error!(GraveVaultError::MathOverflow))?
         .checked_div(memecoin_reserve as u128)
+        .ok_or(error!(GraveVaultError::MathOverflow))
+}
+
+/// Compute the constant-product zero-fee WSOL swap output (in lamports) for
+/// selling `memecoin_received` into the pool's reserves (VAULT-03 / SLIP-001):
+/// `floor(memecoin_received * wsol_reserve / (memecoin_reserve + memecoin_received))`.
+///
+/// Uses post-withdraw reserves when both sides are non-zero, falling back to
+/// pre-withdraw reserves when a 100% LP burn drains a pool vault to zero.
+/// Always `<= compute_implied_wsol_out(...)` and cannot overflow `u128` or
+/// divide by zero across all `u64` inputs.
+pub(crate) fn compute_constant_product_wsol_out(
+    memecoin_received: u64,
+    post_reserves: (u64, u64),
+    pre_reserves: Option<(u64, u64)>,
+) -> Result<u128> {
+    if memecoin_received == 0 {
+        return Ok(0);
+    }
+    let (wsol_reserve, memecoin_reserve) = if post_reserves.0 > 0 && post_reserves.1 > 0 {
+        post_reserves
+    } else if let Some((pre_wsol, pre_mem)) = pre_reserves {
+        if pre_mem > 0 {
+            (pre_wsol, pre_mem)
+        } else {
+            return Ok(0);
+        }
+    } else {
+        return Ok(0);
+    };
+    let denom = (memecoin_reserve as u128)
+        .checked_add(memecoin_received as u128)
+        .ok_or(error!(GraveVaultError::MathOverflow))?;
+    (memecoin_received as u128)
+        .checked_mul(wsol_reserve as u128)
+        .ok_or(error!(GraveVaultError::MathOverflow))?
+        .checked_div(denom)
         .ok_or(error!(GraveVaultError::MathOverflow))
 }
 
@@ -1450,6 +1500,53 @@ mod tests {
             0
         );
         assert_eq!(compute_implied_wsol_out(0, (0, 0), None).unwrap(), 0);
+    }
+
+    #[test]
+    fn vault03_constant_product_floor_accounts_for_amm_price_impact() {
+        // 50% LP withdrawal from a 20 SOL / 2_000_000 memecoin pool:
+        // post-withdraw reserves = (10 SOL, 1_000_000 memecoin), received = 1_000_000.
+        // Spot valuation = 10 SOL, constant-product output = 10 SOL * 1M / (1M + 1M) = 5 SOL.
+        let spot = compute_implied_wsol_out(
+            1_000_000,
+            (10_000_000_000, 1_000_000),
+            Some((20_000_000_000, 2_000_000)),
+        )
+        .unwrap();
+        let cp = compute_constant_product_wsol_out(
+            1_000_000,
+            (10_000_000_000, 1_000_000),
+            Some((20_000_000_000, 2_000_000)),
+        )
+        .unwrap();
+        assert_eq!(spot, 10_000_000_000);
+        assert_eq!(cp, 5_000_000_000);
+
+        // 10% LP withdrawal: post = (90 SOL, 900_000), received = 100_000 ->
+        // spot = 10 SOL, cp = 9 SOL (accounts for 10% constant-product price impact).
+        let cp_10pct = compute_constant_product_wsol_out(
+            100_000,
+            (90_000_000_000, 900_000),
+            Some((100_000_000_000, 1_000_000)),
+        )
+        .unwrap();
+        assert_eq!(cp_10pct, 9_000_000_000);
+
+        // 100% withdrawal fallback to pre-withdraw reserves (no divide-by-zero).
+        let cp_100pct =
+            compute_constant_product_wsol_out(1_000_000, (0, 0), Some((10_000_000_000, 1_000_000)))
+                .unwrap();
+        assert_eq!(cp_100pct, 5_000_000_000);
+
+        // Degenerate zero inputs return Ok(0).
+        assert_eq!(
+            compute_constant_product_wsol_out(0, (10, 10), None).unwrap(),
+            0
+        );
+        assert_eq!(
+            compute_constant_product_wsol_out(100, (0, 0), None).unwrap(),
+            0
+        );
     }
 
     // ---- P1.4(b): Jupiter route-account vetting
@@ -1910,6 +2007,9 @@ mod proptests {
             let pre = if has_pre { Some((pre_wsol, pre_mem)) } else { None };
             let implied = compute_implied_wsol_out(memecoin_received, (post_wsol, post_mem), pre)
                 .expect("u64 * u64 / u64 in u128 cannot overflow or divide by zero");
+            let cp = compute_constant_product_wsol_out(memecoin_received, (post_wsol, post_mem), pre)
+                .expect("constant-product u128 cannot overflow or divide by zero");
+            prop_assert!(cp <= implied);
             if memecoin_received == 0 {
                 prop_assert_eq!(implied, 0);
                 prop_assert!(!should_run_jupiter_swap(memecoin_received, implied, threshold));
