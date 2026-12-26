@@ -380,7 +380,8 @@ pub fn slot_hash_lookup(slot_hashes_data: &[u8], target_slot: u64) -> Option<[u8
             .expect("fixed 8-byte slice"),
     );
     for i in 0..count {
-        let base = 8usize.checked_add(i as usize * 40)?;
+        let offset = usize::try_from(i).ok()?.checked_mul(40)?;
+        let base = 8usize.checked_add(offset)?;
         if base + 40 > slot_hashes_data.len() {
             return None; // truncated sysvar — fail closed
         }
@@ -625,7 +626,7 @@ pub fn verify_launch_price_message(
 
     let issued_slot = launch_price_message_issued_slot(msg);
     require!(
-        issued_slot > 0 && issued_slot <= now_slot,
+        issued_slot > 0 && issued_slot <= now_slot && first_swap_slot <= issued_slot,
         GraveScannerError::AttestationSlotInvalid
     );
 

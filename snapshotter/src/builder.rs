@@ -313,6 +313,11 @@ impl SnapshotBuilder {
         let mut attributions: BTreeMap<Pubkey, u64> = BTreeMap::new();
         let mut total_locked: u128 = 0;
         for record in &records {
+            // SNAP-02: skip withdrawn/zero-balance TokenLock records so they
+            // never insert zero-balance leaves or false LockOwnerIsCustody errors.
+            if record.current_locked_amount == 0 {
+                continue;
+            }
             total_locked = total_locked
                 .checked_add(record.current_locked_amount as u128)
                 .ok_or(SnapshotError::Overflow)?;
@@ -372,7 +377,15 @@ impl SnapshotBuilder {
             let removed = claimable
                 .remove(&chosen.owner)
                 .ok_or(SnapshotError::CustodyExcludedAsSink)?;
-            debug_assert_eq!(removed, chosen.amount);
+            // SNAP-01: fail closed with an explicit error in both debug and
+            // release builds if the custody owner holds extra balance across
+            // another token account (never panic on debug_assert_eq!).
+            if removed != chosen.amount {
+                return Err(SnapshotError::InvariantViolated(format!(
+                    "custody owner {} holds total balance {} across token accounts,                      expected exact locked custody balance {}",
+                    chosen.owner, removed, chosen.amount
+                )));
+            }
             custody = Some(CustodyResolution {
                 token_account: chosen.address,
                 owner: chosen.owner,

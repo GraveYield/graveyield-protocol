@@ -128,13 +128,15 @@ pub fn handler(ctx: Context<SweepDust>, params: SweepDustParams) -> Result<()> {
         GraveVaultError::DustAlreadySwept
     );
 
-    // ---- Nothing to sweep: the conversion leg fully drained the ATA ----
-    let dust = ctx.accounts.vault_memecoin_token_account.amount;
+    // ---- Nothing to sweep: cap to this receipt's recorded dust (VAULT-01) ----
+    let ata_balance = ctx.accounts.vault_memecoin_token_account.amount;
+    let receipt_dust = ctx.accounts.salvage_receipt.dust_memecoin_lamports;
+    let dust = ata_balance.min(receipt_dust);
     require!(dust > 0, GraveVaultError::DustNothingToSweep);
 
     let clock = Clock::get()?;
 
-    // ---- Transfer the ENTIRE retained balance to the treasury ATA ----
+    // ---- Transfer this receipt's retained dust to the treasury ATA ----
     {
         let bump = [ctx.bumps.vault_authority];
         let seeds: &[&[u8]] = &[VAULT_AUTHORITY_SEED, &bump];
@@ -154,8 +156,10 @@ pub fn handler(ctx: Context<SweepDust>, params: SweepDustParams) -> Result<()> {
         token::transfer(transfer_ctx, dust)?;
     }
 
-    // ---- Close the vault memecoin ATA; rent goes to the sweeper ----
-    {
+    // ---- Close the vault memecoin ATA only when drained to zero (VAULT-01) ----
+    // If another salvaged pool shares this memecoin mint, its retained dust
+    // stays in the singleton ATA for its own `sweep_dust` call.
+    if ata_balance == dust {
         let bump = [ctx.bumps.vault_authority];
         let seeds: &[&[u8]] = &[VAULT_AUTHORITY_SEED, &bump];
         let signer_seeds: &[&[&[u8]]] = &[seeds];

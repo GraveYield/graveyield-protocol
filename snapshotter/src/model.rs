@@ -115,6 +115,7 @@ pub struct LockedReport {
 /// the reconciliation so readers can audit the conservation identity
 /// without re-enumerating (spec D12).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Reconciliation {
     /// Sum of all enumerated token-account balances — enforced equal to
     /// `lp_total_supply_at_snapshot` (`SupplyMismatch` otherwise).

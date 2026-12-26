@@ -2,7 +2,8 @@
 //
 // GraveScanner ProtocolConfig — authority held by the governance key supplied
 // at `initialize` (NS-3 devnet: a single pinned governance key; Squads v4
-// 3-of-5 custody is the intended Mainnet posture). No on-chain timelock.
+// 3-of-5 custody is the intended Mainnet posture). Parameter and oracle
+// updates are gated by the on-chain 72h timelock (GOV-001 / PendingConfigUpdate).
 
 use anchor_lang::prelude::*;
 
@@ -12,10 +13,10 @@ pub struct ProtocolConfig {
     /// Governance authority gating every privileged instruction (from init).
     pub authority: Pubkey,
 
-    /// RESERVED (write-only; no instruction reads it). Zeroed when unused.
+    /// Pending authority for 2-step transfer (`propose_authority` -> `accept_authority`). Zeroed when unused.
     pub pending_authority: Pubkey,
 
-    /// RESERVED write-only ETA field; no timelock logic consumes it.
+    /// Earliest Unix timestamp at which `pending_authority` may call `accept_authority` (72h floor).
     pub pending_authority_eta: i64,
 
     /// Inactivity threshold in seconds (Criterion 1).

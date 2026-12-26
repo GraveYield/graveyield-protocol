@@ -115,6 +115,7 @@ pub fn handler(ctx: Context<EvaluatePoolPhase1>, params: EvaluatePoolPhase1Param
     // parsers land.
     let pool_data: PoolData = adapters::extract_pool_data(
         &ctx.accounts.pool.to_account_info(),
+        &params.amm_program_id,
         &params.pool_address,
         ctx.remaining_accounts,
     )?;

@@ -91,12 +91,18 @@ impl PoolData {
 /// on this dispatch or its callers).
 pub fn extract_pool_data(
     pool_account_info: &AccountInfo,
+    expected_amm_program_id: &Pubkey,
     expected_pool_address: &Pubkey,
     remaining_accounts: &[AccountInfo],
 ) -> Result<PoolData> {
     require_keys_eq!(
         *pool_account_info.key,
         *expected_pool_address,
+        GraveScannerError::UnsupportedAmm
+    );
+    require_keys_eq!(
+        *pool_account_info.owner,
+        *expected_amm_program_id,
         GraveScannerError::UnsupportedAmm
     );
 
@@ -148,7 +154,7 @@ mod adversary_tests {
             vec![0u8; 752],
         );
         let other = Pubkey::new_unique();
-        let err = extract_pool_data(&pool, &other, &[]).unwrap_err();
+        let err = extract_pool_data(&pool, &raydium_v4::PROGRAM_ID, &other, &[]).unwrap_err();
         assert_eq!(err, GraveScannerError::UnsupportedAmm.into());
     }
 
@@ -158,7 +164,7 @@ mod adversary_tests {
     fn adv_cpi02_unknown_amm_owner_refused() {
         let attacker_program = Pubkey::new_unique();
         let pool = account_at(Pubkey::new_unique(), &attacker_program, vec![0u8; 752]);
-        let err = extract_pool_data(&pool, pool.key, &[]).unwrap_err();
+        let err = extract_pool_data(&pool, &attacker_program, pool.key, &[]).unwrap_err();
         assert_eq!(err, GraveScannerError::UnsupportedAmm.into());
     }
 
@@ -175,7 +181,7 @@ mod adversary_tests {
         ];
         for owner in stubs {
             let pool = account_at(Pubkey::new_unique(), &owner, vec![0u8; 300]);
-            let err = extract_pool_data(&pool, pool.key, &[]).unwrap_err();
+            let err = extract_pool_data(&pool, &owner, pool.key, &[]).unwrap_err();
             assert_eq!(
                 err,
                 GraveScannerError::AmmAdapterUnimplemented.into(),
@@ -208,5 +214,18 @@ mod adversary_tests {
         };
         let price = data.current_price_q64x64().unwrap();
         assert_eq!(price, (u64::MAX as u128) << 64);
+    }
+
+    /// SCAN-05: params.amm_program_id must match pool_account_info.owner.
+    #[test]
+    fn scan05_amm_program_id_owner_mismatch_refused() {
+        let pool = account_at(
+            Pubkey::new_unique(),
+            &raydium_v4::PROGRAM_ID,
+            vec![0u8; 752],
+        );
+        let wrong_amm = Pubkey::new_unique();
+        let err = extract_pool_data(&pool, &wrong_amm, pool.key, &[]).unwrap_err();
+        assert_eq!(err, GraveScannerError::UnsupportedAmm.into());
     }
 }

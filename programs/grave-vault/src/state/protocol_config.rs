@@ -2,7 +2,8 @@
 //
 // GraveVault ProtocolConfig — authority held by the governance key supplied
 // at `initialize` (NS-3 devnet: a single pinned governance key; Squads v4
-// 3-of-5 custody is the intended Mainnet posture). No on-chain timelock.
+// 3-of-5 custody is the intended Mainnet posture). Parameter and oracle
+// updates are gated by the on-chain 72h timelock (DR-015 / PendingConfigUpdate).
 //
 // =====================================================================
 // Config lifecycle (singleton, init-once at `initialize`):

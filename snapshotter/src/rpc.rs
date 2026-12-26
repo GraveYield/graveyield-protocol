@@ -63,6 +63,7 @@ mod spl_layout {
     pub const MINT_OFFSET: usize = 0;
     pub const OWNER_OFFSET: usize = 32;
     pub const AMOUNT_OFFSET: usize = 64;
+    pub const STATE_OFFSET: usize = 108;
     pub const MINT_SIZE: usize = 82;
     pub const MINT_SUPPLY_OFFSET: usize = 36;
 }
@@ -195,6 +196,14 @@ fn parse_spl_token_account(
     if data[spl_layout::MINT_OFFSET..spl_layout::MINT_OFFSET + 32] != lp_mint.as_ref()[..] {
         return Err(SnapshotError::Source(format!(
             "token account {address}: mint field does not match the queried LP mint"
+        )));
+    }
+    // SNAP-07: SPL AccountState: 1 = Initialized, 2 = Frozen (both count toward
+    // mint.supply conservation); 0 = Uninitialized or >2 are malformed.
+    let state = data[spl_layout::STATE_OFFSET];
+    if state != 1 && state != 2 {
+        return Err(SnapshotError::Source(format!(
+            "token account {address}: invalid SPL account state {state} (expected 1 or 2)"
         )));
     }
     let owner = Pubkey::new_from_array(
@@ -537,6 +546,7 @@ mod tests {
         data[..32].copy_from_slice(mint().as_ref());
         data[32..64].copy_from_slice(owner.as_ref());
         data[64..72].copy_from_slice(&777u64.to_le_bytes());
+        data[108] = 1; // Initialized
         let parsed =
             parse_spl_token_account(Pubkey::new_from_array([1u8; 32]), &data, &mint()).unwrap();
         assert_eq!(parsed.owner, owner);
@@ -582,5 +592,28 @@ mod tests {
             SPL_TOKEN_PROGRAM_ID.to_string(),
             "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
         );
+    }
+
+    #[test]
+    fn snap07_accepts_initialized_and_frozen_and_rejects_uninitialized_state() {
+        let owner = Pubkey::new_from_array([9u8; 32]);
+        let mut data = vec![0u8; 165];
+        data[..32].copy_from_slice(mint().as_ref());
+        data[32..64].copy_from_slice(owner.as_ref());
+        data[64..72].copy_from_slice(&500u64.to_le_bytes());
+
+        // Frozen (2) must be accepted for mint.supply conservation.
+        data[108] = 2;
+        let parsed =
+            parse_spl_token_account(Pubkey::new_from_array([1u8; 32]), &data, &mint()).unwrap();
+        assert_eq!(parsed.amount, 500);
+
+        // Uninitialized (0) and invalid (>2) must be rejected.
+        for bad in [0u8, 3u8, 255u8] {
+            data[108] = bad;
+            let err = parse_spl_token_account(Pubkey::new_from_array([1u8; 32]), &data, &mint())
+                .unwrap_err();
+            assert!(matches!(err, SnapshotError::Source(_)));
+        }
     }
 }

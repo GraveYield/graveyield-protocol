@@ -9,7 +9,7 @@
 //
 //   ProtocolConfig     ["protocol_config"]
 //     Singletons the protocol. Authority-gated instructions; the 72h
-//     timelock is a Squads process commitment, not program-enforced.
+//     timelock is program-enforced via PendingConfigUpdate (GOV-001).
 //     Holds the six derelict-pool thresholds, cert TTL, staleness
 //     window, and the two oracle pubkeys.
 //
