@@ -98,10 +98,11 @@ export class SnapshotMerkleTree {
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
       if (!e) continue;
-      if (e.lpBalance <= 0n || e.lpBalance > U64_MAX) {
-        throw new Error(
-          `SnapshotMerkleTree: entry ${i} has non-positive or > u64::MAX balance ${e.lpBalance}`,
-        );
+      if (e.lpBalance <= 0n) {
+        throw new Error(`SnapshotMerkleTree: entry ${i} has non-positive balance ${e.lpBalance}`);
+      }
+      if (e.lpBalance > U64_MAX) {
+        throw new Error(`SnapshotMerkleTree: entry ${i} exceeds u64::MAX (${e.lpBalance})`);
       }
       if (i > 0) {
         const prev = entries[i - 1];

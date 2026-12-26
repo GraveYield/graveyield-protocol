@@ -268,10 +268,7 @@ describe("SnapshotMerkleTree — canonical ordering enforcement", () => {
 
     assert.throws(() => computeLeaf(pk(0x10), u64Max + 1n), RangeError);
     assert.throws(() => computeLeaf(pk(0x10), -1n), RangeError);
-    assert.throws(
-      () => SnapshotMerkleTree.fromEntries([entry(0x10, u64Max + 1n)]),
-      /u64::MAX/,
-    );
+    assert.throws(() => SnapshotMerkleTree.fromEntries([entry(0x10, u64Max + 1n)]), /u64::MAX/);
   });
 });
 

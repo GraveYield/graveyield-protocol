@@ -1533,17 +1533,20 @@ mod tests {
         assert_eq!(cp_10pct, 9_000_000_000);
 
         // 100% withdrawal fallback to pre-withdraw reserves (no divide-by-zero).
-        let cp_100pct = compute_constant_product_wsol_out(
-            1_000_000,
-            (0, 0),
-            Some((10_000_000_000, 1_000_000)),
-        )
-        .unwrap();
+        let cp_100pct =
+            compute_constant_product_wsol_out(1_000_000, (0, 0), Some((10_000_000_000, 1_000_000)))
+                .unwrap();
         assert_eq!(cp_100pct, 5_000_000_000);
 
         // Degenerate zero inputs return Ok(0).
-        assert_eq!(compute_constant_product_wsol_out(0, (10, 10), None).unwrap(), 0);
-        assert_eq!(compute_constant_product_wsol_out(100, (0, 0), None).unwrap(), 0);
+        assert_eq!(
+            compute_constant_product_wsol_out(0, (10, 10), None).unwrap(),
+            0
+        );
+        assert_eq!(
+            compute_constant_product_wsol_out(100, (0, 0), None).unwrap(),
+            0
+        );
     }
 
     // ---- P1.4(b): Jupiter route-account vetting
