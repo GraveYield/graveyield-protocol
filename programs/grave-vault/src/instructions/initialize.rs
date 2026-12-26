@@ -19,10 +19,10 @@
 //     10_000 bps. A split that doesn't sum is rejected with
 //     `InvalidShareSplit` (7004).
 //
-// The 72h timelock on parameter changes is a governance/process commitment
+// Parameter and oracle updates are gated by the on-chain 72h timelock (DR-015)
 // (Squads transaction-buffer scheduling for the intended Mainnet posture),
 // not on-chain enforcement (spec D2 deferral). `pending_authority` /
-// `pending_authority_eta` / `timelock_seconds` are write-only reserved state
+// `pending_authority_eta` / `timelock_seconds` enforce 2-step authority & timelock
 // in v1.0 — no instruction reads them — see `update_protocol_config.rs`'s
 // PRE-MAINNET-TODO(GOV).
 

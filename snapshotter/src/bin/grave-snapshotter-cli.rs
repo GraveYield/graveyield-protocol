@@ -62,6 +62,7 @@ struct Args {
     commitment_name: String,
     sink_ledger: Option<String>,
     lock_evidence: LockEvidenceMode,
+    custody_owner_overrides: Vec<Pubkey>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,7 +72,7 @@ enum LockEvidenceMode {
     Rpc,
 }
 
-const USAGE: &str = "grave-snapshotter-cli --url <rpc> --pool <P> --amm <A> --lp-mint <M> --out <file.json> --commitment <confirmed|finalized> --lock-evidence rpc [--sink-ledger <file>]";
+const USAGE: &str = "grave-snapshotter-cli --url <rpc> --pool <P> --amm <A> --lp-mint <M> --out <file.json> --commitment <confirmed|finalized> --lock-evidence rpc [--sink-ledger <file>] [--custody-owner-override <PUBKEY>]";
 
 /// Parse the `--commitment` value. Required (no default), and unsupported
 /// levels (`processed`, unknown names) are rejected — never silently mapped
@@ -139,6 +140,7 @@ fn parse_args() -> Args {
     let mut commitment: Option<String> = None;
     let mut sink_ledger: Option<String> = None;
     let mut lock_evidence: Option<String> = None;
+    let mut custody_owner_overrides: Vec<Pubkey> = Vec::new();
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
         let mut take = |slot: &mut Option<String>| {
@@ -162,6 +164,22 @@ fn parse_args() -> Args {
             "--commitment" => take(&mut commitment),
             "--sink-ledger" => take(&mut sink_ledger),
             "--lock-evidence" => take(&mut lock_evidence),
+            "--custody-owner-override" => {
+                let raw = match it.next() {
+                    Some(v) => v,
+                    None => {
+                        eprintln!("missing value for --custody-owner-override; usage: {USAGE}");
+                        std::process::exit(2);
+                    }
+                };
+                match Pubkey::from_str(&raw) {
+                    Ok(pk) => custody_owner_overrides.push(pk),
+                    Err(e) => {
+                        eprintln!("invalid --custody-owner-override `{raw}`: {e}; usage: {USAGE}");
+                        std::process::exit(2);
+                    }
+                }
+            }
             other => {
                 eprintln!("unknown arg {other}; usage: {USAGE}");
                 std::process::exit(2);
@@ -213,6 +231,7 @@ fn parse_args() -> Args {
         commitment_name,
         sink_ledger,
         lock_evidence,
+        custody_owner_overrides,
     }
 }
 
@@ -276,7 +295,7 @@ fn main() {
             .as_ref()
             .map(|l| l.entries.iter().map(|e| e.owner).collect())
             .unwrap_or_default(),
-        custody_owner_overrides: Vec::new(),
+        custody_owner_overrides: args.custody_owner_overrides.clone(),
         sink_ledger: ledger.clone(),
     };
     let builder = SnapshotBuilder::new(request);

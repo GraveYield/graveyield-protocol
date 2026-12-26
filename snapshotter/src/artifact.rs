@@ -83,6 +83,7 @@ pub const ARTIFACT_FORMAT_VERSION: u32 = 2;
 /// One claimant in the published artifact: the holder, its balance, its
 /// leaf hash, and its ready-to-submit Merkle proof.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ArtifactEntry {
     #[serde(with = "base58_pubkey")]
     pub owner: Pubkey,
@@ -100,6 +101,7 @@ pub struct ArtifactEntry {
 
 /// One excluded balance in the published exclusion ledger.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ArtifactExclusion {
     #[serde(with = "base58_pubkey")]
     pub owner: Pubkey,
@@ -110,6 +112,7 @@ pub struct ArtifactExclusion {
 
 /// The custody account the locked LP was attributed away from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ArtifactCustody {
     #[serde(with = "base58_pubkey")]
     pub token_account: Pubkey,
@@ -123,6 +126,7 @@ pub struct ArtifactCustody {
 
 /// One beneficial-owner locked-LP attribution.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ArtifactAttribution {
     #[serde(with = "base58_pubkey")]
     pub owner: Pubkey,
@@ -133,6 +137,7 @@ pub struct ArtifactAttribution {
 /// into the leaf set (WD-07 — a reviewer can see the custody attribution
 /// without re-running the enumeration).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ArtifactLockedReport {
     /// Number of validated TokenLock records behind the attributions.
     pub lock_records_seen: usize,
@@ -152,6 +157,7 @@ pub struct ArtifactLockedReport {
 /// identity, exact input bytes) was used. This records the ledger's
 /// declared identity — it is NOT proof of owner approval.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SinkLedgerProvenance {
     /// The ledger schema version (this build: 1, `gy.sink-ledger.v1`).
     pub schema_version: u32,
@@ -170,6 +176,7 @@ pub struct SinkLedgerProvenance {
 /// Provenance of the locked-LP evidence: which source produced the lock
 /// records and the pinned state they were queried at.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LockEvidenceProvenance {
     /// Evidence source: `"rpc"` (the wired `RpcLockedLpEvidence` — real
     /// UNCX `getProgramAccounts` evidence from the configured RPC).
@@ -191,6 +198,7 @@ pub struct LockEvidenceProvenance {
 /// The governed-input provenance sealed into the artifact (WD-07): which
 /// sink ledger and which locker evidence produced this snapshot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ArtifactProvenance {
     /// The governed sink ledger, or `None` when the CLI ran without
     /// `--sink-ledger` (no governed exclusions were supplied — an absent
@@ -296,6 +304,7 @@ fn validate_sink_ledger_provenance_values(
 /// The sealed, publishable snapshot artifact. Deterministic end to end:
 /// the same snapshot always seals to a byte-identical JSON document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SnapshotArtifact {
     pub format_version: u32,
     #[serde(with = "base58_pubkey")]
@@ -597,6 +606,12 @@ impl SnapshotArtifact {
                 self.format_version, ARTIFACT_FORMAT_VERSION
             )));
         }
+        // SNAP-06: snapshot_slot must be non-zero in all verification modes.
+        if self.snapshot_slot == 0 {
+            return Err(SnapshotError::ArtifactMismatch(
+                "snapshot_slot is 0 — a snapshot must be anchored to a non-zero slot".to_string(),
+            ));
+        }
         let entries: Vec<HolderEntry> = self
             .entries
             .iter()
@@ -649,8 +664,9 @@ impl SnapshotArtifact {
                 reconciliation.entries_total
             )));
         }
-        if reconciliation.entries_total + reconciliation.sink_exclusions_total
-            != reconciliation.enumerated_total
+        // SNAP-03: widen to u128 so crafted artifacts cannot panic or wrap u64.
+        if (reconciliation.entries_total as u128) + (reconciliation.sink_exclusions_total as u128)
+            != reconciliation.enumerated_total as u128
         {
             return Err(SnapshotError::ArtifactMismatch(
                 "reconciliation identity entries + sinks != enumerated broken".to_string(),
@@ -691,6 +707,13 @@ impl SnapshotArtifact {
                     }
                 }
                 "explicit_sink" => {
+                    // SNAP-06: explicit_sink entries must carry a non-zero balance.
+                    if exclusion.lp_balance == 0 {
+                        return Err(SnapshotError::ArtifactMismatch(format!(
+                            "explicit_sink exclusion for owner {} carries a zero balance",
+                            exclusion.owner
+                        )));
+                    }
                     sink_total = sink_total
                         .checked_add(exclusion.lp_balance as u128)
                         .ok_or(SnapshotError::Overflow)?;
@@ -736,6 +759,13 @@ impl SnapshotArtifact {
                 }
             }
             previous = Some(attribution.owner);
+            // SNAP-06: locked attributions must carry a non-zero balance.
+            if attribution.lp_balance == 0 {
+                return Err(SnapshotError::ArtifactMismatch(format!(
+                    "locked attribution for owner {} carries a zero balance",
+                    attribution.owner
+                )));
+            }
             attributed = attributed
                 .checked_add(attribution.lp_balance as u128)
                 .ok_or(SnapshotError::Overflow)?;
@@ -757,6 +787,20 @@ impl SnapshotArtifact {
                     return Err(SnapshotError::ArtifactMismatch(format!(
                         "custody balance ({}) != locked.total_locked ({})",
                         custody.balance, locked.total_locked
+                    )));
+                }
+                // SNAP-06: validate custody match method enum and account != owner.
+                if custody.method != "exact_balance_match" && custody.method != "explicit_override"
+                {
+                    return Err(SnapshotError::ArtifactMismatch(format!(
+                        "unknown custody match method `{}`",
+                        custody.method
+                    )));
+                }
+                if custody.token_account == custody.owner {
+                    return Err(SnapshotError::ArtifactMismatch(format!(
+                        "custody token_account {} equals custody owner",
+                        custody.token_account
                     )));
                 }
                 if self.entries.iter().any(|e| e.owner == custody.owner) {

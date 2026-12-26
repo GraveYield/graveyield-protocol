@@ -57,6 +57,10 @@ const MINT_ACCOUNT_SIZE: usize = 82;
 /// + 2 u64 padding (16) = 752.
 mod offsets {
     // AmmInfo (Raydium V4 pool account).
+    // StateData begins at offset 192 (16 u64 prefix = 128 + Fees = 64):
+    // need_take_pnl_coin @ 192 (u64), need_take_pnl_pc @ 200 (u64).
+    pub const NEED_TAKE_PNL_COIN: usize = 192;
+    pub const NEED_TAKE_PNL_PC: usize = 200;
     pub const COIN_VAULT: usize = 336;
     pub const PC_VAULT: usize = 368;
     pub const COIN_VAULT_MINT: usize = 400;
@@ -67,6 +71,7 @@ mod offsets {
     // https://github.com/solana-program/token/blob/main/program/src/state.rs
     pub const TOKEN_ACCOUNT_MINT: usize = 0;
     pub const TOKEN_ACCOUNT_AMOUNT: usize = 64;
+    pub const TOKEN_ACCOUNT_STATE: usize = 108;
 
     // SPL Mint layout: mint_authority option (4 + 32) precedes supply.
     pub const MINT_SUPPLY: usize = 36;
@@ -122,7 +127,15 @@ pub fn parse(
     pool_account_info: &AccountInfo,
     remaining_accounts: &[AccountInfo],
 ) -> Result<PoolData> {
-    let (coin_vault, pc_vault, coin_vault_mint, pc_vault_mint, lp_mint) = {
+    let (
+        need_take_pnl_coin,
+        need_take_pnl_pc,
+        coin_vault,
+        pc_vault,
+        coin_vault_mint,
+        pc_vault_mint,
+        lp_mint,
+    ) = {
         let data = pool_account_info
             .try_borrow_data()
             .map_err(|_| GraveScannerError::PoolDataParseError)?;
@@ -131,6 +144,8 @@ pub fn parse(
             GraveScannerError::PoolDataParseError
         );
         (
+            read_u64_le(&data, offsets::NEED_TAKE_PNL_COIN)?,
+            read_u64_le(&data, offsets::NEED_TAKE_PNL_PC)?,
             read_pubkey(&data, offsets::COIN_VAULT)?,
             read_pubkey(&data, offsets::PC_VAULT)?,
             read_pubkey(&data, offsets::COIN_VAULT_MINT)?,
@@ -183,6 +198,11 @@ pub fn parse(
             data.len() >= TOKEN_ACCOUNT_SIZE,
             GraveScannerError::PoolDataParseError
         );
+        // SCAN-04: SPL AccountState::Initialized == 1 (reject Uninitialized/Frozen).
+        require!(
+            data[offsets::TOKEN_ACCOUNT_STATE] == 1,
+            GraveScannerError::PoolDataParseError
+        );
         (
             read_pubkey(&data, offsets::TOKEN_ACCOUNT_MINT)?,
             read_u64_le(&data, offsets::TOKEN_ACCOUNT_AMOUNT)?,
@@ -194,6 +214,11 @@ pub fn parse(
             .map_err(|_| GraveScannerError::PoolDataParseError)?;
         require!(
             data.len() >= TOKEN_ACCOUNT_SIZE,
+            GraveScannerError::PoolDataParseError
+        );
+        // SCAN-04: SPL AccountState::Initialized == 1 (reject Uninitialized/Frozen).
+        require!(
+            data[offsets::TOKEN_ACCOUNT_STATE] == 1,
             GraveScannerError::PoolDataParseError
         );
         (
@@ -223,14 +248,24 @@ pub fn parse(
         GraveScannerError::PoolDataParseError
     );
 
+    // SCAN-02: deduct unsettled protocol/fee PnL owed out of the vaults
+    // (mirrors Raydium V4 withdraw accounting; open_orders balances are
+    // intentionally excluded as negligible/out-of-scope for derelict pools).
+    let coin_effective = coin_amount
+        .checked_sub(need_take_pnl_coin)
+        .ok_or(GraveScannerError::PoolDataParseError)?;
+    let pc_effective = pc_amount
+        .checked_sub(need_take_pnl_pc)
+        .ok_or(GraveScannerError::PoolDataParseError)?;
+
     // Normalize orientation so `quote` is ALWAYS WSOL (lamports for C3
     // `min_tvl_lamports`) and `base` is ALWAYS the non-WSOL memecoin (so
     // `current_price_q64x64() = quote_reserve / base_reserve = WSOL / memecoin`
     // is directionally identical on both `coin=WSOL` and `pc=WSOL` pools).
     let (base_mint, base_reserve, quote_mint, quote_reserve) = if wsol_is_coin {
-        (pc_vault_mint, pc_amount, coin_vault_mint, coin_amount)
+        (pc_vault_mint, pc_effective, coin_vault_mint, coin_effective)
     } else {
-        (coin_vault_mint, coin_amount, pc_vault_mint, pc_amount)
+        (coin_vault_mint, coin_effective, pc_vault_mint, pc_effective)
     };
 
     Ok(PoolData {
@@ -371,6 +406,7 @@ mod adversary_tests {
         buf[0..32].copy_from_slice(mint.as_ref());
         buf[offsets::TOKEN_ACCOUNT_AMOUNT..offsets::TOKEN_ACCOUNT_AMOUNT + 8]
             .copy_from_slice(&amount.to_le_bytes());
+        buf[offsets::TOKEN_ACCOUNT_STATE] = 1; // SPL AccountState::Initialized
         buf
     }
 
@@ -780,6 +816,75 @@ mod adversary_tests {
                 criteria::evaluate(&make_inputs(&pumped), &thresholds, Phase::One).unwrap_err(),
                 GraveScannerError::PoolNotEligible.into()
             );
+        }
+    }
+
+    /// SCAN-02: need_take_pnl_coin and need_take_pnl_pc are deducted from raw
+    /// vault balances, and underflow fails closed with PoolDataParseError.
+    #[test]
+    fn scan02_deducts_need_take_pnl_and_fails_closed_on_underflow() {
+        let coin_vault = Pubkey::new_unique();
+        let pc_vault = Pubkey::new_unique();
+        let coin_mint = Pubkey::new_unique();
+        let pc_mint = WSOL_MINT;
+        let lp_mint = Pubkey::new_unique();
+        let mut pool_bytes = synth_pool(&coin_vault, &pc_vault, &coin_mint, &pc_mint, &lp_mint);
+        pool_bytes[offsets::NEED_TAKE_PNL_COIN..offsets::NEED_TAKE_PNL_COIN + 8]
+            .copy_from_slice(&250u64.to_le_bytes());
+        pool_bytes[offsets::NEED_TAKE_PNL_PC..offsets::NEED_TAKE_PNL_PC + 8]
+            .copy_from_slice(&50_000_000u64.to_le_bytes());
+
+        let pool = info(Pubkey::new_unique(), &PROGRAM_ID, pool_bytes.clone());
+        let rem = vec![
+            info(coin_vault, &SPL_TOKEN_PROGRAM_ID, token_account(&coin_mint, 1_000)),
+            info(
+                pc_vault,
+                &SPL_TOKEN_PROGRAM_ID,
+                token_account(&pc_mint, 520_000_000),
+            ),
+            info(lp_mint, &SPL_TOKEN_PROGRAM_ID, mint_account(10_000)),
+        ];
+        let parsed = parse(&pool, &rem).unwrap();
+        assert_eq!(parsed.base_reserve, 750);
+        assert_eq!(parsed.quote_reserve, 470_000_000);
+
+        // Underflow when need_take_pnl_pc > pc_vault.amount fails closed.
+        let rem_underflow = vec![
+            info(coin_vault, &SPL_TOKEN_PROGRAM_ID, token_account(&coin_mint, 1_000)),
+            info(
+                pc_vault,
+                &SPL_TOKEN_PROGRAM_ID,
+                token_account(&pc_mint, 49_999_999),
+            ),
+            info(lp_mint, &SPL_TOKEN_PROGRAM_ID, mint_account(10_000)),
+        ];
+        let err = parse(&pool, &rem_underflow).unwrap_err();
+        assert_eq!(err, GraveScannerError::PoolDataParseError.into());
+    }
+
+    /// SCAN-04: Uninitialized (0) and Frozen (2) SPL vault accounts are rejected.
+    #[test]
+    fn scan04_rejects_uninitialized_or_frozen_vault_token_account() {
+        for bad_state in [0u8, 2u8, 3u8] {
+            let coin_vault = Pubkey::new_unique();
+            let pc_vault = Pubkey::new_unique();
+            let coin_mint = Pubkey::new_unique();
+            let pc_mint = WSOL_MINT;
+            let lp_mint = Pubkey::new_unique();
+            let pool = info(
+                Pubkey::new_unique(),
+                &PROGRAM_ID,
+                synth_pool(&coin_vault, &pc_vault, &coin_mint, &pc_mint, &lp_mint),
+            );
+            let mut bad_pc = token_account(&pc_mint, 1_000_000_000);
+            bad_pc[offsets::TOKEN_ACCOUNT_STATE] = bad_state;
+            let rem = vec![
+                info(coin_vault, &SPL_TOKEN_PROGRAM_ID, token_account(&coin_mint, 1_000)),
+                info(pc_vault, &SPL_TOKEN_PROGRAM_ID, bad_pc),
+                info(lp_mint, &SPL_TOKEN_PROGRAM_ID, mint_account(10_000)),
+            ];
+            let err = parse(&pool, &rem).unwrap_err();
+            assert_eq!(err, GraveScannerError::PoolDataParseError.into());
         }
     }
 }

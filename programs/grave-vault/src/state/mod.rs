@@ -11,7 +11,7 @@
 //
 //   ProtocolConfig  ["protocol_config"]
 //     Singleton config. Authority-gated instructions (timelock is a
-//     Squads process commitment, not program-enforced in v1.0
+//     program-enforced via PendingConfigUpdate (DR-015).
 //     — see PROTOCOL_SPEC.md D2). Holds the 40/40/20 share split, the
 //     Charter protocol-share ceiling, slippage/priority-fee rails, and
 //     the emergency pause flag.
