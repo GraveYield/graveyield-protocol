@@ -1,0 +1,6 @@
+{
+  "versionedTag": "claims-artifact-prod-20261226T003043Z-070ec5c00000",
+  "sourceCommit": "070ec5c000000000000000000000000000000000",
+  "tagObjectSha": "7d04c3b1bbcce68b6e30ee06540eb93dd11f6afe",
+  "pointerJson": "{\"pointerSchema\":\"graveyield.claims-artifact-stable-pointer.v1\",\"stableRef\":\"claims-artifact-prod\",\"versionedTag\":\"claims-artifact-prod-20261226T003043Z-070ec5c00000\",\"sourceCommit\":\"070ec5c000000000000000000000000000000000\",\"publishedAtUnixMs\":1798245043794,\"artifact\":{\"name\":\"claims-artifact.json\",\"sha256\":\"52857471ec470ffc0aba53368afb0e67a4a5f5421d5eae52bff584c4e3913cce\",\"byteLength\":1801},\"manifest\":{\"name\":\"claims-artifact-manifest.json\",\"sha256\":\"617df5f1c8ffc828093ebcaee477bf999c4319ec6f1e4147e539d1ab702238b2\",\"byteLength\":693},\"checksum\":{\"name\":\"claims-artifact.sha256\",\"sha256\":\"12a03b4eb41fbd6b8d2f4f1a634ea22e3f86d97c9d806de014bf9332f0f60315\",\"byteLength\":87},\"artifactSchemaVersion\":2,\"pool\":\"EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS\",\"lpMint\":\"DPYCSBmFzHgkVKKCDU3KZvkWpPzctWEajiKCPzUC3sNY\",\"snapshotSlot\":2839,\"merkleRoot\":\"c084c745483721165b353852b6438beb8ed22bf4733218efa14ac799071c4112\",\"producer\":{\"identity\":\"grave-snapshotter-cli\",\"version\":\"0.1.0-local-fork-e2e\"},\"previousVersionedTag\":null,\"previousTagObjectSha\":null}"
+}

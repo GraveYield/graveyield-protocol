@@ -1,0 +1,140 @@
+{
+  "schema": "graveyield.p2-4-e2e-report.v1",
+  "date": "2026-12-26",
+  "verdict": "PASS",
+  "liveMainnetMutation": false,
+  "authoritativeHandoff": "GY-PHASE2-COMPLETION-HANDOFF-2026-12-25",
+  "epochMode": "accelerated_local_fork (slotsPerEpoch=32; full unaccelerated 2-epoch progression proved in M1 Run 06 and required in Phase 4)",
+  "actionabilityGateMode": "Option A — ephemeral process env GY_CLAIMS_ACTIONABILITY_GATE=on + loopback mock GitHub server strictly during local 127.0.0.1 E2E; all committed files remain OFF",
+  "pinnedRepos": {
+    "graveyield-protocol": "070ec5c",
+    "grave-indexer": "15133cd",
+    "salvor-bots": "e0158dd + fix/p2-4-salvor-bots-slippage-floor (uncommitted during run)",
+    "graveyield-console": "f183cd8 + fix/p2-4-console-local-fork-claims (uncommitted during run)",
+    "graveyield-site": "24938ce"
+  },
+  "mergedFollowUpPrs": {
+    "salvor-bots": "PR #45 (merge 4327988, commit f1c7861)",
+    "graveyield-console": "PR #35 (merge 8c0b47b, commit a14d767)"
+  },
+  "pinnedElfs": {
+    "grave_scanner.so": {
+      "programId": "EFJpKtWx5gDnc4Hh6GEEgPLUrPh377E4Nfic8jsJAQJL",
+      "sha256": "11558ca23c7d754f9ae211552852b440410204f76e17ae880c85eb503d985194"
+    },
+    "grave_vault.so": {
+      "programId": "7VxUGJNgi1bZ8x4rTtLBNdgLs9sCLmUTpVE3on1nshya",
+      "sha256": "1588b5f7ca8f095075ed7c94603af1ce6426f04d89495f92141f3530e1dac54e"
+    },
+    "jupiter_v6_stub.so": {
+      "programId": "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4",
+      "sha256": "8a5f60bcc6c1c5407c2e0b5ca9301a4afc038aab8b7d0b2576b99a1a80d770c7"
+    },
+    "provenanceCheck": "PROVENANCE OK"
+  },
+  "fork": {
+    "rpcUrl": "http://127.0.0.1:8899",
+    "genesisHash": "3gwU5JXgNu5kHgE6U12ZprPswMo4CiEwAAc62k6ujquP",
+    "slotsPerEpoch": 32,
+    "pool": "EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS",
+    "lpMint": "DPYCSBmFzHgkVKKCDU3KZvkWpPzctWEajiKCPzUC3sNY",
+    "ammProgramId": "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+    "sourceFixtureSlot": 485986901
+  },
+  "oracles": {
+    "scannerActivityOracle": "FNLhtpJyiQzboMcemCMWVaKLBfdivFbz8dpxZjUGiVBE",
+    "vaultSnapshotOracle": "FD4HJqrNR9RUx7ZGyXe7KCTCKZrojysg3i9v7hc4KmSb",
+    "distinct": true
+  },
+  "transactions": {
+    "scannerInitialize": "2511DKuB8oE1ywMupskv9mXdpd7WFFiPhTDhXAwhsA6JjtYnhnA9U98V9jri8NgvmTzzMmsychkUBTKRYaVJKqEx",
+    "vaultInitialize": "4iUsCUsHnYckZgSFoG5UCyxtPiebFmGiJpCiDRb7oNXQob4Cvcn8VSWr7zk8N5AmnW6CJk6UFsFBvHza1Q5B6vDx",
+    "recordLaunchPriceC2": "5JSWC1ratA1qxvNPY7H6my2Uaezz2XppmoXy5oizJiVtrLj72hYUw7Fxf6zk1ffeHWfuYM8BwTjPBFHrGAU5ExQs",
+    "evaluatePoolPhase1": "3qpBVKuwKTmmBZYPpnGPwwdVKnJhB8DJJosVKj6Xyb5oqXApiXmkuB5XoEY6XGFBFhucGE3gRtzbKZvYVdMTn4x3",
+    "evaluatePoolPhase2": "4i76qrD7x21Juu6mBVBSiM95wAe1HbwYzcDg2PQsT9FN6d3mXPaixjaeXcMC1c8m8A1XBKUrHCZAZXGzFLJDT4wt",
+    "rebalanceSalvorLpTo2Pct": "2xpiUP5GuBAMhV1KNVMf4tW3xFwXmezfhMzKn99e4BpcjyPRCnTaLdtZMHcp12zcJVfzkYT6MPTPg89mEGcfMiWM",
+    "altCreateExtend1": "5J4HY53biaxH4JARK18FVgz3yteGXanHNpGVCpPgfygKwaD2zuzHqGmj8mb1dpANgAukFs4xUFFVXY8ufeAUDC9x",
+    "altExtend2": "5XSdvLgM5Xkso5Vy4EFXyXpDtzYVYKrHmUAxdwxGCArvar814z8gR4Xn81y9J7hKVvtapMqxCsHruzro1BTZEFQQ",
+    "salvagePoolV0Alt": "5SbmpafXTkHs6KPeycXpCt8bCRkEzeowDuBhL74FzQJmMnNsfymMCxNTQXziBXR3kENdEjgL5USkqBTSE9Km9ysN",
+    "salvageV0Bytes": 852,
+    "salvageCuConsumed": 275962,
+    "altAddress": "6vtBuhv1jeVSFgY5D3xR1DFXH6R919wn4FLt6WrqGMSu",
+    "claimLpProceedsSlot": 3118,
+    "claimTxSignatureNote": "Block 3118 was pruned by solana-test-validator before post-run getBlock query; ClaimRecord PDA, PoolRegistry, vault delta, lpHolder delta, and Playwright screenshots all verified."
+  },
+  "snapshotAndPublication": {
+    "snapshotSlot": "2839",
+    "lpTotalSupplyAtSnapshot": "20727118657968",
+    "leafCount": 2,
+    "treeDepth": 1,
+    "merkleRoot": "c084c745483721165b353852b6438beb8ed22bf4733218efa14ac799071c4112",
+    "onchainMerkleRootMatches": true,
+    "mockStablePointerTag": "claims-artifact-prod-20261226T003043Z-070ec5c00000"
+  },
+  "settlement": {
+    "totalProceedsLamports": "29431203",
+    "salvorAmountLamports": "11772481",
+    "lpHolderAmountLamports": "11772481",
+    "protocolAmountLamports": "5886241",
+    "conservationExact": true,
+    "treasuryPreLamports": "890880",
+    "treasuryDeltaLamports": "5886241",
+    "lpHolderPoolVaultAfterSalvage": "12663361"
+  },
+  "consoleUiClaim": {
+    "lpHolder": "E9xJbwYCNdrrPVwEPdUt4kouy7HFbvh9eHFCX9tmrLiD",
+    "claimRecordPda": "HMoXF9TR2pVY7ezgtweYTgRkHan2w5mjRq3FunA9jqmD",
+    "claimRecordOwner": "7VxUGJNgi1bZ8x4rTtLBNdgLs9sCLmUTpVE3on1nshya",
+    "claimRecordBytes": 137,
+    "claimRecordRentLamports": "1844400",
+    "claimedAmountLamports": "11537031",
+    "claimedAtSlot": "3118",
+    "claimedAtTs": "1798245151",
+    "poolRegistryClaimedAfter": "11537031",
+    "lpHolderPoolVaultAfterClaim": "1126330",
+    "lpHolderPoolVaultDelta": "-11537031",
+    "lpHolderBalanceBefore": "110000000000",
+    "lpHolderBalanceAfter": "110009687631",
+    "lpHolderBalanceDelta": "9687631",
+    "singleSigTxFeeLamports": "5000",
+    "lamportConservationExact": true,
+    "uiPreState": "claimable",
+    "uiPostState": "claimed — on-chain record",
+    "confirmationUnknownTrapHit": false,
+    "sdkClaimRecordDecodeVerified": true,
+    "screenshots": [
+      "artifacts/claims_claimable.png",
+      "artifacts/claims_reconciled.png"
+    ]
+  },
+  "bugsDiscovered": [
+    {
+      "id": "E2E-BUG-1",
+      "repo": "salvor-bots",
+      "file": "fleet-core/src/estimator.ts",
+      "summary": "Double-applied effectiveSlippageBps to convertedWsol after AMM fee + price impact, producing minQuoteOutputLamports below on-chain salvage_pool.rs spot floor and causing 7007 SlippageExceeded on non-zero impact.",
+      "status": "fixed and merged in GraveYield/salvor-bots#45 (merge 4327988, commit f1c7861)"
+    },
+    {
+      "id": "E2E-BUG-2",
+      "repo": "graveyield-console",
+      "file": "next.config.ts",
+      "summary": "Dev CSP connect-src omitted loopback http://127.0.0.1:* http://localhost:* (blocking local-fork browser RPC); initial fix also included invalid CSP Level 3 literal http://[::1]:* flagged by Chromium, subsequently removed.",
+      "status": "fixed and merged in GraveYield/graveyield-console#35 (merge 8c0b47b, commit a14d767)"
+    },
+    {
+      "id": "E2E-NOTE-3",
+      "repo": "salvor-bots",
+      "file": "fleet-core/src/pipeline.ts",
+      "summary": "Raydium V4 withdraw deducts needTakePnlCoin + dynamic calcPnlX and divides by pool.lpReserve (not lp_mint.supply), yielding ~0.03% fewer tokens than coinVault * lp / lpMint.supply and causing 0x28 Insufficient funds if Jupiter swaps the unadjusted estimate.",
+      "status": "logged for Phase 3 / Risk Notes"
+    },
+    {
+      "id": "E2E-NOTE-4",
+      "repo": "salvor-bots",
+      "file": "fleet-core/src/pipeline.ts:142",
+      "summary": "LocalAttestationSource accesses oracle.secretKey, which does not exist on @solana/web3.js@3.1.1 Keypair.",
+      "status": "logged for Phase 3 / Risk Notes"
+    }
+  ]
+}

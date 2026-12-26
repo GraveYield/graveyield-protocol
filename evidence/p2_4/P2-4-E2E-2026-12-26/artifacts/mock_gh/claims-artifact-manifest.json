@@ -1,0 +1,19 @@
+{
+  "manifestSchema": "graveyield.claims-artifact-manifest.v1",
+  "artifact": {
+    "asset": "claims-artifact.json",
+    "sha256": "52857471ec470ffc0aba53368afb0e67a4a5f5421d5eae52bff584c4e3913cce",
+    "byteLength": 1801,
+    "formatVersion": 2,
+    "pool": "EWmBdD4ZTo7rXkxNetrQAGcpRWiaYXe4vpyjJojbLvkS",
+    "lpMint": "DPYCSBmFzHgkVKKCDU3KZvkWpPzctWEajiKCPzUC3sNY",
+    "snapshotSlot": 2839,
+    "merkleRoot": "c084c745483721165b353852b6438beb8ed22bf4733218efa14ac799071c4112",
+    "producer": {
+      "identity": "grave-snapshotter-cli",
+      "version": "0.1.0-local-fork-e2e"
+    }
+  },
+  "sourceCommit": "070ec5c000000000000000000000000000000000",
+  "publishedAtUnixMs": 1798245043794
+}
