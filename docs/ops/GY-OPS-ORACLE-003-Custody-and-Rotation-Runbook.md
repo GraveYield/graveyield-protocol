@@ -180,9 +180,52 @@ Executed against `grave-indexer@da00fe2` (PR `#77`) and `@graveyield/sdk` (`grav
 }
 ```
 
+### Live `solana-test-validator 3.0.10` 72-Hour Clock-Warp 3-Key Rotation Drill (2026-12-27 — Gate #1 COMPLETE)
+
+Executed locally on loopback (`127.0.0.1`, zero public-cluster RPC traffic) via `scripts/ops/oracle003_live_rotation_drill.mjs` against Agave `solana-test-validator 3.0.10` and the post-pre-audit `v1.1.0` CI-pinned `3.0.10`/`v0` ELFs (`grave_scanner.so` `9c203bfd36daf53db394905ae3ccca7b3326dc0c1d5d0051219b5bc6316beecc`, `grave_vault.so` `9148c6f7bac33c2bff226d58ae4549315bc3d74c1f3af9ec56eefc26b267d543`):
+
+- **Stage 1 (`initialize`):** Initialized both `ProtocolConfig` PDAs with default `timelock_seconds = 259200` (72h).
+- **Stage 2 (`cancel_config_update` round-trip):** Submitted `queue_config_update` followed by `cancel_config_update` on both `grave_scanner` and `grave_vault`; confirmed both `PendingConfigUpdate` PDAs closed (`null`).
+- **Stage 3 (Round 1 — `authority` → `v1` 3-key set):** Queued `v1` (`activity_oracle`, `launch_price_oracle`, `snapshot_oracle`), confirmed pre-ETA `execute_config_update` reverts with `6035` (`GraveScannerError::TimelockNotElapsed`) and `7014` (`GraveVaultError::TimelockNotElapsed`), persisted ledger snapshot, warped `SysvarC1ock` from slot `133` → `900,140` (`deltaSeconds = 270,037s >= 259,200s`), executed cutover on both programs, verified on-chain `ProtocolConfig` readback matches all 3 `v1` pubkeys, and confirmed both `PendingConfigUpdate` PDAs closed.
+- **Stage 4 (Round 2 — `v1` → `v2` pairwise-distinct 3-key set):** Queued `v2` (6 pairwise-distinct pubkeys across `v1` and `v2`), confirmed pre-ETA `6035` / `7014` rejections, persisted ledger snapshot, warped `SysvarC1ock` from slot `900,265` → `1,800,272` (`deltaSeconds = 405,061s >= 259,200s`), executed cutover on both programs, verified on-chain `ProtocolConfig` readback matches all 3 `v2` pubkeys, and confirmed both `PendingConfigUpdate` PDAs closed.
+- **Stage 5 (Post-cutover on-chain attestation enforcement):**
+  - `grave_scanner::record_launch_price` (168B C2 Ed25519 attestation): retired `v1` `launch_price_oracle` rejected with `6026` (`GraveScannerError::AttestationOracleMismatch`); active `v2` `launch_price_oracle` accepted on-chain and created the `LaunchPrice` PDA.
+  - `grave_vault::salvage_pool` (192B `GY_SNAP1` Ed25519 attestation, `v0` Address Lookup Table transaction): retired `v1` `snapshot_oracle` rejected with `7025` (`GraveVaultError::SnapshotOracleMismatch`); active `v2` `snapshot_oracle` passed `verify_snapshot_attestation` (clearing `7025`) and reached `7017` (`GraveVaultError::AmmCpiUnimplemented`) on the synthetic non-V4 pool fixture.
+
+```json
+{
+  "status": "PASS",
+  "executedAtUtc": "2026-12-27T00:55:47.450Z",
+  "elfDigests": {
+    "grave_scanner": "9c203bfd36daf53db394905ae3ccca7b3326dc0c1d5d0051219b5bc6316beecc",
+    "grave_vault": "9148c6f7bac33c2bff226d58ae4549315bc3d74c1f3af9ec56eefc26b267d543"
+  },
+  "timelockSeconds": 259200,
+  "stages": {
+    "cancelRoundTrip": { "pendingPdasClosed": true },
+    "round1_authority_to_v1": {
+      "preEtaRejections": { "scannerTimelockNotElapsed": 6035, "vaultTimelockNotElapsed": 7014 },
+      "clockWarp": { "beforeSlot": 133, "afterSlot": 900140, "deltaSeconds": 270037 },
+      "pendingPdasClosed": true
+    },
+    "round2_v1_to_v2": {
+      "preEtaRejections": { "scannerTimelockNotElapsed": 6035, "vaultTimelockNotElapsed": 7014 },
+      "clockWarp": { "beforeSlot": 900265, "afterSlot": 1800272, "deltaSeconds": 405061 },
+      "pendingPdasClosed": true
+    },
+    "postCutoverVerification": {
+      "retiredLaunchPriceOracleRejectedCode": 6026,
+      "activeLaunchPriceOracleAcceptedSig": "5phddab35aPx34QTrPAeEtHL4egSKGH1MeAy3YfNsvaW5P3uYTC54FV4oFTGcDHDrJFoosHh1ZuPfSFxkRMAYDXe",
+      "retiredSnapshotOracleRejectedCode": 7025,
+      "activeSnapshotOraclePassedAuthToCode": 7017
+    }
+  }
+}
+```
+
 ### Deferred Phase 4/5 Live Rehearsal & Provisioning Gate
 
-The following live-infrastructure items are explicitly deferred to **Phase 4/5** (zero-cost `P3.2` scope boundary) and must complete before `ORACLE-003` moves from `🟡` to `✅`:
+Status of the two Phase 4/5 gates required before `ORACLE-003` moves from `🟡` to `✅`:
 
-1. **Live `solana-test-validator` Clock-Warp Rotation Drill:** Submit the 6 verified instructions above against the pinned `3.0.10`/`v0` ELFs (`grave_scanner.so` `11558ca2…`, `grave_vault.so` `1588b5f7…`), asserting pre-ETA `TimelockNotElapsed` (`6035` / `7014`), warping `+259,200s`, executing cutover, and asserting on-chain `AttestationOracleMismatch` (`6026`) / `SnapshotOracleMismatch` (`7025`) on retired-key attestations.
-2. **Paid Cloud & Solana Keychain KMS Provisioning:** Provision production Solana Keychain KMS keys, full-archive RPC endpoint, and funded operational payer; populate all `PENDING_PHASE_4_5` entries in §3 and obtain Owner `OWN-14` countersignature.
+1. **COMPLETE (2026-12-27) — Live `solana-test-validator` Clock-Warp Rotation Drill:** Executed via `scripts/ops/oracle003_live_rotation_drill.mjs` against the `v1.1.0` CI-pinned `3.0.10`/`v0` ELFs (`grave_scanner.so` `9c203bfd…`, `grave_vault.so` `9148c6f7…`), verifying all 6 timelocked governance instructions, pre-ETA `TimelockNotElapsed` (`6035` / `7014`), two `+72h` clock warps (`270,037s` and `405,061s`), on-chain `ProtocolConfig` cutover readbacks, and retired-key rejections (`6026` / `7025`) vs. active-key acceptance.
+2. **DEFERRED (Phase 4/5 Paid Provisioning) — Paid Cloud & Solana Keychain KMS Provisioning:** Provision production Solana Keychain KMS keys, full-archive RPC endpoint, and funded operational payer; populate all `PENDING_PHASE_4_5` entries in §3 and obtain Owner `OWN-14` countersignature.
