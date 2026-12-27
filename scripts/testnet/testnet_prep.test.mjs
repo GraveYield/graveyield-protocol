@@ -29,6 +29,7 @@ import {
   evaluateScopeAReadback,
 } from "./verify_testnet_scope_a.mjs";
 import { buildScopeAInitTransactions } from "./initialize_testnet_scope_a.mjs";
+import { TESTNET_IDENTITIES, TESTNET_RPC_URL } from "./testnet_identities.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -133,7 +134,10 @@ test("Testnet provenance.manifest.json matches pinned 3.0.10 / 1.54 / sbpf v0 to
     fs.readFileSync(path.join(__dirname, "../devnet/provenance.manifest.json"), "utf8"),
   );
   assert.equal(tnManifest.genesisHash, TESTNET_GENESIS_HASH);
-  assert.equal(tnManifest.status, "PENDING_TN_D4_PROGRAM_IDS");
+  assert.equal(tnManifest.status, "PENDING_P4_5_3_TESTNET_BUILD");
+  assert.equal(tnManifest.rpcUrl, TESTNET_RPC_URL);
+  assert.equal(tnManifest.programs.grave_scanner.programId, TESTNET_IDENTITIES.scannerProgramId);
+  assert.equal(tnManifest.programs.grave_vault.programId, TESTNET_IDENTITIES.vaultProgramId);
   assert.deepEqual(tnManifest.toolchain, devManifest.toolchain);
 });
 
@@ -225,4 +229,39 @@ test("evaluateScopeAReadback rejects ProtocolConfig accounts with spoofed owner"
   assert.equal(spoofed.passed, false);
   assert.ok(spoofed.failures.some((f) => f.includes("scannerProgramId")));
   assert.ok(spoofed.failures.some((f) => f.includes("vaultProgramId")));
+});
+
+test("DR-018 TN-D-4 identities, TN-D-5 RPC, and Cargo testnet_id.rs files are synchronized", () => {
+  assert.equal(assertTestnetRpcUrl(TESTNET_RPC_URL), "https://api.testnet.solana.com/");
+  assertDistinctTestnetIdentities(TESTNET_IDENTITIES);
+  assertNonDevnetPayer(TESTNET_IDENTITIES.deployer);
+
+  const repoRoot = path.resolve(__dirname, "../..");
+  const scannerIdFile = fs.readFileSync(
+    path.join(repoRoot, "programs/grave-scanner/src/testnet_id.rs"),
+    "utf8",
+  );
+  const vaultIdFile = fs.readFileSync(
+    path.join(repoRoot, "programs/grave-vault/src/testnet_id.rs"),
+    "utf8",
+  );
+  assert.ok(
+    scannerIdFile.includes(`declare_id!("${TESTNET_IDENTITIES.scannerProgramId}");`),
+    "grave-scanner/src/testnet_id.rs must declare the DR-018 scannerProgramId",
+  );
+  assert.ok(
+    vaultIdFile.includes(`declare_id!("${TESTNET_IDENTITIES.vaultProgramId}");`),
+    "grave-vault/src/testnet_id.rs must declare the DR-018 vaultProgramId",
+  );
+
+  const scannerCargo = fs.readFileSync(
+    path.join(repoRoot, "programs/grave-scanner/Cargo.toml"),
+    "utf8",
+  );
+  const vaultCargo = fs.readFileSync(
+    path.join(repoRoot, "programs/grave-vault/Cargo.toml"),
+    "utf8",
+  );
+  assert.match(scannerCargo, /^testnet\s*=\s*\[\]/m);
+  assert.match(vaultCargo, /^testnet\s*=\s*\["grave-scanner\/testnet"\]/m);
 });

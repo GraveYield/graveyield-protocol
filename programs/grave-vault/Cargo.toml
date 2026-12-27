@@ -29,6 +29,9 @@ idl-build = [
 # case the macro re-emits them). Declaring the feature here silences the
 # unexpected_cfgs lint on Rust 1.80+.
 anchor-debug = []
+# Solana Testnet Scope A build feature (DR-018 / TN-D-4): forwards
+# grave-scanner/testnet so seeds::program = grave_scanner::ID stays synced.
+testnet = ["grave-scanner/testnet"]
 
 [dependencies]
 anchor-lang = { workspace = true, features = ["init-if-needed"] }

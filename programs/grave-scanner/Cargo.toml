@@ -24,6 +24,9 @@ idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
 # tags. Declaring the feature here silences the unexpected_cfgs lint on
 # Rust 1.80+. The feature is a no-op flag the macro author uses internally.
 anchor-debug = []
+# Solana Testnet Scope A build feature (DR-018 / TN-D-4): swaps declare_id!
+# via include!("testnet_id.rs") without touching default NS-3 Devnet builds.
+testnet = []
 
 [dependencies]
 # `init-if-needed` powers the D10 cert lifecycle: `evaluate_pool_phase2`

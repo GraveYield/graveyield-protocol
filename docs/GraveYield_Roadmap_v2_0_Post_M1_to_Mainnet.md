@@ -339,7 +339,7 @@ No agent or engineer may decide these items on the owner's behalf:
 
 ### Phase 4.5 — Solana Testnet Deployment & Cluster Verification (CURRENT ACTIVE TARGET)
 - [x] **P4.5.1 (Category A Prep):** Built `scripts/testnet/` (`cluster_guard.mjs` pinned to `4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY`, `provenance.manifest.json`, `verify_testnet_scope_a.mjs`, `initialize_testnet_scope_a.mjs`, and `9/9` offline `testnet_prep.test.mjs` unit tests) and reconciled [`testnet/GY-TN-READINESS-001.md`](testnet/GY-TN-READINESS-001.md)
-- [ ] **P4.5.2 (Owner Gates `OD-5B`):** Record Owner sign-off on `TN-D-1` (Testnet `B-RO`/`B-SC`), `TN-D-4` (fresh dedicated Testnet program IDs & key custody), `TN-D-5` (Testnet RPC), and `TN-BSC-GATES` (deploy & init auth)
+- [x] **P4.5.2 (Owner Gates `OD-5B` / `DR-018`):** Recorded Owner sign-off ([`decisions/GY-TN-SCOPE-A-AUTH-001.md`](decisions/GY-TN-SCOPE-A-AUTH-001.md)) on `TN-D-1` (Testnet `B-RO` + Scope A `B-SC`), `TN-D-4` (7 fresh dedicated Testnet public keys in `scripts/testnet/testnet_identities.mjs`), `TN-D-5` (`https://api.testnet.solana.com`), `TN-BSC-GATES` (deploy & init auth), and Cargo `testnet` feature + `testnet_id.rs` build strategy
 - [ ] **P4.5.3 (Testnet Scope A Execution):** Deploy & initialize `grave_scanner` + `grave_vault` on Solana Testnet (free Testnet SOL), verify ELF parity & live on-chain readbacks, publish `docs/TESTNET.md`, and run `B-RO` Scope C availability check (Raydium V4 / Jupiter v6 / UNCX)
 - [ ] **P4.5.4 (Read-Only Telemetry):** Verify `grave-indexer` & `graveyield-console` read-only telemetry against Testnet (`GY_CLAIMS_ACTIONABILITY_GATE=OFF` & `GY_FLEET_DEPLOY_GATE=OFF` preserved)
 
