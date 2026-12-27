@@ -109,17 +109,18 @@ Auditors should prioritize adversarial review of the following Phase 1–3 secur
 
 ## 5. Known Open Items & Phase 4/5 Gate Conditions
 
-1. **Phase 4 Zero-Deviation Fork Rehearsal (`DR-013` Waivers `DEV-01`..`DEV-05`):** Scheduled on the post-pre-audit CI-pinned `3.0.10`/`v0` ELFs (closes `DEV-01`..`DEV-05` with zero deviations).
-2. **`ORACLE-003` / `OWN-14` Live Infrastructure (Phase 4/5):** Paid cloud/Solana Keychain KMS provisioning, live `OWN-14` custodian/payer handles, and live `solana-test-validator` clock-warp rotation drill.
-3. **D6 Operational Activation (`OD-5` / `D6-OD-13`):** Remains fail-closed pending owner-supplied inputs and live `d6-a-6-10-drill.yml` dispatch.
+1. **Phase 4 Zero-Deviation Fork Rehearsal (`DR-013` Waivers `DEV-01`..`DEV-05`):** **CLOSED (`2026-12-27`, `PASS`)** via `scripts/ops/phase4_zero_deviation_rehearsal.mjs` on the exact post-pre-audit CI-pinned `v1.1.0` `3.0.10`/`v0` ELFs (`9c203bfd…` / `9148c6f7…`); see [`../assessments/GY-P4-ZERO-DEVIATION-REHEARSAL-2026-12-27.md`](../assessments/GY-P4-ZERO-DEVIATION-REHEARSAL-2026-12-27.md).
+2. **`ORACLE-003` / `OWN-14` Live Infrastructure (Phase 5):** §7 Gate #1 (live local `solana-test-validator 3.0.10` 72h clock-warp 3-key rotation drill) is **CLOSED** (`PR #212`, `aa7c9ec`); paid cloud/Solana Keychain KMS provisioning and live `OWN-14` custodian/payer handles remain deferred to Phase 5.
+3. **D6 Operational Activation (`OD-5` / `D6-OD-13`):** Zero-cost read-only audit + local-fork drill baseline recorded under `DR-017`; live operational activation remains fail-closed pending owner-supplied inputs and live `d6-a-6-10-drill.yml` dispatch.
 4. **Mainnet Key Ceremony (`KEYS-003` / `OD-6`):** Fresh Mainnet program keypairs, Squads M-of-N authority transfer, and `GY_CLAIMS_ACTIONABILITY_GATE=ON` require separate explicit Owner Mainnet Authorization in Phase 5.
 
 ---
 
-## 6. Owner Phase 4 Verification & Risk-Acceptance Sign-Off (`OD-5`)
+## 6. Owner Phase 4 Verification & Risk-Acceptance Sign-Off (`OD-5` / `DR-017`)
 
 | Field | Value |
 | --- | --- |
 | **External Third-Party Audit** | `DEFERRED_BY_OWNER` (Zero-Cost Deep Internal Pre-Audit 100% Closed 2026-12-26: 27/27 valid findings remediated & merged) |
 | **Post-Pre-Audit Baseline SHA** | `3c1a47410c18f4e3dbe8f1568efd48869859002b` (`graveyield-protocol`) + `632f244ea37c758eea17c5c3956f60db6ff6a46d` (`grave-indexer`) + `5b1f7591ee9d4303ef47f1c72c404ed4d13a7546` (`salvor-bots`, post-PR `#46` merge `2c3ebc1`) |
-| **Owner Phase 4 Risk Acceptance (`OD-5`)** | `PENDING_OWNER_SIGN_OFF` (alongside `D6-OD-13`) |
+| **Phase 4 Verification Evidence** | `GY-OPS-ORACLE-003` §7 Gate #1 Live Clock-Warp Drill (`PR #212`, `PASS`) + `GY-P4-ZERO-DEVIATION-REHEARSAL-2026-12-27` (`DEV-01`..`DEV-05` `5/5 CLOSED`, `PASS`) |
+| **Owner Phase 4 Risk Acceptance (`OD-5` / `DR-017`)** | `PENDING_OWNER_SIGN_OFF` (confirmed upon Owner merge of `DR-017` Phase 4 closeout PR; covers `D6-OD-13` zero-cost baseline & Phase 4 risk acceptance; `OD-6` remains strictly unauthorized) |
