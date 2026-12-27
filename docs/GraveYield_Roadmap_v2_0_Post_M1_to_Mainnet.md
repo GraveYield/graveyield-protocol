@@ -1,11 +1,12 @@
 # GraveYield — Engineering & Mainnet Path Roadmap (v2.0)
 
-- **Version:** `2.0` (Post-M1 Execution Guide)
-- **Date:** 25 December 2026 (UTC+8) / 24 December 2026 (UTC)
+- **Version:** `2.1` (Solana Testnet Active Target — Post-Phase-4 Closeout)
+- **Date:** 27 December 2026 (UTC+8)
 - **Supersedes:** [`GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md`](GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md) (committed historical baseline, 2026-11-30) and the uncommitted `v1.5.1` draft referenced under `TN-D-0` (2026-12-06), while preserving all binding owner decisions [`DECISIONS.md`](DECISIONS.md) (`DR-001`–`DR-013`) and [`M1_EXECUTION_SPEC.md`](M1_EXECUTION_SPEC.md) verbatim.
 - **Verified Baseline Anchor:** `GraveYield/graveyield-protocol` `main @ 528d854` (PR `#191` merged — complete 15-stage live local Mainnet-fork run `M1-RUN-2026-12-23-06` from run baseline `f06c0ac` + D7 orchestrator/verifier hardening + refreshed `GY-D5-AGENT-REVIEW-001` Rev 2 report) & `DR-013` M1 owner acceptance ([`decisions/GY-M1-ACCEPTANCE-001.md`](decisions/GY-M1-ACCEPTANCE-001.md))
 - **Scope:** All five core GraveYield repositories (`graveyield-protocol`, `grave-indexer`, `salvor-bots`, `graveyield-console`, `graveyield-site`)
-- **Status:** Active working roadmap — **does NOT authorize public Mainnet deployment, production key generation, fee collection, or live user-fund operations** (each requires explicit owner authorization at its phase gate).
+- **Current Active Target:** **Phase 4.5 — Solana Testnet Deployment & Cluster Verification (`Scope A` + `B-RO` External-Program Check)** (zero real SOL cost; decoupled from Pyth per `DR-016`).
+- **Status:** Active working roadmap — **does NOT authorize public Testnet `B-RO`/`B-SC` execution (`TN-D-1` / `TN-BSC-GATES`), public Mainnet deployment (`OD-6` / `KEYS-003`), production key generation, fee collection, or live user-fund operations** (each requires explicit owner authorization at its phase gate).
 
 ---
 
@@ -42,7 +43,8 @@ flowchart LR
     P1["Phase 1\nProtocol Security\nHardening (Pre-Audit)"]
     P2["Phase 2\nOff-Chain Runtime,\nIndexer & Console Fixes"]
     P3["Phase 3\nD6 / ORACLE-003\n& Audit Freeze"]
-    P4["Phase 4\nInternal Pre-Audit &\nFinal Fork Rehearsal"]
+    P4["Phase 4 (CLOSED)\nInternal Pre-Audit &\nFinal Fork Rehearsal"]
+    P4_5["Phase 4.5 (ACTIVE TARGET)\nSolana Testnet Deployment\n(Scope A + B-RO Check)"]
     P5["Phase 5\nKEYS-003 Ceremony &\nControlled Mainnet v1.0"]
     P6["Phase 6\nv1.1+ Salvor Bots,\nMulti-AMM & Lockers"]
 
@@ -51,7 +53,8 @@ flowchart LR
     P1 --> P3
     P2 --> P3
     P3 --> P4
-    P4 --> P5
+    P4 --> P4_5
+    P4_5 --> P5
     P5 --> P6
 ```
 
@@ -201,9 +204,34 @@ Every phase below MUST preserve these non-negotiable rules; modifying any of the
    - Verified **in-TTL `GY-OPS-RB-05` R9 locker-screening attestation** (`certTtlRemainingSec = 3587 < 3600`, `lockerAccountsFound = 0`; `DEV-03`) with **zero-errata Stage 6 parity** (`transcriptionErrataCount = 0`; `DEV-04`).
    - Executed both standalone `jupiter_rehearsal.mjs --execute` (`1,000,000,000` FISHIN → `95,815` WSOL lamports) and in-salvage `grave_vault::salvage_pool` live Raydium V4 withdraw CPI + live Jupiter v6 swap CPI (`jupiterV6CpiSuccessVerified: true`, `2,774,134,134` lamports converted from FISHIN under default `666,666` dust threshold, settling `5,703,987,264` lamports 40/40/20 + live `claim_lp_proceeds`; `DEV-05`).
    - Executed `11/11` Stage 14 negative matrix scenarios across unsalvaged (`S14-01`..`S14-08`) and salvaged (`S14-09`..`S14-11`) states passing `verifyNegativeMatrixReport` (`zeroMovementVerified: true` on all 11; `DEV-01`).
-4. **DRAFTED FOR OWNER SIGN-OFF (`DR-017`):** Recorded Owner governance & risk-acceptance decision [`DECISIONS.md`](DECISIONS.md) (`DR-017`, covering `D6-OD-13` zero-cost baseline and Phase 4 risk acceptance; formal sign-off confirmed upon PR merge).
+4. **COMPLETE (`DR-017`, PR `#213` merged 2026-12-27):** Recorded Owner governance & risk-acceptance decision in [`DECISIONS.md`](DECISIONS.md) (`DR-017`, closing `D6-OD-13` zero-cost baseline and Phase 4 risk acceptance).
 
-**Exit Gate:** **SATISFIED (2026-12-27, pending Owner PR merge sign-off on `DR-017`)** — Zero open Critical/High/Medium internal pre-audit findings; live local 72h clock-warp oracle rotation drill passing (PR `#212`); clean zero-deviation Pre-Mainnet Rehearsal closing `DEV-01`..`DEV-05` verified. **Phase 5 (`KEYS-003` / `OD-6`) remains strictly gated on explicit Owner Mainnet Authorization.**
+**Exit Gate:** **CLOSED (`DR-017`, 2026-12-27 — PR `#213` merged)** — Zero open Critical/High/Medium internal pre-audit findings; live local 72h clock-warp oracle rotation drill passing (`PR #212`); clean zero-deviation Pre-Mainnet Rehearsal closing `DEV-01`..`DEV-05` verified (`PR #213`). **Advances directly to Phase 4.5 (Solana Testnet Deployment).**
+
+---
+
+### Phase 4.5 — Solana Testnet Deployment & Cluster Verification (`CURRENT ACTIVE TARGET`)
+**Status:** **ACTIVE TARGET (2026-12-27)** · **Cost:** Zero-Cost (Free Testnet SOL) · **Scope:** `graveyield-protocol` (`grave_scanner`, `grave_vault`, `scripts/testnet/`), `grave-indexer`, `graveyield-console` (read-only Testnet telemetry) · **Pyth:** Zero Pyth (`DR-016` remains v1.1)
+
+**Objectives:** Deploy and initialize the verified post-pre-audit `v1.1.0` programs (`grave_scanner` and `grave_vault`) on public **Solana Testnet** (**Scope A** under [`testnet/GY-TN-READINESS-001.md`](testnet/GY-TN-READINESS-001.md)) using fresh dedicated Testnet program IDs and strict Testnet genesis-pinned cluster guards, validate live on-chain config/treasury/oracle readbacks and read-only Console/Indexer telemetry, and run a `B-RO` check of Testnet external AMM/Jupiter availability before ever opening Phase 5 Mainnet (`OD-6` / `KEYS-003`).
+
+**Tasks:**
+1. **`P4.5.1` — Category A Testnet Prep (Zero Public Testnet Calls):**
+   - Build `scripts/testnet/` mirroring `scripts/devnet/`, strictly pinned to Solana Testnet's genesis hash (`4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY`), with deploy, `initialize` (`grave_scanner` + `grave_vault` + `protocol_treasury` rent pre-seed), deterministic `solana 3.0.10`/`v0` provenance manifest (`scripts/testnet/provenance.manifest.json`), and `B-RO` post-deploy verification scripts.
+   - Reconcile [`testnet/GY-TN-READINESS-001.md`](testnet/GY-TN-READINESS-001.md) against closed D5 (`DR-012`), M1 (`DR-013`), Pyth v1.1 (`DR-016`), and Phase 4 (`DR-017`).
+2. **`P4.5.2` — Owner Testnet Authorization Gates (`OD-5B` — `TN-D-1`, `TN-D-4`, `TN-D-5`, `TN-BSC-GATES`):**
+   - **`TN-D-1`:** Scoped boundary exception permitting public Testnet `B-RO` (read-only) and Scope A `B-SC` (deploy/initialize).
+   - **`TN-D-4`:** Fresh dedicated Testnet program IDs & deployer/governance/oracle key custody (never reusing NS-3 Devnet or future Mainnet keys).
+   - **`TN-D-5`:** Testnet RPC endpoint selection (e.g., public `https://api.testnet.solana.com` or dedicated provider).
+   - **`TN-BSC-GATES`:** Explicit per-action Owner authorization for Testnet deploy and program initialization.
+3. **`P4.5.3` — Testnet Scope A Deploy, Initialize & `B-RO` Cluster Verification:**
+   - Build deterministically (`solana 3.0.10` / `platform-tools 1.54` / `sbpf v0`) with fresh Testnet program IDs, deploy to Solana Testnet (free Testnet SOL), and verify on-chain ELF byte parity.
+   - Initialize `grave_scanner` and `grave_vault` (verifying `protocol_treasury` 0-byte rent pre-seed, Mainnet-parity threshold floors, and Testnet oracle pubkeys) and publish `docs/TESTNET.md` with verified signatures and readbacks.
+   - Execute a `B-RO` re-check of pinned Testnet Raydium V4, Jupiter v6, and UNCX addresses to document current **Scope C** feasibility on Testnet.
+4. **`P4.5.4` — Off-Chain Read-Only Testnet Telemetry Check:**
+   - Point `grave-indexer` and `graveyield-console` read-only telemetry at the live Testnet deployment while strictly preserving `GY_CLAIMS_ACTIONABILITY_GATE=OFF` and `GY_FLEET_DEPLOY_GATE=OFF`.
+
+**Exit Gate:** Verified live Solana Testnet Scope A deployment (`docs/TESTNET.md` + passing `B-RO` verification & read-only telemetry check) and recorded Scope C availability assessment. **Testnet deployment does NOT authorize Mainnet launch (`OD-6` / `KEYS-003`).**
 
 ---
 
@@ -263,7 +291,8 @@ No agent or engineer may decide these items on the owner's behalf:
 | **OD-2** | Phase 0 | **Closed (`DR-013`, 2026-12-24):** `D-16` & `G-18b` confirmed `UNAVAILABLE`; `graveyield-console` PR `#13`/`#14` recorded `CLOSED UNMERGED / RETIRED`; Console `O7` (dust threshold reference) carried to Phase 2 (`P2.3`) | [`decisions/GY-M1-ACCEPTANCE-001.md`](decisions/GY-M1-ACCEPTANCE-001.md) |
 | **OD-3** | Phase 1 | **Closed (`DR-014`, 2026-12-25):** Owner selected **Option A** (`P1.3 [HIGH]`, PR `#197`) — oracle-attested `GY_SNAP1` LP-holder snapshot Merkle root + governance `min_lp_burn_bps` (default `100` bps) & attested `min_lp_burn_amount` floor | [`DECISIONS.md`](DECISIONS.md) (`DR-014`) |
 | **OD-4** | Phase 1 | **Closed (`DR-015`, 2026-12-25 — PR `#198`):** Option A — on-chain 2-step `pending_authority` + 72h timelock queue/execute/cancel (`GOV-001` retired), `protocol_treasury` rent pre-seed (`OBS-04`), `withdraw_protocol_treasury`, and Mainnet threshold floors | [`PRE_MAINNET_CHECKLIST.md`](PRE_MAINNET_CHECKLIST.md) (`GOV-001` retired) |
-| **OD-5** | Phase 3–4 | **Updated (2026-12-27):** Pyth v1.0 vs v1.1 scope **Closed (`DR-016` Option 1)**; Zero-Cost Deep Internal Pre-Audit **100% Closed (27/27)** (`#208`, `#209`, `#78`, `#46`); `GY-OPS-ORACLE-003` §7 Gate #1 live clock-warp rotation drill **Closed (`PR #212`)**; Phase 4 zero-deviation rehearsal closing `DEV-01`..`DEV-05` **PASS**; paid external audit deferred by Owner; **pending Owner PR merge sign-off:** [`DECISIONS.md`](DECISIONS.md) (`DR-017` covering `D6-OD-13` zero-cost baseline & Phase 4 risk acceptance) | [`DECISIONS.md`](DECISIONS.md) (`DR-016`, `DR-017`), [`assessments/GY-P4-ZERO-DEVIATION-REHEARSAL-2026-12-27.md`](assessments/GY-P4-ZERO-DEVIATION-REHEARSAL-2026-12-27.md), [`ops/GY-OPS-ORACLE-003-Custody-and-Rotation-Runbook.md`](ops/GY-OPS-ORACLE-003-Custody-and-Rotation-Runbook.md), [`security/GY-AUDIT-FREEZE-V1-0-2026-12-26.md`](security/GY-AUDIT-FREEZE-V1-0-2026-12-26.md) |
+| **OD-5** | Phase 3–4 | **Closed (`DR-016` + `DR-017`, 2026-12-27 — PR `#213` merged):** Pyth deferred to v1.1 (`DR-016`); Zero-Cost Deep Internal Pre-Audit `27/27` closed; `GY-OPS-ORACLE-003` §7 Gate #1 live clock-warp drill closed (`PR #212`); Phase 4 zero-deviation rehearsal closed `DEV-01`..`DEV-05` (`PR #213`); paid external audit deferred; `DR-017` (`D6-OD-13` zero-cost baseline & Phase 4 risk acceptance) confirmed by Owner | [`DECISIONS.md`](DECISIONS.md) (`DR-016`, `DR-017`), [`assessments/GY-P4-ZERO-DEVIATION-REHEARSAL-2026-12-27.md`](assessments/GY-P4-ZERO-DEVIATION-REHEARSAL-2026-12-27.md), [`security/GY-AUDIT-FREEZE-V1-0-2026-12-26.md`](security/GY-AUDIT-FREEZE-V1-0-2026-12-26.md) |
+| **OD-5B** | **Phase 4.5 (ACTIVE)** | Authorize **Solana Testnet Scope A** deployment: `TN-D-1` (Testnet `B-RO`/`B-SC` exception), `TN-D-4` (fresh dedicated Testnet program IDs & key custody), `TN-D-5` (Testnet RPC endpoint), and `TN-BSC-GATES` (deploy & initialize authorization) | [`testnet/GY-TN-READINESS-001.md`](testnet/GY-TN-READINESS-001.md) |
 | **OD-6** | Phase 5 | Authorize `KEYS-003` Mainnet key ceremony, Squads signers/threshold, `GY_CLAIMS_ACTIONABILITY_GATE=ON`, and Mainnet v1.0 launch | [`PRE_MAINNET_CHECKLIST.md`](PRE_MAINNET_CHECKLIST.md) (`KEYS-003`) |
 | **OD-7** | Phase 6 | Approve Salvor Bots deployment/SOL-fee specification (fee amount, treasury, refund rules, governance authority) before implementation | [`GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md`](GraveYield_Revised_Engineering_and_M1_Execution_Roadmap_v1_4.md) §7.3 |
 
@@ -306,7 +335,13 @@ No agent or engineer may decide these items on the owner's behalf:
 ### Phase 4 — Internal Pre-Audit Closeout, Zero-Cost Verification & Final Rehearsal
 - [x] Complete Zero-Cost Deep Internal Pre-Audit & remediate all 27 confirmed valid findings across `graveyield-protocol` (`#208`, `#209`), `grave-indexer` (`#78`), and `salvor-bots` (`#46`) with 100% CI + hostile adversarial `APPROVE` (paid external audit deferred by Owner)
 - [x] Complete zero-cost post-pre-audit code syncs (`salvor-bots` PR `#47` `c2c6d73` + `grave-indexer` PR `#79` `4d4c68b`) and live local `solana-test-validator 3.0.10` 72h clock-warp 3-key oracle rotation drill (`graveyield-protocol` PR `#212` `aa7c9ec`, closing `GY-OPS-ORACLE-003` §7 Gate #1)
-- [x] Pass clean Final Pre-Mainnet Fork Rehearsal closing `DEV-01`..`DEV-05` (`scripts/ops/phase4_zero_deviation_rehearsal.mjs`, [`assessments/GY-P4-ZERO-DEVIATION-REHEARSAL-2026-12-27.md`](assessments/GY-P4-ZERO-DEVIATION-REHEARSAL-2026-12-27.md), `DR-017` drafted for Owner merge sign-off)
+- [x] Pass clean Final Pre-Mainnet Fork Rehearsal closing `DEV-01`..`DEV-05` (`scripts/ops/phase4_zero_deviation_rehearsal.mjs`, [`assessments/GY-P4-ZERO-DEVIATION-REHEARSAL-2026-12-27.md`](assessments/GY-P4-ZERO-DEVIATION-REHEARSAL-2026-12-27.md), `DR-017` merged via PR `#213`)
+
+### Phase 4.5 — Solana Testnet Deployment & Cluster Verification (CURRENT ACTIVE TARGET)
+- [ ] **P4.5.1 (Category A Prep):** Build `scripts/testnet/` (Testnet genesis-pinned cluster guard `4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY`, deploy/init/verify scripts, provenance manifest) and reconcile [`testnet/GY-TN-READINESS-001.md`](testnet/GY-TN-READINESS-001.md)
+- [ ] **P4.5.2 (Owner Gates `OD-5B`):** Record Owner sign-off on `TN-D-1` (Testnet `B-RO`/`B-SC`), `TN-D-4` (fresh dedicated Testnet program IDs & key custody), `TN-D-5` (Testnet RPC), and `TN-BSC-GATES` (deploy & init auth)
+- [ ] **P4.5.3 (Testnet Scope A Execution):** Deploy & initialize `grave_scanner` + `grave_vault` on Solana Testnet (free Testnet SOL), verify ELF parity & live on-chain readbacks, publish `docs/TESTNET.md`, and run `B-RO` Scope C availability check (Raydium V4 / Jupiter v6 / UNCX)
+- [ ] **P4.5.4 (Read-Only Telemetry):** Verify `grave-indexer` & `graveyield-console` read-only telemetry against Testnet (`GY_CLAIMS_ACTIONABILITY_GATE=OFF` & `GY_FLEET_DEPLOY_GATE=OFF` preserved)
 
 ### Phase 5 — Mainnet Ceremony & Controlled Launch (`v1.0` Raydium V4)
 - [ ] Execute `KEYS-003` fresh Mainnet key ceremony & pin Mainnet ELF digests
