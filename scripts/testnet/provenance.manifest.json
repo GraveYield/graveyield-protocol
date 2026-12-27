@@ -1,0 +1,41 @@
+{
+  "schema": "graveyield.testnet.provenance/1",
+  "cluster": "testnet",
+  "genesisHash": "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY",
+  "status": "PENDING_TN_D4_PROGRAM_IDS",
+  "note": [
+    "Single source of truth for Solana Testnet Scope A deployment provenance",
+    "(Roadmap v2.1 Phase 4.5 / GY-TN-READINESS-001).",
+    "Toolchain pins are identical to scripts/devnet/provenance.manifest.json",
+    "(solana 3.0.10, platform-tools 1.54, sbpf v0).",
+    "Program IDs and ELF SHA-256 digests remain PENDING_TN_D4_PROGRAM_IDS until",
+    "Owner completes P4.5.2 (OD-5B / TN-D-4) with fresh dedicated Testnet program",
+    "keypairs and the deterministic Testnet build is recorded in a reviewed PR.",
+    "Never reuse NS-3 Devnet or future Mainnet program IDs."
+  ],
+  "programs": {
+    "grave_scanner": {
+      "programId": "PENDING_TN_D4_PROGRAM_IDS",
+      "artifact": "target/deploy/grave_scanner.so",
+      "sha256": "PENDING_TN_D4_PROGRAM_IDS"
+    },
+    "grave_vault": {
+      "programId": "PENDING_TN_D4_PROGRAM_IDS",
+      "artifact": "target/deploy/grave_vault.so",
+      "sha256": "PENDING_TN_D4_PROGRAM_IDS"
+    }
+  },
+  "toolchain": {
+    "sbpf_arch": "v0",
+    "elf": {
+      "e_machine": 263,
+      "e_flags": 0
+    },
+    "solana_cli": "3.0.10",
+    "platform_tools": {
+      "version": "1.54",
+      "sha256": "fcc41631c7f77561bf5412218bf297501dccf0305ea280f338f0ace2aab9f31e",
+      "url": "https://github.com/anza-xyz/platform-tools/releases/download/v1.54/platform-tools-linux-x86_64.tar.bz2"
+    }
+  }
+}
