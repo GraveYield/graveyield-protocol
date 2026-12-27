@@ -2,27 +2,29 @@
   "schema": "graveyield.testnet.provenance/1",
   "cluster": "testnet",
   "genesisHash": "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY",
-  "status": "PENDING_TN_D4_PROGRAM_IDS",
+  "rpcUrl": "https://api.testnet.solana.com",
+  "status": "PENDING_P4_5_3_TESTNET_BUILD",
+  "decisionRecord": "DR-018",
   "note": [
     "Single source of truth for Solana Testnet Scope A deployment provenance",
-    "(Roadmap v2.1 Phase 4.5 / GY-TN-READINESS-001).",
+    "(Roadmap v2.1 Phase 4.5 / GY-TN-READINESS-001 / DR-018).",
     "Toolchain pins are identical to scripts/devnet/provenance.manifest.json",
     "(solana 3.0.10, platform-tools 1.54, sbpf v0).",
-    "Program IDs and ELF SHA-256 digests remain PENDING_TN_D4_PROGRAM_IDS until",
-    "Owner completes P4.5.2 (OD-5B / TN-D-4) with fresh dedicated Testnet program",
-    "keypairs and the deterministic Testnet build is recorded in a reviewed PR.",
+    "Program IDs are locked per Owner Decision DR-018 (TN-D-4, 2026-12-27).",
+    "ELF SHA-256 digests remain PENDING_P4_5_3_TESTNET_BUILD until P4.5.3",
+    "compiles the deterministic --features testnet ELFs and records them in a reviewed PR.",
     "Never reuse NS-3 Devnet or future Mainnet program IDs."
   ],
   "programs": {
     "grave_scanner": {
-      "programId": "PENDING_TN_D4_PROGRAM_IDS",
-      "artifact": "target/deploy/grave_scanner.so",
-      "sha256": "PENDING_TN_D4_PROGRAM_IDS"
+      "programId": "HdQCYsmsBunyhDjEadwREY9enkp8iLGETYpPgkT1DdcG",
+      "artifact": "target/deploy-testnet/grave_scanner.so",
+      "sha256": "PENDING_P4_5_3_TESTNET_BUILD"
     },
     "grave_vault": {
-      "programId": "PENDING_TN_D4_PROGRAM_IDS",
-      "artifact": "target/deploy/grave_vault.so",
-      "sha256": "PENDING_TN_D4_PROGRAM_IDS"
+      "programId": "5hsG8qUiRv1hhYo9L9eLPXB1nH4MXpiHUjjASftqMH5o",
+      "artifact": "target/deploy-testnet/grave_vault.so",
+      "sha256": "PENDING_P4_5_3_TESTNET_BUILD"
     }
   },
   "toolchain": {

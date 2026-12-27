@@ -424,3 +424,26 @@ The complete terms, limitations, and evidence requirements are in [`decisions/GY
 4. **D6 Watchlist (`D6-OD-13`) & Phase 4 Risk Acceptance:** Records the completed `P3.1` read-only audit (`0` blocking code gaps, `385 pass / 0 fail`) and passing local-fork drill (`graveyield-console` PR `#36`, Run `51932790528`) as the verified zero-cost baseline, with live production D6 operational activation, paid cloud/Solana Keychain KMS provisioning (`ORACLE-003` Gates #2–#3), and external audit explicitly deferred until Phase 5 funding/authorization.
 
 **Preserved boundaries & non-authorization:** `GY_CLAIMS_ACTIONABILITY_GATE=OFF` and `GY_FLEET_DEPLOY_GATE=OFF` remain unchanged across all committed repositories; zero Pyth integration (`DR-016`); zero paid provisioning; `KEYS-003` Mainnet key ceremony, Squads M-of-N multisig custody, and any Testnet/Mainnet launch remain strictly unauthorized (`OD-6`).
+
+---
+
+## DR-018 — Owner Decision `OD-5B` (`P4.5.2`): Solana Testnet Scope A Authorization (`TN-D-1`, `TN-D-4`, `TN-D-5`, `TN-BSC-GATES`) & Cargo `testnet` Build Strategy — 2026-12-27
+
+**Related records:** [`decisions/GY-TN-SCOPE-A-AUTH-001.md`](decisions/GY-TN-SCOPE-A-AUTH-001.md), [`testnet/GY-TN-READINESS-001.md`](testnet/GY-TN-READINESS-001.md), [`GraveYield_Roadmap_v2_0_Post_M1_to_Mainnet.md`](GraveYield_Roadmap_v2_0_Post_M1_to_Mainnet.md) (`P4.5.2`, `OD-5B`), [`scripts/testnet/testnet_identities.mjs`](../scripts/testnet/testnet_identities.mjs), [`scripts/testnet/provenance.manifest.json`](../scripts/testnet/provenance.manifest.json)
+
+**Decision.** On `2026-12-27`, protocol owner `sethoshi18` approved Roadmap v2.1 Phase 4.5 Owner Decision **`OD-5B`** (**`P4.5.2`**), closing all four Solana Testnet Scope A authorization gates and locking the deterministic Testnet build strategy:
+
+1. **`TN-D-1` (Scoped Public Testnet Boundary Exception):** Authorizes public Solana Testnet (`genesisHash = 4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY`) strictly for Category `B-RO` verification / Scope C external-program probes and Scope A `B-SC` (deploy + `initialize` of `grave_scanner` and `grave_vault`). Scope B fixture-AMM (`TN-D-2`), Scope C live salvage transactions, Pyth (`DR-016`), paid provisioning, and Mainnet (`OD-6`) remain excluded.
+2. **`TN-D-4` (7 Fresh Dedicated Testnet Public Keys — Owner-Generated, Owner-Held Outside Git):**
+   - `deployer`: `6pjjhuDBd1SrWSHtqW9gNnzyaYYmDLaq9UivQuqzuU6T`
+   - `scannerProgramId`: `HdQCYsmsBunyhDjEadwREY9enkp8iLGETYpPgkT1DdcG`
+   - `vaultProgramId`: `5hsG8qUiRv1hhYo9L9eLPXB1nH4MXpiHUjjASftqMH5o`
+   - `governanceAuthority`: `8zFoYgqbjaPhg73H51dM9WJjromkSkrDdQsHMPZkRJzW`
+   - `activityOracle`: `EqAY39BwnaiXW5VaFVYusF61nMctkGrpDL8McfpsaPK3`
+   - `launchPriceOracle`: `5tx2FsKa43frKYow267TUzkD99KKBuSGmYHWsxyC4ziH`
+   - `snapshotOracle`: `BeZZXzomHbk4N8Hdig2ibRwXfXHggkTq4SunfJHYyRGu`
+3. **`TN-D-5` (Testnet RPC Endpoint):** Locks Solana's official public Testnet HTTPS RPC (`https://api.testnet.solana.com`; zero cost, no API key required).
+4. **`TN-BSC-GATES` (Per-Action Scope A Authorization):** Authorizes `P4.5.3` Action A (deploy deterministic `solana 3.0.10` / `platform-tools 1.54` / `sbpf v0` Testnet ELFs) and Action B (`scripts/testnet/initialize_testnet_scope_a.mjs --confirm-testnet-bsc` with `GY_TESTNET_TND1_AUTHORIZED=YES` and `GY_TESTNET_BSC_AUTHORIZED=YES`).
+5. **Deterministic Cargo `testnet` Build Strategy:** Adds `testnet = []` (`grave-scanner`) and `testnet = ["grave-scanner/testnet"]` (`grave-vault`) with `#[cfg(feature = "testnet")] include!("testnet_id.rs");`, preserving default NS-3 Devnet ELFs, `Anchor.toml`, and `ns3_sync.test.mjs` untouched.
+
+**Preserved boundaries & non-authorization:** `GY_CLAIMS_ACTIONABILITY_GATE=OFF` and `GY_FLEET_DEPLOY_GATE=OFF` remain locked; zero Pyth (`DR-016`); zero paid provisioning; `KEYS-003` and Mainnet launch (`OD-6`) remain strictly unauthorized.

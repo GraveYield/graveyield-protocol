@@ -61,7 +61,10 @@ use instructions::*;
 // deployment (Bd5smh…s7rg) and the NS-1 frozen static reference (HUyoG5…ox3v6)
 // are preserved in docs/LEGACY_DEPLOYMENTS.md — never reuse their keypairs
 // for mainnet (KEYS-003).
+#[cfg(not(feature = "testnet"))]
 declare_id!("7VxUGJNgi1bZ8x4rTtLBNdgLs9sCLmUTpVE3on1nshya");
+#[cfg(feature = "testnet")]
+include!("testnet_id.rs");
 
 #[program]
 pub mod grave_vault {
