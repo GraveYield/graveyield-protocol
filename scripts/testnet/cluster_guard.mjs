@@ -211,6 +211,26 @@ export function assertDistinctTestnetIdentities(identities) {
   return parsed;
 }
 
+/**
+ * Fail-closed fee-payer hygiene guard (TN-D-4): rejects NS-3 Devnet keys
+ * (including NS3.deployer) or the zero/default pubkey as Testnet fee payer.
+ */
+export function assertNonDevnetPayer(payerPubkey) {
+  const pk = payerPubkey instanceof PublicKey ? payerPubkey : new PublicKey(String(payerPubkey));
+  const canonical = pk.toBase58();
+  if (canonical === PublicKey.default.toBase58()) {
+    throw new TestnetGuardError("ZERO_PUBKEY", "Zero/default public key is forbidden for payer.");
+  }
+  if (FORBIDDEN_DEVNET_NS3_IDS.has(canonical)) {
+    throw new TestnetGuardError(
+      "DEVNET_KEY_REUSE",
+      `Fee payer reuses NS-3 Devnet key ${canonical}; TN-D-4 requires a fresh dedicated Testnet payer.`,
+      { role: "payer", pubkey: canonical },
+    );
+  }
+  return pk;
+}
+
 /** Synchronous PDA derivation mirroring scripts/devnet/ns3_identities.mjs. */
 export function findProgramAddressSync(seeds, programId) {
   for (let bump = 255; bump >= 0; bump--) {

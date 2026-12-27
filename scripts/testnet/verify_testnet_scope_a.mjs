@@ -37,6 +37,8 @@ export function evaluateScopeAReadback({
   vaultExecutable,
   scannerConfig,
   vaultConfig,
+  scannerConfigOwnerValid = true,
+  vaultConfigOwnerValid = true,
   treasuryLamports,
 }) {
   assertTestnetGenesisHash(genesisHash);
@@ -45,6 +47,12 @@ export function evaluateScopeAReadback({
 
   if (!scannerExecutable) failures.push("grave_scanner account is missing or non-executable");
   if (!vaultExecutable) failures.push("grave_vault account is missing or non-executable");
+  if (!scannerConfigOwnerValid) {
+    failures.push("grave_scanner ProtocolConfig account owner does not match scannerProgramId");
+  }
+  if (!vaultConfigOwnerValid) {
+    failures.push("grave_vault ProtocolConfig account owner does not match vaultProgramId");
+  }
 
   if (!scannerConfig) {
     failures.push("grave_scanner ProtocolConfig PDA is uninitialized");
@@ -149,8 +157,16 @@ export async function runTestnetScopeAVerification({
     "confirmed",
   );
 
-  const scannerConfig = scannerCfgAcct ? decodeScannerProtocolConfig(scannerCfgAcct.data) : null;
-  const vaultConfig = vaultCfgAcct ? decodeVaultProtocolConfig(vaultCfgAcct.data) : null;
+  const scannerConfigOwnerValid = Boolean(
+    scannerCfgAcct && scannerCfgAcct.owner.equals(ids.scannerProgramId),
+  );
+  const vaultConfigOwnerValid = Boolean(
+    vaultCfgAcct && vaultCfgAcct.owner.equals(ids.vaultProgramId),
+  );
+  const scannerConfig = scannerConfigOwnerValid
+    ? decodeScannerProtocolConfig(scannerCfgAcct.data)
+    : null;
+  const vaultConfig = vaultConfigOwnerValid ? decodeVaultProtocolConfig(vaultCfgAcct.data) : null;
 
   const scopeA = evaluateScopeAReadback({
     genesisHash,
@@ -159,6 +175,8 @@ export async function runTestnetScopeAVerification({
     vaultExecutable: Boolean(vaultAcct?.executable),
     scannerConfig,
     vaultConfig,
+    scannerConfigOwnerValid,
+    vaultConfigOwnerValid,
     treasuryLamports: treasuryAcct?.lamports ?? 0,
   });
 

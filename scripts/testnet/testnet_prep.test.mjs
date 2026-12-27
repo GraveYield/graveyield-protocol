@@ -19,6 +19,7 @@ import {
   TESTNET_GENESIS_HASH,
   ZERO_BYTE_RENT_EXEMPT_LAMPORTS,
   assertDistinctTestnetIdentities,
+  assertNonDevnetPayer,
   assertTestnetAuthorization,
   assertTestnetGenesisHash,
   assertTestnetRpcUrl,
@@ -193,4 +194,35 @@ test("evaluateExternalProgramProbes reports Scope C readiness accurately", () =>
     null,
   ]);
   assert.equal(ready.scopeCReady, true);
+});
+
+test("assertNonDevnetPayer and buildScopeAInitTransactions reject NS-3 Devnet deployer reuse", async () => {
+  const ids = await freshIdentities();
+  assert.throws(
+    () => assertNonDevnetPayer(NS3.deployer),
+    (err) => err.code === "DEVNET_KEY_REUSE",
+  );
+  assert.throws(
+    () =>
+      buildScopeAInitTransactions({ identities: ids, payerPubkey: new PublicKey(NS3.deployer) }),
+    (err) => err.code === "DEVNET_KEY_REUSE",
+  );
+});
+
+test("evaluateScopeAReadback rejects ProtocolConfig accounts with spoofed owner", async () => {
+  const ids = await freshIdentities();
+  const spoofed = evaluateScopeAReadback({
+    genesisHash: TESTNET_GENESIS_HASH,
+    identities: ids,
+    scannerExecutable: true,
+    vaultExecutable: true,
+    scannerConfig: null,
+    vaultConfig: null,
+    scannerConfigOwnerValid: false,
+    vaultConfigOwnerValid: false,
+    treasuryLamports: ZERO_BYTE_RENT_EXEMPT_LAMPORTS,
+  });
+  assert.equal(spoofed.passed, false);
+  assert.ok(spoofed.failures.some((f) => f.includes("scannerProgramId")));
+  assert.ok(spoofed.failures.some((f) => f.includes("vaultProgramId")));
 });

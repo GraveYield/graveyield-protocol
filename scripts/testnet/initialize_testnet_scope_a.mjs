@@ -17,6 +17,7 @@ import { buildScannerInitializeIx, buildVaultInitializeIx } from "../../sdk/dist
 import {
   TestnetGuardError,
   assertDistinctTestnetIdentities,
+  assertNonDevnetPayer,
   assertTestnetAuthorization,
   assertTestnetGenesisHash,
   assertTestnetRpcUrl,
@@ -24,15 +25,16 @@ import {
 
 export function buildScopeAInitTransactions({ identities, payerPubkey }) {
   const ids = assertDistinctTestnetIdentities(identities);
+  const verifiedPayer = assertNonDevnetPayer(payerPubkey);
   const scannerInitIx = buildScannerInitializeIx({
     scannerProgramId: ids.scannerProgramId,
     authority: ids.governanceAuthority,
-    payer: payerPubkey,
+    payer: verifiedPayer,
   });
   const vaultInitIx = buildVaultInitializeIx({
     vaultProgramId: ids.vaultProgramId,
     authority: ids.governanceAuthority,
-    payer: payerPubkey,
+    payer: verifiedPayer,
   });
   return {
     scannerTx: new Transaction().add(scannerInitIx),
