@@ -216,18 +216,14 @@ Every phase below MUST preserve these non-negotiable rules; modifying any of the
 **Objectives:** Deploy and initialize the verified post-pre-audit `v1.1.0` programs (`grave_scanner` and `grave_vault`) on public **Solana Testnet** (**Scope A** under [`testnet/GY-TN-READINESS-001.md`](testnet/GY-TN-READINESS-001.md)) using fresh dedicated Testnet program IDs and strict Testnet genesis-pinned cluster guards, validate live on-chain config/treasury/oracle readbacks and read-only Console/Indexer telemetry, and run a `B-RO` check of Testnet external AMM/Jupiter availability before ever opening Phase 5 Mainnet (`OD-6` / `KEYS-003`).
 
 **Tasks:**
-1. **`P4.5.1` — Category A Testnet Prep (Zero Public Testnet Calls):**
-   - Build `scripts/testnet/` mirroring `scripts/devnet/`, strictly pinned to Solana Testnet's genesis hash (`4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY`), with deploy, `initialize` (`grave_scanner` + `grave_vault` + `protocol_treasury` rent pre-seed), deterministic `solana 3.0.10`/`v0` provenance manifest (`scripts/testnet/provenance.manifest.json`), and `B-RO` post-deploy verification scripts.
-   - Reconcile [`testnet/GY-TN-READINESS-001.md`](testnet/GY-TN-READINESS-001.md) against closed D5 (`DR-012`), M1 (`DR-013`), Pyth v1.1 (`DR-016`), and Phase 4 (`DR-017`).
-2. **`P4.5.2` — Owner Testnet Authorization Gates (`OD-5B` — `TN-D-1`, `TN-D-4`, `TN-D-5`, `TN-BSC-GATES`):**
-   - **`TN-D-1`:** Scoped boundary exception permitting public Testnet `B-RO` (read-only) and Scope A `B-SC` (deploy/initialize).
-   - **`TN-D-4`:** Fresh dedicated Testnet program IDs & deployer/governance/oracle key custody (never reusing NS-3 Devnet or future Mainnet keys).
-   - **`TN-D-5`:** Testnet RPC endpoint selection (e.g., public `https://api.testnet.solana.com` or dedicated provider).
-   - **`TN-BSC-GATES`:** Explicit per-action Owner authorization for Testnet deploy and program initialization.
-3. **`P4.5.3` — Testnet Scope A Deploy, Initialize & `B-RO` Cluster Verification:**
-   - Build deterministically (`solana 3.0.10` / `platform-tools 1.54` / `sbpf v0`) with fresh Testnet program IDs, deploy to Solana Testnet (free Testnet SOL), and verify on-chain ELF byte parity.
-   - Initialize `grave_scanner` and `grave_vault` (verifying `protocol_treasury` 0-byte rent pre-seed, Mainnet-parity threshold floors, and Testnet oracle pubkeys) and publish `docs/TESTNET.md` with verified signatures and readbacks.
-   - Execute a `B-RO` re-check of pinned Testnet Raydium V4, Jupiter v6, and UNCX addresses to document current **Scope C** feasibility on Testnet.
+1. **COMPLETE (`PR #215`, `e43d014`) — `P4.5.1` Category A Testnet Prep (Zero Public Testnet Calls):**
+   - Built `scripts/testnet/` mirroring `scripts/devnet/`, strictly pinned to Solana Testnet's genesis hash (`4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY`), with deploy, `initialize`, provenance manifest (`scripts/testnet/provenance.manifest.json`), and `B-RO` post-deploy verification scripts.
+   - Reconciled [`testnet/GY-TN-READINESS-001.md`](testnet/GY-TN-READINESS-001.md) against closed D5 (`DR-012`), M1 (`DR-013`), Pyth v1.1 (`DR-016`), and Phase 4 (`DR-017`).
+2. **COMPLETE (`PR #216`, `f91ff0e` / `DR-018`) — `P4.5.2` Owner Testnet Authorization Gates (`OD-5B` — `TN-D-1`, `TN-D-4`, `TN-D-5`, `TN-BSC-GATES`):**
+   - Locked `https://api.testnet.solana.com` (`TN-D-5`), authorized `TN-D-1` (`B-RO` + Scope A `B-SC`) and `TN-BSC-GATES`, recorded 7 fresh dedicated Testnet public keys (`TN-D-4`) with Cargo `testnet` feature (`testnet_id.rs`), and published [`decisions/GY-TN-SCOPE-A-AUTH-001.md`](decisions/GY-TN-SCOPE-A-AUTH-001.md).
+3. **COMPLETE (2026-12-27) — `P4.5.3` Testnet Scope A Deploy, Initialize & `B-RO` Cluster Verification:**
+   - Built deterministic `--features testnet --arch v3` ELFs (`platform-tools v1.54`, `Flags: 0x3` per live `SIMD-0500` on `solana-core 4.5.0`), deployed both programs via Agave CLI `v4.5.1` (`grave_scanner` `HdQCYsms…` @ slot `481379015`, `grave_vault` `5hsG8qUi…` @ slot `481379114`), and verified exact on-chain ELF SHA-256 byte parity (`5121e3db…` / `bb89c131…`).
+   - Initialized both programs (slots `481380076` / `481380080`), verified decoded `ProtocolConfig` Mainnet-parity defaults and `protocol_treasury` (`329,600` lamports = live `getMinimumBalanceForRentExemption(0)`) at slot `481381338`, recorded `B-RO` Scope C probe (`0/4` executable @ slot `481371315`), and published [`TESTNET.md`](TESTNET.md).
 4. **`P4.5.4` — Off-Chain Read-Only Testnet Telemetry Check:**
    - Point `grave-indexer` and `graveyield-console` read-only telemetry at the live Testnet deployment while strictly preserving `GY_CLAIMS_ACTIONABILITY_GATE=OFF` and `GY_FLEET_DEPLOY_GATE=OFF`.
 

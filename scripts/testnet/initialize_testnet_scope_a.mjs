@@ -64,7 +64,7 @@ export async function runTestnetScopeAInitialize({
   }
 
   const secret = JSON.parse(fs.readFileSync(payerKeypairPath, "utf8"));
-  const payer = Keypair.fromSecretKey(Uint8Array.from(secret));
+  const payer = await Keypair.fromSecretKey(Uint8Array.from(secret));
   const { scannerTx, vaultTx } = buildScopeAInitTransactions({
     identities,
     payerPubkey: payer.publicKey,

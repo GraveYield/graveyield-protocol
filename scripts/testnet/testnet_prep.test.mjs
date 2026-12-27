@@ -17,6 +17,7 @@ import {
   DEVNET_GENESIS_HASH,
   MAINNET_GENESIS_HASH,
   TESTNET_GENESIS_HASH,
+  TESTNET_ZERO_BYTE_RENT_EXEMPT_LAMPORTS,
   ZERO_BYTE_RENT_EXEMPT_LAMPORTS,
   assertDistinctTestnetIdentities,
   assertNonDevnetPayer,
@@ -126,7 +127,7 @@ test("assertDistinctTestnetIdentities rejects NS-3 Devnet key reuse and duplicat
   );
 });
 
-test("Testnet provenance.manifest.json matches pinned 3.0.10 / 1.54 / sbpf v0 toolchain", () => {
+test("Testnet provenance.manifest.json records verified sBPF v3 ELF digests and platform-tools 1.54", () => {
   const tnManifest = JSON.parse(
     fs.readFileSync(path.join(__dirname, "provenance.manifest.json"), "utf8"),
   );
@@ -134,11 +135,16 @@ test("Testnet provenance.manifest.json matches pinned 3.0.10 / 1.54 / sbpf v0 to
     fs.readFileSync(path.join(__dirname, "../devnet/provenance.manifest.json"), "utf8"),
   );
   assert.equal(tnManifest.genesisHash, TESTNET_GENESIS_HASH);
-  assert.equal(tnManifest.status, "PENDING_P4_5_3_TESTNET_BUILD");
+  assert.equal(tnManifest.status, "DEPLOYED_AND_VERIFIED");
   assert.equal(tnManifest.rpcUrl, TESTNET_RPC_URL);
   assert.equal(tnManifest.programs.grave_scanner.programId, TESTNET_IDENTITIES.scannerProgramId);
   assert.equal(tnManifest.programs.grave_vault.programId, TESTNET_IDENTITIES.vaultProgramId);
-  assert.deepEqual(tnManifest.toolchain, devManifest.toolchain);
+  assert.match(tnManifest.programs.grave_scanner.sha256, /^[0-9a-f]{64}$/);
+  assert.match(tnManifest.programs.grave_vault.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(tnManifest.toolchain.sbpf_arch, "v3");
+  assert.deepEqual(tnManifest.toolchain.elf, { e_machine: 247, e_flags: 3 });
+  assert.equal(tnManifest.toolchain.deploy_cli, "4.5.1");
+  assert.deepEqual(tnManifest.toolchain.platform_tools, devManifest.toolchain.platform_tools);
 });
 
 test("evaluateScopeAReadback and buildScopeAInitTransactions validate live-shaped Scope A state offline", async () => {
@@ -165,6 +171,49 @@ test("evaluateScopeAReadback and buildScopeAInitTransactions validate live-shape
     treasuryLamports: ZERO_BYTE_RENT_EXEMPT_LAMPORTS,
   });
   assert.equal(ok.passed, true);
+  assert.equal(ok.oraclesRotated, true);
+
+  const testnetRentOk = evaluateScopeAReadback({
+    genesisHash: TESTNET_GENESIS_HASH,
+    identities: ids,
+    scannerExecutable: true,
+    vaultExecutable: true,
+    scannerConfig: {
+      authority: new PublicKey(ids.governanceAuthority),
+      activityOracle: new PublicKey(ids.governanceAuthority),
+      launchPriceOracle: new PublicKey(ids.governanceAuthority),
+    },
+    vaultConfig: {
+      authority: new PublicKey(ids.governanceAuthority),
+      snapshotOracle: new PublicKey(ids.governanceAuthority),
+    },
+    treasuryLamports: TESTNET_ZERO_BYTE_RENT_EXEMPT_LAMPORTS,
+    minRentExemptLamports: TESTNET_ZERO_BYTE_RENT_EXEMPT_LAMPORTS,
+    allowInitialAuthorityOracles: true,
+  });
+  assert.equal(testnetRentOk.passed, true);
+  assert.equal(testnetRentOk.oraclesRotated, false);
+
+  const strictUnrotated = evaluateScopeAReadback({
+    genesisHash: TESTNET_GENESIS_HASH,
+    identities: ids,
+    scannerExecutable: true,
+    vaultExecutable: true,
+    scannerConfig: {
+      authority: new PublicKey(ids.governanceAuthority),
+      activityOracle: new PublicKey(ids.governanceAuthority),
+      launchPriceOracle: new PublicKey(ids.governanceAuthority),
+    },
+    vaultConfig: {
+      authority: new PublicKey(ids.governanceAuthority),
+      snapshotOracle: new PublicKey(ids.governanceAuthority),
+    },
+    treasuryLamports: TESTNET_ZERO_BYTE_RENT_EXEMPT_LAMPORTS,
+    minRentExemptLamports: TESTNET_ZERO_BYTE_RENT_EXEMPT_LAMPORTS,
+    allowInitialAuthorityOracles: false,
+  });
+  assert.equal(strictUnrotated.passed, false);
+  assert.equal(strictUnrotated.failures.length, 3);
 
   const lowTreasury = evaluateScopeAReadback({
     genesisHash: TESTNET_GENESIS_HASH,
@@ -181,6 +230,7 @@ test("evaluateScopeAReadback and buildScopeAInitTransactions validate live-shape
       snapshotOracle: new PublicKey(ids.snapshotOracle),
     },
     treasuryLamports: 0,
+    minRentExemptLamports: TESTNET_ZERO_BYTE_RENT_EXEMPT_LAMPORTS,
   });
   assert.equal(lowTreasury.passed, false);
   assert.match(lowTreasury.failures[0], /rent-exempt floor/);
@@ -264,4 +314,14 @@ test("DR-018 TN-D-4 identities, TN-D-5 RPC, and Cargo testnet_id.rs files are sy
   );
   assert.match(scannerCargo, /^testnet\s*=\s*\[\]/m);
   assert.match(vaultCargo, /^testnet\s*=\s*\["grave-scanner\/testnet"\]/m);
+
+  const initScript = fs.readFileSync(
+    path.join(__dirname, "initialize_testnet_scope_a.mjs"),
+    "utf8",
+  );
+  assert.match(
+    initScript,
+    /await Keypair\.fromSecretKey\(/,
+    "initialize_testnet_scope_a.mjs must await async Keypair.fromSecretKey in @solana/web3.js v3",
+  );
 });
