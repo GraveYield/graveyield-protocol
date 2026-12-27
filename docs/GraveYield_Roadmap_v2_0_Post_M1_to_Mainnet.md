@@ -210,8 +210,8 @@ Every phase below MUST preserve these non-negotiable rules; modifying any of the
 
 ---
 
-### Phase 4.5 — Solana Testnet Deployment & Cluster Verification (`CURRENT ACTIVE TARGET`)
-**Status:** **ACTIVE TARGET (2026-12-27)** · **Cost:** Zero-Cost (Free Testnet SOL) · **Scope:** `graveyield-protocol` (`grave_scanner`, `grave_vault`, `scripts/testnet/`), `grave-indexer`, `graveyield-console` (read-only Testnet telemetry) · **Pyth:** Zero Pyth (`DR-016` remains v1.1)
+### Phase 4.5 — Solana Testnet Deployment & Cluster Verification (`COMPLETE`)
+**Status:** **COMPLETE (2026-12-27)** · **Cost:** Zero-Cost (Free Testnet SOL) · **Scope:** `graveyield-protocol` (`grave_scanner`, `grave_vault`, `scripts/testnet/`), `grave-indexer`, `graveyield-console` (read-only Testnet telemetry) · **Pyth:** Zero Pyth (`DR-016` remains v1.1)
 
 **Objectives:** Deploy and initialize the verified post-pre-audit `v1.1.0` programs (`grave_scanner` and `grave_vault`) on public **Solana Testnet** (**Scope A** under [`testnet/GY-TN-READINESS-001.md`](testnet/GY-TN-READINESS-001.md)) using fresh dedicated Testnet program IDs and strict Testnet genesis-pinned cluster guards, validate live on-chain config/treasury/oracle readbacks and read-only Console/Indexer telemetry, and run a `B-RO` check of Testnet external AMM/Jupiter availability before ever opening Phase 5 Mainnet (`OD-6` / `KEYS-003`).
 
@@ -224,10 +224,10 @@ Every phase below MUST preserve these non-negotiable rules; modifying any of the
 3. **COMPLETE (2026-12-27) — `P4.5.3` Testnet Scope A Deploy, Initialize & `B-RO` Cluster Verification:**
    - Built deterministic `--features testnet --arch v3` ELFs (`platform-tools v1.54`, `Flags: 0x3` per live `SIMD-0500` on `solana-core 4.5.0`), deployed both programs via Agave CLI `v4.5.1` (`grave_scanner` `HdQCYsms…` @ slot `481379015`, `grave_vault` `5hsG8qUi…` @ slot `481379114`), and verified exact on-chain ELF SHA-256 byte parity (`5121e3db…` / `bb89c131…`).
    - Initialized both programs (slots `481380076` / `481380080`), verified decoded `ProtocolConfig` Mainnet-parity defaults and `protocol_treasury` (`329,600` lamports = live `getMinimumBalanceForRentExemption(0)`) at slot `481381338`, recorded `B-RO` Scope C probe (`0/4` executable @ slot `481371315`), and published [`TESTNET.md`](TESTNET.md).
-4. **`P4.5.4` — Off-Chain Read-Only Testnet Telemetry Check:**
-   - Point `grave-indexer` and `graveyield-console` read-only telemetry at the live Testnet deployment while strictly preserving `GY_CLAIMS_ACTIONABILITY_GATE=OFF` and `GY_FLEET_DEPLOY_GATE=OFF`.
+4. **COMPLETE (2026-12-27) — `P4.5.4` Off-Chain Read-Only Testnet Telemetry Check:**
+   - Verified `grave-indexer` (`classification: "ready"`) and `graveyield-console` (`ProtocolPulse` + `EpochTelemetry` epoch `1127`, slot `481389202`) decoder/telemetry compatibility read-only against live Solana Testnet (`https://api.testnet.solana.com`), strictly preserving `GY_CLAIMS_ACTIONABILITY_GATE=OFF` and `GY_FLEET_DEPLOY_GATE=OFF` (see [`TESTNET.md`](TESTNET.md) §6).
 
-**Exit Gate:** Verified live Solana Testnet Scope A deployment (`docs/TESTNET.md` + passing `B-RO` verification & read-only telemetry check) and recorded Scope C availability assessment. **Testnet deployment does NOT authorize Mainnet launch (`OD-6` / `KEYS-003`).**
+**Exit Gate:** **SATISFIED (2026-12-27)** — Verified live Solana Testnet Scope A deployment ([`TESTNET.md`](TESTNET.md), PR `#217` merged `e7da117`), passing `B-RO` verification & read-only telemetry check (`P4.5.4`), and recorded Scope C availability assessment (`0/4` executable). **Testnet deployment does NOT authorize Mainnet launch (`OD-6` / `KEYS-003`).**
 
 ---
 

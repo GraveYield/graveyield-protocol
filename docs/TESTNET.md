@@ -98,3 +98,20 @@ Result: **`scopeCReady: false` (`0/4` executable on Solana Testnet)**.
 | `uncx_locker` | `LockrWmn6K5twhz3y9w1dQERbmgSaRkfnTeTKbpofwE` | `false` | **`false`** | `null` |
 
 Full Raydium V4 + Jupiter v6 CPI salvage verification remains covered by the Phase 4 zero-deviation Mainnet-fork rehearsal ([`GY-P4-ZERO-DEVIATION-REHEARSAL-2026-12-27.md`](assessments/GY-P4-ZERO-DEVIATION-REHEARSAL-2026-12-27.md)).
+
+---
+
+## 6. Off-Chain Read-Only Telemetry Verification (`P4.5.4`)
+
+Executed read-only against `https://api.testnet.solana.com` at **`2026-12-27T12:03:04Z`** (slot **`481389202`**, epoch **`1127`**, `11.33%` progress — `48,946 / 432,000` slots) using the exact decoder and state-classification logic of `grave-indexer` and `graveyield-console`:
+
+| Component | Result | Verified Details |
+|---|---|---|
+| `grave-indexer` (`resolveDeploymentState` logic) | **`ready`** | Both programs `executable: true` under `BPFLoaderUpgradeab1e...`; `ProtocolConfig` PDAs owned by their respective program IDs (`252`B / `210`B), discriminator `cf5bfa1c98b3d7d1`, decodable. |
+| `graveyield-console` (`fetchProtocolPulse` decoder logic) | **`PASS`** | Decoded `grave_scanner` (`timelockSeconds: 259,200`, `paused: false`, Mainnet-parity defaults) and `grave_vault` (`4000/4000/2000` bps, `jupiterDustThresholdLamports: 666,666`, `minLpBurnBps: 100`, `emergencyPaused: false`). |
+| `graveyield-console` (`fetchEpochTelemetry` logic) | **`PASS`** | `rpcHost: api.testnet.solana.com`, epoch `1127`, slot `481389202`, progress `0.1133`. |
+| Safety Gates | **Preserved** | `GY_CLAIMS_ACTIONABILITY_GATE=off`, `GY_FLEET_DEPLOY_GATE=off` (both fail closed by default). |
+
+### Minor Config Gaps Noted for Optional Live Testnet UI Switching
+1. **`grave-indexer/src/config.ts`:** `SCANNER_PROGRAM_ID`, `VAULT_PROGRAM_ID`, and `VERIFICATION_RPC_URL` are already env-overridable, while `DESTINATION_CLUSTER` currently accepts `"devnet" | "mainnet-beta" | "local-mainnet-fork"` (not `"testnet"`).
+2. **`graveyield-console/src/lib/gy/protocolLive.ts`:** `resolveTelemetryRpc` honors `NEXT_PUBLIC_SOLANA_RPC_URL`, while `PROGRAM_IDS` in `src/lib/gy/data.ts` remain pinned to NS-3 Devnet IDs (intentionally left untouched to keep Devnet default telemetry intact).
