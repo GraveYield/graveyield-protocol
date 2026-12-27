@@ -117,6 +117,8 @@ const ERR_EPOCH_CONFIRMATION_PENDING: u32 = 6016;
 const ERR_CERT_STILL_VALID: u32 = 6034;
 
 // AmmInfo offsets (752-byte layout) the scanner pipeline reads.
+const AMM_NEED_TAKE_PNL_COIN_OFF: usize = 192;
+const AMM_NEED_TAKE_PNL_PC_OFF: usize = 200;
 const AMM_COIN_VAULT_OFF: usize = 336;
 const AMM_PC_VAULT_OFF: usize = 368;
 const AMM_COIN_MINT_OFF: usize = 400;
@@ -689,8 +691,22 @@ async fn oriented_pool_facts(
     let pool_acct = acct(client, &env.pool).await;
     let coin_mint = read_pubkey(&pool_acct.data, AMM_COIN_MINT_OFF);
     let pc_mint = read_pubkey(&pool_acct.data, AMM_PC_MINT_OFF);
-    let coin_reserve = token_amount(&acct(client, &env.coin_vault).await);
-    let pc_reserve = token_amount(&acct(client, &env.pc_vault).await);
+    let need_take_pnl_coin = u64::from_le_bytes(
+        pool_acct.data[AMM_NEED_TAKE_PNL_COIN_OFF..AMM_NEED_TAKE_PNL_COIN_OFF + 8]
+            .try_into()
+            .unwrap(),
+    );
+    let need_take_pnl_pc = u64::from_le_bytes(
+        pool_acct.data[AMM_NEED_TAKE_PNL_PC_OFF..AMM_NEED_TAKE_PNL_PC_OFF + 8]
+            .try_into()
+            .unwrap(),
+    );
+    let coin_reserve = token_amount(&acct(client, &env.coin_vault).await)
+        .checked_sub(need_take_pnl_coin)
+        .expect("coin_reserve >= need_take_pnl_coin");
+    let pc_reserve = token_amount(&acct(client, &env.pc_vault).await)
+        .checked_sub(need_take_pnl_pc)
+        .expect("pc_reserve >= need_take_pnl_pc");
     if coin_mint == WSOL_MINT && pc_mint != WSOL_MINT {
         (pc_mint, coin_mint, pc_reserve, coin_reserve)
     } else {
@@ -2210,8 +2226,8 @@ async fn p1_2_wsol_orientation_symmetry_both_sides_and_exact_c3_boundary() {
     let pool1_acct = acct(&mut ctx.banks_client, &boot.env.pool).await;
     let coin_mint_1 = read_pubkey(&pool1_acct.data, AMM_COIN_MINT_OFF);
     let pc_mint_1 = read_pubkey(&pool1_acct.data, AMM_PC_MINT_OFF);
-    let coin_reserve_1 = token_amount(&acct(&mut ctx.banks_client, &boot.env.coin_vault).await);
-    let pc_reserve_1 = token_amount(&acct(&mut ctx.banks_client, &boot.env.pc_vault).await);
+    let (_, _, pc_reserve_1, coin_reserve_1) =
+        oriented_pool_facts(&mut ctx.banks_client, &boot.env).await;
     assert_eq!(coin_mint_1, WSOL_MINT, "pool 1 must have coin == WSOL");
     assert_ne!(pc_mint_1, WSOL_MINT, "pool 1 must have pc != WSOL");
     assert_ne!(
@@ -2362,8 +2378,8 @@ async fn p1_2_wsol_orientation_symmetry_both_sides_and_exact_c3_boundary() {
         let pool2_acct = acct(&mut ctx.banks_client, &env2.pool).await;
         let coin_mint_2 = read_pubkey(&pool2_acct.data, AMM_COIN_MINT_OFF);
         let pc_mint_2 = read_pubkey(&pool2_acct.data, AMM_PC_MINT_OFF);
-        let coin_reserve_2 = token_amount(&acct(&mut ctx.banks_client, &env2.coin_vault).await);
-        let pc_reserve_2 = token_amount(&acct(&mut ctx.banks_client, &env2.pc_vault).await);
+        let (_, _, coin_reserve_2, pc_reserve_2) =
+            oriented_pool_facts(&mut ctx.banks_client, env2).await;
         assert_eq!(pc_mint_2, WSOL_MINT, "pool 2 must have pc == WSOL");
         assert_ne!(coin_mint_2, WSOL_MINT, "pool 2 must have coin != WSOL");
         assert_ne!(
@@ -2614,6 +2630,12 @@ async fn p1_2_non_wsol_both_wsol_and_mirrored_orientation_live_sbf() {
         .copy_from_slice(orig_pc_mint.as_ref());
     mirrored_acct.data[AMM_PC_MINT_OFF..AMM_PC_MINT_OFF + 32]
         .copy_from_slice(orig_coin_mint.as_ref());
+    mirrored_acct.data[AMM_NEED_TAKE_PNL_COIN_OFF..AMM_NEED_TAKE_PNL_COIN_OFF + 8].copy_from_slice(
+        &real_pool_acct.data[AMM_NEED_TAKE_PNL_PC_OFF..AMM_NEED_TAKE_PNL_PC_OFF + 8],
+    );
+    mirrored_acct.data[AMM_NEED_TAKE_PNL_PC_OFF..AMM_NEED_TAKE_PNL_PC_OFF + 8].copy_from_slice(
+        &real_pool_acct.data[AMM_NEED_TAKE_PNL_COIN_OFF..AMM_NEED_TAKE_PNL_COIN_OFF + 8],
+    );
     let mirrored_env =
         ScannerEnv::from_parts(mirrored_pool, orig_pc_vault, orig_coin_vault, lp_mint);
 
