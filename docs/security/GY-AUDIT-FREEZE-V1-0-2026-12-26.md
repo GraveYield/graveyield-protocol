@@ -97,7 +97,8 @@ Auditors should prioritize adversarial review of the following Phase 1–3 secur
 
 - **Threat Model & Attack Battery:** [`../ADVERSARY.md`](../ADVERSARY.md)
 - **Pre-Mainnet Blocker Checklist:** [`../PRE_MAINNET_CHECKLIST.md`](../PRE_MAINNET_CHECKLIST.md)
-- **Decision Register (`DR-001`–`DR-016`):** [`../DECISIONS.md`](../DECISIONS.md)
+- **Decision Register (`DR-001`–`DR-017`):** [`../DECISIONS.md`](../DECISIONS.md)
+- **Phase 4 Zero-Deviation Fork Rehearsal (`DEV-01`..`DEV-05`):** [`../assessments/GY-P4-ZERO-DEVIATION-REHEARSAL-2026-12-27.md`](../assessments/GY-P4-ZERO-DEVIATION-REHEARSAL-2026-12-27.md)
 - **Hosted Oracle Custody & 72h Rotation Runbook:** [`../ops/GY-OPS-ORACLE-003-Custody-and-Rotation-Runbook.md`](../ops/GY-OPS-ORACLE-003-Custody-and-Rotation-Runbook.md)
 - **Manual Locker Screening Runbook (`v1.1.0`):** [`../ops/GY-OPS-RB-05.md`](../ops/GY-OPS-RB-05.md)
 - **Prior Internal Security Baseline & Findings Register:** [`PHASE5_BASELINE_REPORT.md`](PHASE5_BASELINE_REPORT.md), [`PHASE5_FINDINGS_REGISTER.md`](PHASE5_FINDINGS_REGISTER.md), [`PHASE5_COVERAGE_MATRIX.md`](PHASE5_COVERAGE_MATRIX.md)

@@ -921,7 +921,7 @@ async function main() {
     }
 
     // ---- STAGE 3: Unsalvaged Stage 14 Negative Probes S14-01..S14-08 (DEV-01 Part A) ----
-    // S14-01: Paused salvage rejection -> 7002 (ProtocolPaused)
+    // S14-01: Paused salvage rejection -> 7003 (ProtocolPaused)
     {
       await sendConfirmed(
         conn,
@@ -1000,7 +1000,7 @@ async function main() {
       });
     }
 
-    // S14-03: Invalid/unauthorized oracle evidence -> 6026 (AttestationOracleMismatch on C2) & 7025 (SnapshotOracleMismatch)
+    // S14-03: Invalid/unauthorized oracle evidence -> 6026 (AttestationOracleMismatch on C2; 7025 covered by PR #212 rotation drill)
     {
       const before = await snapshotStateHash(conn, watchedPubkeys);
       const c2Pool = (await Keypair.generate()).publicKey;
@@ -1055,7 +1055,7 @@ async function main() {
       });
     }
 
-    // S14-04: Wrong pool/mint orientation (D-01 / 7019)
+    // S14-04: Wrong pool/mint orientation (CPI-010 -> 7013 PreflightFailed)
     {
       const before = await snapshotStateHash(conn, watchedPubkeys);
       const r = await simulateV0ExpectError(
@@ -1125,7 +1125,7 @@ async function main() {
       });
     }
 
-    // S14-06: Invalid Jupiter route (with realistic 666,666 lamport dust threshold!) -> 7015 / 7016
+    // S14-06: Invalid Jupiter route (with realistic 666,666 lamport dust threshold) -> 7013 (PreflightFailed)
     {
       const before = await snapshotStateHash(conn, watchedPubkeys);
       const r = await simulateV0ExpectError(
@@ -1285,7 +1285,7 @@ async function main() {
     };
 
     // ---- STAGE 5: Post-Salvage Stage 14 Negative Probes S14-09..S14-11 (DEV-01 Part B) ----
-    // S14-09: Snapshot / Merkle root mismatch -> 7013 (InvalidMerkleProof)
+    // S14-09: Snapshot / Merkle root mismatch -> 7010 (InvalidMerkleProof)
     {
       const before = await snapshotStateHash(conn, watchedPubkeys);
       const badProof = lpHolderProof.map((node) => {
