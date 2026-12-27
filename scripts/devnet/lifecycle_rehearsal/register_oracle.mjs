@@ -1,3 +1,7 @@
+// DR-015 LEGACY NOTICE (PROTO-05): This Devnet NS-3 script invokes the retired
+// pre-DR-015 `update_protocol_config` instruction. On DR-015+ builds (including
+// Testnet Scope A and Phase 5 Mainnet), config & oracle mutations MUST use the
+// 72h timelocked `queue_config_update` -> `execute_config_update` sequence.
 // register_oracle.mjs — the oracle registration governance action.
 // No SDK client method exists (deliberate, per ORACLE_CUSTODY.md: "governance
 // action, not a pipeline action"). The borsh shape is the proven
