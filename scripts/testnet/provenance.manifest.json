@@ -3,37 +3,50 @@
   "cluster": "testnet",
   "genesisHash": "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY",
   "rpcUrl": "https://api.testnet.solana.com",
-  "status": "PENDING_P4_5_3_TESTNET_BUILD",
+  "status": "DEPLOYED_AND_VERIFIED",
   "decisionRecord": "DR-018",
+  "verifiedAtSlot": 481381338,
   "note": [
     "Single source of truth for Solana Testnet Scope A deployment provenance",
-    "(Roadmap v2.1 Phase 4.5 / GY-TN-READINESS-001 / DR-018).",
-    "Toolchain pins are identical to scripts/devnet/provenance.manifest.json",
-    "(solana 3.0.10, platform-tools 1.54, sbpf v0).",
+    "(Roadmap v2.1 Phase 4.5 / GY-TN-READINESS-001 / DR-018 / P4.5.3).",
+    "Built with platform-tools 1.54 and --arch v3 (Flags: 0x3, CPU Version: 3)",
+    "because Solana Testnet (solana-core 4.5.0) enforces SIMD-0500 disabling sBPF v0/v1/v2 deploys,",
+    "and deployed via Agave CLI v4.5.1 with exact on-chain ELF SHA-256 byte parity.",
     "Program IDs are locked per Owner Decision DR-018 (TN-D-4, 2026-12-27).",
-    "ELF SHA-256 digests remain PENDING_P4_5_3_TESTNET_BUILD until P4.5.3",
-    "compiles the deterministic --features testnet ELFs and records them in a reviewed PR.",
     "Never reuse NS-3 Devnet or future Mainnet program IDs."
   ],
   "programs": {
     "grave_scanner": {
       "programId": "HdQCYsmsBunyhDjEadwREY9enkp8iLGETYpPgkT1DdcG",
+      "programDataPda": "CTBSikCk5m9oJQrjcJrM85KydVDBfuiLTCUsWX6NTgzh",
       "artifact": "target/deploy-testnet/grave_scanner.so",
-      "sha256": "PENDING_P4_5_3_TESTNET_BUILD"
+      "elfBytes": 352824,
+      "sha256": "5121e3db024ae7dcdaa266c94c04895f187e76dcf48c56980295e50eb1dddd10",
+      "deploySlot": 481379015,
+      "deploySignature": "3FvVK1Lz34QDEaf65Ly8HquB1zXRz5jJnpPD5Z7L8Qkvxtg1DxhYNoZHz2nrG6JWdQyCTqGVjk8HiDqLtdjgAkVF",
+      "initializeSlot": 481380076,
+      "initializeSignature": "5JfZnrxdMxZ3T4mv85NPNqVXxrzETXW3xyqYALAhLHvRbamUwmXFyDx22F7p6GoWGB25z4D8tCL8ubepNhttozdY"
     },
     "grave_vault": {
       "programId": "5hsG8qUiRv1hhYo9L9eLPXB1nH4MXpiHUjjASftqMH5o",
+      "programDataPda": "Hu4feThokkgxxjaAJAbftFrTK9e9bESyhces68cFqemn",
       "artifact": "target/deploy-testnet/grave_vault.so",
-      "sha256": "PENDING_P4_5_3_TESTNET_BUILD"
+      "elfBytes": 444992,
+      "sha256": "bb89c1316f70a3e5affb0523df1893500411eedfdb111f2e2731b6188b1874ab",
+      "deploySlot": 481379114,
+      "deploySignature": "5tGoaoCMDnHyEGxPiFvRvoESLbxiS8WUyjH5XD91nWpNJDCrEHLszAYywYPkzoEgs8pXpFKMu6kf6AdLLBd38UM1",
+      "initializeSlot": 481380080,
+      "initializeSignature": "5XETDxY6Ux5NuukEMotsoMBFExAWdNBrM4CeN5AKi4H96KqiHNzwCF2sV9qMvhtQVaQbonB3PNDxPPwPiSZtCKkK"
     }
   },
   "toolchain": {
-    "sbpf_arch": "v0",
+    "sbpf_arch": "v3",
     "elf": {
-      "e_machine": 263,
-      "e_flags": 0
+      "e_machine": 247,
+      "e_flags": 3
     },
     "solana_cli": "3.0.10",
+    "deploy_cli": "4.5.1",
     "platform_tools": {
       "version": "1.54",
       "sha256": "fcc41631c7f77561bf5412218bf297501dccf0305ea280f338f0ace2aab9f31e",

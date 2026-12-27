@@ -20,7 +20,13 @@ export const MAINNET_GENESIS_HASH = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9
 export const BPF_LOADER_UPGRADEABLE_PROGRAM_ID = "BPFLoaderUpgradeab1e11111111111111111111111";
 export const PROTOCOL_CONFIG_SEED = "protocol_config";
 export const PROTOCOL_TREASURY_SEED = "protocol_treasury";
+/** Legacy 0-byte rent-exempt minimum (6,960 lamports/byte * 128B account overhead). */
 export const ZERO_BYTE_RENT_EXEMPT_LAMPORTS = 890_880n;
+/**
+ * Solana Testnet 0-byte rent-exempt minimum verified live via
+ * `getMinimumBalanceForRentExemption(0)` at slot 481381338 (2,575 lamports/byte * 128B).
+ */
+export const TESTNET_ZERO_BYTE_RENT_EXEMPT_LAMPORTS = 329_600n;
 
 /**
  * NS-3 Devnet public keys that MUST NEVER be reused on Solana Testnet (TN-D-4).

@@ -29,6 +29,15 @@ import {
 
 /**
  * Pure offline evaluator for Scope A account readbacks (unit-tested in Category A).
+ *
+ * - `minRentExemptLamports` defaults to legacy `ZERO_BYTE_RENT_EXEMPT_LAMPORTS`
+ *   (`890_880n`) for offline callers; live RPC runs pass
+ *   `getMinimumBalanceForRentExemption(0)` (`329_600n` on Solana Testnet after the
+ *   `2,575` lamports/byte rent-floor activation).
+ * - `allowInitialAuthorityOracles` defaults to `false` (strict post-rotation check).
+ *   When `true`, accepts the deterministic post-`initialize` state where all three
+ *   oracle slots equal `governanceAuthority` prior to the 72h DR-015 timelocked
+ *   rotation to the dedicated TN-D-4 oracle keys.
  */
 export function evaluateScopeAReadback({
   genesisHash,
@@ -40,10 +49,14 @@ export function evaluateScopeAReadback({
   scannerConfigOwnerValid = true,
   vaultConfigOwnerValid = true,
   treasuryLamports,
+  minRentExemptLamports = ZERO_BYTE_RENT_EXEMPT_LAMPORTS,
+  allowInitialAuthorityOracles = false,
 }) {
   assertTestnetGenesisHash(genesisHash);
   const ids = assertDistinctTestnetIdentities(identities);
   const failures = [];
+  const govBase58 = ids.governanceAuthority.toBase58();
+  let oraclesRotated = false;
 
   if (!scannerExecutable) failures.push("grave_scanner account is missing or non-executable");
   if (!vaultExecutable) failures.push("grave_vault account is missing or non-executable");
@@ -54,41 +67,67 @@ export function evaluateScopeAReadback({
     failures.push("grave_vault ProtocolConfig account owner does not match vaultProgramId");
   }
 
+  const checkOracle = (actualPk, expectedPk, label) => {
+    const actual = actualPk.toBase58();
+    const expected = expectedPk.toBase58();
+    if (actual === expected) return true;
+    if (allowInitialAuthorityOracles && actual === govBase58) return false;
+    failures.push(`${label} mismatch`);
+    return false;
+  };
+
+  let activityRotated = false;
+  let launchPriceRotated = false;
+  let snapshotRotated = false;
+
   if (!scannerConfig) {
     failures.push("grave_scanner ProtocolConfig PDA is uninitialized");
   } else {
-    if (scannerConfig.authority.toBase58() !== ids.governanceAuthority.toBase58()) {
+    if (scannerConfig.authority.toBase58() !== govBase58) {
       failures.push("grave_scanner authority mismatch");
     }
-    if (scannerConfig.activityOracle.toBase58() !== ids.activityOracle.toBase58()) {
-      failures.push("grave_scanner activityOracle mismatch");
-    }
-    if (scannerConfig.launchPriceOracle.toBase58() !== ids.launchPriceOracle.toBase58()) {
-      failures.push("grave_scanner launchPriceOracle mismatch");
-    }
+    activityRotated = checkOracle(
+      scannerConfig.activityOracle,
+      ids.activityOracle,
+      "grave_scanner activityOracle",
+    );
+    launchPriceRotated = checkOracle(
+      scannerConfig.launchPriceOracle,
+      ids.launchPriceOracle,
+      "grave_scanner launchPriceOracle",
+    );
   }
 
   if (!vaultConfig) {
     failures.push("grave_vault ProtocolConfig PDA is uninitialized");
   } else {
-    if (vaultConfig.authority.toBase58() !== ids.governanceAuthority.toBase58()) {
+    if (vaultConfig.authority.toBase58() !== govBase58) {
       failures.push("grave_vault authority mismatch");
     }
-    if (vaultConfig.snapshotOracle.toBase58() !== ids.snapshotOracle.toBase58()) {
-      failures.push("grave_vault snapshotOracle mismatch");
-    }
+    snapshotRotated = checkOracle(
+      vaultConfig.snapshotOracle,
+      ids.snapshotOracle,
+      "grave_vault snapshotOracle",
+    );
   }
 
+  oraclesRotated = activityRotated && launchPriceRotated && snapshotRotated;
+
+  const rentFloorBig = BigInt(minRentExemptLamports ?? 0);
   const treasuryBig = BigInt(treasuryLamports ?? 0);
-  if (treasuryBig < ZERO_BYTE_RENT_EXEMPT_LAMPORTS) {
+  if (rentFloorBig <= 0n) {
+    failures.push(`invalid 0-byte rent-exempt floor (${rentFloorBig})`);
+  } else if (treasuryBig < rentFloorBig) {
     failures.push(
-      `protocol_treasury below 0-byte rent-exempt floor (${treasuryBig} < ${ZERO_BYTE_RENT_EXEMPT_LAMPORTS})`,
+      `protocol_treasury below 0-byte rent-exempt floor (${treasuryBig} < ${rentFloorBig})`,
     );
   }
 
   return {
     passed: failures.length === 0,
     failures,
+    oraclesRotated,
+    minRentExemptLamports: rentFloorBig.toString(),
     cluster: "solana-testnet",
     genesisHash: TESTNET_GENESIS_HASH,
   };
@@ -121,6 +160,7 @@ export async function runTestnetScopeAVerification({
   identities,
   env = process.env,
   allowLoopback = false,
+  allowInitialAuthorityOracles = false,
 }) {
   assertTestnetAuthorization({ mode: "B-RO", env });
   const verifiedUrl = assertTestnetRpcUrl(rpcUrl, { allowLoopback });
@@ -136,6 +176,22 @@ export async function runTestnetScopeAVerification({
   const scannerDataPda = programDataPda(ids.scannerProgramId);
   const vaultDataPda = programDataPda(ids.vaultProgramId);
 
+  const [accounts, minRentExemptLamports] = await Promise.all([
+    conn.getMultipleAccountsInfo(
+      [
+        ids.scannerProgramId,
+        ids.vaultProgramId,
+        scannerCfgPda,
+        vaultCfgPda,
+        treasuryPda,
+        scannerDataPda,
+        vaultDataPda,
+      ],
+      "confirmed",
+    ),
+    conn.getMinimumBalanceForRentExemption(0),
+  ]);
+
   const [
     scannerAcct,
     vaultAcct,
@@ -144,18 +200,7 @@ export async function runTestnetScopeAVerification({
     treasuryAcct,
     scannerDataAcct,
     vaultDataAcct,
-  ] = await conn.getMultipleAccountsInfo(
-    [
-      ids.scannerProgramId,
-      ids.vaultProgramId,
-      scannerCfgPda,
-      vaultCfgPda,
-      treasuryPda,
-      scannerDataPda,
-      vaultDataPda,
-    ],
-    "confirmed",
-  );
+  ] = accounts;
 
   const scannerConfigOwnerValid = Boolean(
     scannerCfgAcct && scannerCfgAcct.owner.equals(ids.scannerProgramId),
@@ -178,6 +223,8 @@ export async function runTestnetScopeAVerification({
     scannerConfigOwnerValid,
     vaultConfigOwnerValid,
     treasuryLamports: treasuryAcct?.lamports ?? 0,
+    minRentExemptLamports,
+    allowInitialAuthorityOracles,
   });
 
   const probePubkeys = TESTNET_EXTERNAL_PROGRAM_PROBES.map((p) => new PublicKey(p.programId));
@@ -202,6 +249,8 @@ export async function runTestnetScopeAVerification({
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isMain) {
+  const args = new Set(process.argv.slice(2));
+  const allowInitialAuthorityOracles = args.has("--allow-initial-authority-oracles");
   const identities = {
     scannerProgramId: process.env.GY_TESTNET_SCANNER_PROGRAM_ID,
     vaultProgramId: process.env.GY_TESTNET_VAULT_PROGRAM_ID,
@@ -213,6 +262,7 @@ if (isMain) {
   runTestnetScopeAVerification({
     rpcUrl: process.env.GY_TESTNET_RPC_URL,
     identities,
+    allowInitialAuthorityOracles,
   })
     .then((report) => {
       console.log(JSON.stringify(report, null, 2));
