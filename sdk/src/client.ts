@@ -103,6 +103,24 @@ import {
 export const DEVNET_SCANNER_PROGRAM_ID = "EFJpKtWx5gDnc4Hh6GEEgPLUrPh377E4Nfic8jsJAQJL";
 export const DEVNET_VAULT_PROGRAM_ID = "7VxUGJNgi1bZ8x4rTtLBNdgLs9sCLmUTpVE3on1nshya";
 
+/**
+ * Solana Testnet Scope A program IDs (DR-018 / P4.5.3, deployed & verified 2026-12-27).
+ * Testnet Scope A record only: NOT Mainnet approval (OD-6 / KEYS-003).
+ */
+export const TESTNET_SCANNER_PROGRAM_ID = "HdQCYsmsBunyhDjEadwREY9enkp8iLGETYpPgkT1DdcG";
+export const TESTNET_VAULT_PROGRAM_ID = "5hsG8qUiRv1hhYo9L9eLPXB1nH4MXpiHUjjASftqMH5o";
+
+export const CLUSTER_PROGRAM_IDS = {
+  devnet: {
+    scanner: DEVNET_SCANNER_PROGRAM_ID,
+    vault: DEVNET_VAULT_PROGRAM_ID,
+  },
+  testnet: {
+    scanner: TESTNET_SCANNER_PROGRAM_ID,
+    vault: TESTNET_VAULT_PROGRAM_ID,
+  },
+} as const;
+
 /** Result of `evaluatePool` — the criteria bitmap + per-criterion pass/fail + PDAs. */
 export interface EvaluatePoolOutcome {
   poolAddress: PublicKey;
