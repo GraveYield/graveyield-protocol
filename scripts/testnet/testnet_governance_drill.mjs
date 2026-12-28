@@ -260,10 +260,14 @@ async function loadKeypair(keypairPath) {
     );
   }
   const secret = JSON.parse(fs.readFileSync(keypairPath, "utf8"));
-  if (!Array.isArray(secret) || secret.length !== 64) {
+  if (
+    !Array.isArray(secret) ||
+    secret.length !== 64 ||
+    !secret.every((b) => Number.isInteger(b) && b >= 0 && b <= 255)
+  ) {
     throw new TestnetGuardError(
       "INVALID_KEYPAIR_FILE",
-      "Keypair JSON must be a 64-byte integer array.",
+      "Keypair JSON must be a 64-byte array of integers in [0, 255].",
     );
   }
   return await Keypair.fromSecretKey(Uint8Array.from(secret));
@@ -451,7 +455,7 @@ export async function runTestnetGovernanceDrill({
     const ids = plan.identities;
     const signatures = {};
 
-    // 1. Live emergency_pause ON -> verify -> OFF -> verify
+    // 1. Live emergency_pause ON -> verify on-chain -> OFF -> verify on-chain
     signatures.scannerPauseOn = await sendAndConfirm(
       conn,
       plan.pauseOnScannerIx,
@@ -464,6 +468,18 @@ export async function runTestnetGovernanceDrill({
       [authority],
       authority,
     );
+    const [scannerPausedInfo, vaultPausedInfo] = await conn.getMultipleAccountsInfo(
+      [scannerProtocolConfigPda(ids.scannerProgramId), vaultProtocolConfigPda(ids.vaultProgramId)],
+      "confirmed",
+    );
+    if (
+      !scannerPausedInfo ||
+      !vaultPausedInfo ||
+      !decodeScannerProtocolConfig(scannerPausedInfo.data).paused ||
+      !decodeVaultProtocolConfig(vaultPausedInfo.data).paused
+    ) {
+      throw new Error("On-chain pause readback failed: expected paused === true on both programs.");
+    }
     signatures.scannerPauseOff = await sendAndConfirm(
       conn,
       plan.pauseOffScannerIx,
@@ -476,6 +492,20 @@ export async function runTestnetGovernanceDrill({
       [authority],
       authority,
     );
+    const [scannerUnpausedInfo, vaultUnpausedInfo] = await conn.getMultipleAccountsInfo(
+      [scannerProtocolConfigPda(ids.scannerProgramId), vaultProtocolConfigPda(ids.vaultProgramId)],
+      "confirmed",
+    );
+    if (
+      !scannerUnpausedInfo ||
+      !vaultUnpausedInfo ||
+      decodeScannerProtocolConfig(scannerUnpausedInfo.data).paused ||
+      decodeVaultProtocolConfig(vaultUnpausedInfo.data).paused
+    ) {
+      throw new Error(
+        "On-chain unpause readback failed: expected paused === false on both programs.",
+      );
+    }
 
     // 2. Unauthorized intruder rejection (simulated, zero state change)
     const intruder = await Keypair.generate();
@@ -516,13 +546,20 @@ export async function runTestnetGovernanceDrill({
       [authority],
       authority,
     );
+    const treasuryAfterWithdraw = await conn.getAccountInfo(
+      protocolTreasuryPda(ids.vaultProgramId),
+      "confirmed",
+    );
+    const currentTreasuryLamports = BigInt(treasuryAfterWithdraw?.lamports ?? 0);
+    const overWithdrawLamports =
+      currentTreasuryLamports >= minRent ? currentTreasuryLamports - minRent + 1n : 1n;
     const overWithdrawRejected = await simulateExpectFailure(
       conn,
       buildWithdrawProtocolTreasuryIx({
         vaultProgramId: ids.vaultProgramId,
         authority: authority.publicKey,
         destination: authority.publicKey,
-        amountLamports: 1n,
+        amountLamports: overWithdrawLamports,
       }),
       [authority],
       authority,
@@ -554,6 +591,16 @@ export async function runTestnetGovernanceDrill({
       [authority],
       authority,
     );
+    const [scannerAfterCancel, vaultAfterCancel] = await conn.getMultipleAccountsInfo(
+      [
+        scannerPendingConfigUpdatePda(ids.scannerProgramId),
+        vaultPendingConfigUpdatePda(ids.vaultProgramId),
+      ],
+      "confirmed",
+    );
+    if (scannerAfterCancel !== null || vaultAfterCancel !== null) {
+      throw new Error("Cancel-timelock drill failed: PendingConfigUpdate PDA still exists.");
+    }
 
     // 5. Real 72-hour DR-015 oracle rotation queue (remains active until --phase execute)
     signatures.scannerQueueFinal = await sendAndConfirm(
@@ -612,12 +659,7 @@ export async function runTestnetGovernanceDrill({
       [authority],
       authority,
     );
-    const vaultExecuteSig = await sendAndConfirm(
-      conn,
-      plan.vaultExecuteIx,
-      [authority],
-      authority,
-    );
+    const vaultExecuteSig = await sendAndConfirm(conn, plan.vaultExecuteIx, [authority], authority);
     const postStatus = await runTestnetGovernanceStatus({ rpcUrl, identities, env, allowLoopback });
     if (!postStatus.scanner.oraclesRotated || !postStatus.vault.oraclesRotated) {
       throw new Error("Post-execute verification failed: oracle slots do not match TN-D-4 keys.");
@@ -647,12 +689,7 @@ export async function runTestnetGovernanceDrill({
     [authority],
     authority,
   );
-  signatures.vaultPropose = await sendAndConfirm(
-    conn,
-    plan.vaultProposeIx,
-    [authority],
-    authority,
-  );
+  signatures.vaultPropose = await sendAndConfirm(conn, plan.vaultProposeIx, [authority], authority);
 
   if (roundTrip) {
     signatures.scannerAccept = await sendAndConfirm(
@@ -698,12 +735,7 @@ export async function runTestnetGovernanceDrill({
       [authority],
       authority,
     );
-    signatures.vaultCancel = await sendAndConfirm(
-      conn,
-      plan.vaultCancelIx,
-      [authority],
-      authority,
-    );
+    signatures.vaultCancel = await sendAndConfirm(conn, plan.vaultCancelIx, [authority], authority);
   }
 
   const postStatus = await runTestnetGovernanceStatus({ rpcUrl, identities, env, allowLoopback });
