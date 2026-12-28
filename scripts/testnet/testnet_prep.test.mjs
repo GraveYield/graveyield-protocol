@@ -31,6 +31,12 @@ import {
 } from "./verify_testnet_scope_a.mjs";
 import { buildScopeAInitTransactions } from "./initialize_testnet_scope_a.mjs";
 import { TESTNET_IDENTITIES, TESTNET_RPC_URL } from "./testnet_identities.mjs";
+import {
+  buildAuthorityTransferDrillPlan,
+  buildGovernanceDrillPhaseExecutePlan,
+  buildGovernanceDrillPhaseQueuePlan,
+  decodePendingConfigUpdateHeader,
+} from "./testnet_governance_drill.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -323,5 +329,75 @@ test("DR-018 TN-D-4 identities, TN-D-5 RPC, and Cargo testnet_id.rs files are sy
     initScript,
     /await Keypair\.fromSecretKey\(/,
     "initialize_testnet_scope_a.mjs must await async Keypair.fromSecretKey in @solana/web3.js v3",
+  );
+});
+
+test("P4.5.6 governance drill builders validate authority and build queue/execute/authority plans", async () => {
+  const valid = await freshIdentities();
+  const wrongAuthority = (await Keypair.generate()).publicKey;
+  const candidate = (await Keypair.generate()).publicKey;
+
+  assert.throws(
+    () =>
+      buildGovernanceDrillPhaseQueuePlan({
+        identities: valid,
+        authorityPubkey: wrongAuthority,
+      }),
+    (err) => err.code === "AUTHORITY_MISMATCH",
+  );
+
+  const queuePlan = buildGovernanceDrillPhaseQueuePlan({
+    identities: valid,
+    authorityPubkey: valid.governanceAuthority,
+  });
+  assert.equal(queuePlan.scannerQueueRotationIx.programId.toBase58(), valid.scannerProgramId);
+  assert.equal(queuePlan.vaultQueueRotationIx.programId.toBase58(), valid.vaultProgramId);
+  assert.equal(queuePlan.treasuryWithdrawDrillIx.programId.toBase58(), valid.vaultProgramId);
+
+  const execPlan = buildGovernanceDrillPhaseExecutePlan({
+    identities: valid,
+    authorityPubkey: valid.governanceAuthority,
+  });
+  assert.equal(execPlan.scannerExecuteIx.programId.toBase58(), valid.scannerProgramId);
+  assert.equal(execPlan.vaultExecuteIx.programId.toBase58(), valid.vaultProgramId);
+
+  assert.throws(
+    () =>
+      buildAuthorityTransferDrillPlan({
+        identities: valid,
+        authorityPubkey: valid.governanceAuthority,
+        candidatePubkey: valid.governanceAuthority,
+      }),
+    (err) => err.code === "CANDIDATE_EQUALS_AUTHORITY",
+  );
+
+  const authPlan = buildAuthorityTransferDrillPlan({
+    identities: valid,
+    authorityPubkey: valid.governanceAuthority,
+    candidatePubkey: candidate,
+  });
+  assert.equal(authPlan.scannerProposeIx.programId.toBase58(), valid.scannerProgramId);
+  assert.equal(authPlan.vaultProposeIx.programId.toBase58(), valid.vaultProgramId);
+  assert.equal(authPlan.scannerRestoreAcceptIx.programId.toBase58(), valid.scannerProgramId);
+  assert.equal(authPlan.vaultRestoreAcceptIx.programId.toBase58(), valid.vaultProgramId);
+});
+
+test("decodePendingConfigUpdateHeader decodes 56-byte DR-015 header and rejects short buffers", () => {
+  const proposerPk = new PublicKey(TESTNET_IDENTITIES.governanceAuthority);
+  const buf = new Uint8Array(64);
+  buf.set(proposerPk.toBytes(), 8);
+  const view = new DataView(buf.buffer);
+  view.setBigInt64(40, 1_766_900_000n, true);
+  view.setBigInt64(48, 1_767_159_200n, true);
+
+  const decoded = decodePendingConfigUpdateHeader(buf);
+  assert.equal(decoded.proposer, TESTNET_IDENTITIES.governanceAuthority);
+  assert.equal(decoded.queuedAt, 1_766_900_000);
+  assert.equal(decoded.eta, 1_767_159_200);
+  assert.equal(decoded.eta - decoded.queuedAt, 259_200);
+
+  assert.throws(
+    () => decodePendingConfigUpdateHeader(new Uint8Array(40)),
+    (err) => err.code === "INVALID_PENDING_CONFIG_DATA",
   );
 });
