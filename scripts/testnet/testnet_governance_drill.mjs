@@ -312,8 +312,10 @@ export async function runTestnetGovernanceStatus({
   const genesisHash = await conn.getGenesisHash();
   assertTestnetGenesisHash(genesisHash);
 
-  const slot = await conn.getSlot("confirmed");
-  const blockTime = (await conn.getBlockTime(slot)) ?? Math.floor(Date.now() / 1000);
+  const rawSlot = await conn.getSlot("confirmed");
+  const slot = Number(rawSlot);
+  const rawBlockTime = await conn.getBlockTime(rawSlot);
+  const blockTime = rawBlockTime !== null ? Number(rawBlockTime) : Math.floor(Date.now() / 1000);
   const minRent = BigInt(await conn.getMinimumBalanceForRentExemption(0));
 
   const scannerCfgPda = scannerProtocolConfigPda(ids.scannerProgramId);
@@ -784,7 +786,9 @@ if (isMain) {
     confirmedBsc: cli.confirmedBsc,
     roundTrip: cli.roundTrip,
   })
-    .then((res) => console.log(JSON.stringify(res, null, 2)))
+    .then((res) =>
+      console.log(JSON.stringify(res, (_, v) => (typeof v === "bigint" ? v.toString() : v), 2)),
+    )
     .catch((err) => {
       console.error("TESTNET GOVERNANCE DRILL FAILED:", err);
       process.exit(1);
