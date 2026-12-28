@@ -378,7 +378,7 @@ export async function runTestnetGovernanceStatus({
     vault: {
       programId: ids.vaultProgramId.toBase58(),
       authority: vaultCfg?.authority.toBase58() ?? null,
-      paused: vaultCfg?.paused ?? null,
+      paused: vaultCfg?.emergencyPaused ?? null,
       snapshotOracle: vaultCfg?.snapshotOracle.toBase58() ?? null,
       oraclesRotated:
         vaultCfg !== null && vaultCfg.snapshotOracle.toBase58() === ids.snapshotOracle.toBase58(),
@@ -478,7 +478,7 @@ export async function runTestnetGovernanceDrill({
       !scannerPausedInfo ||
       !vaultPausedInfo ||
       !decodeScannerProtocolConfig(scannerPausedInfo.data).paused ||
-      !decodeVaultProtocolConfig(vaultPausedInfo.data).paused
+      !decodeVaultProtocolConfig(vaultPausedInfo.data).emergencyPaused
     ) {
       throw new Error("On-chain pause readback failed: expected paused === true on both programs.");
     }
@@ -502,7 +502,7 @@ export async function runTestnetGovernanceDrill({
       !scannerUnpausedInfo ||
       !vaultUnpausedInfo ||
       decodeScannerProtocolConfig(scannerUnpausedInfo.data).paused ||
-      decodeVaultProtocolConfig(vaultUnpausedInfo.data).paused
+      decodeVaultProtocolConfig(vaultUnpausedInfo.data).emergencyPaused
     ) {
       throw new Error(
         "On-chain unpause readback failed: expected paused === false on both programs.",
