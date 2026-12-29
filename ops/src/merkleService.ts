@@ -24,7 +24,7 @@
 
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { resolve, sep } from "node:path";
 
 import { PublicKey } from "@solana/web3.js";
 import {
@@ -75,8 +75,11 @@ export interface ArtifactStore {
 
 /** Filesystem store: `<root>/<pool>-<slot>.json`. */
 export class DirectoryArtifactStore implements ArtifactStore {
+  private readonly resolvedRoot: string;
+
   constructor(private readonly rootDir: string) {
     mkdirSync(rootDir, { recursive: true });
+    this.resolvedRoot = resolve(rootDir);
   }
 
   async save(artifact: MerkleArtifact): Promise<void> {
@@ -96,7 +99,17 @@ export class DirectoryArtifactStore implements ArtifactStore {
   }
 
   private pathFor(pool: string, snapshotSlot: number): string {
-    return join(this.rootDir, `${pool}-${snapshotSlot}.json`);
+    if (typeof pool !== "string" || pool.length === 0 || !/^[1-9A-HJ-NP-Za-km-z]+$/.test(pool)) {
+      throw new Error("DirectoryArtifactStore: invalid pool identifier");
+    }
+    if (!Number.isSafeInteger(snapshotSlot) || snapshotSlot < 0) {
+      throw new Error("DirectoryArtifactStore: invalid snapshotSlot");
+    }
+    const candidate = resolve(this.resolvedRoot, `${pool}-${snapshotSlot}.json`);
+    if (!candidate.startsWith(this.resolvedRoot + sep)) {
+      throw new Error("DirectoryArtifactStore: resolved artifact path escapes rootDir");
+    }
+    return candidate;
   }
 }
 
@@ -485,6 +498,54 @@ function mustBePubkey(name: string, value: unknown): PublicKey {
   }
 }
 
+const U64_MAX = (1n << 64n) - 1n;
+const UNCX_RAYDIUM_V4_LOCKER_PROGRAM_ID = "GsSCS3vPWrtJ5Y9aEVVT65fmrex5P5RGHXdZvsdbWgfo";
+
+function parseArtifactJsonExact(rawText: string): unknown {
+  return JSON.parse(rawText, (_key, value: unknown, context?: { source?: string }) => {
+    if (typeof value === "number" && context?.source !== undefined) {
+      if (/^[0-9]+$/.test(context.source)) {
+        const bi = BigInt(context.source);
+        if (bi <= U64_MAX) {
+          return bi > BigInt(Number.MAX_SAFE_INTEGER) ? bi : value;
+        }
+        throw new RustSnapshotArtifactError(
+          "malformed-artifact",
+          `integer literal exceeds u64 max: ${context.source}`,
+        );
+      }
+    }
+    return value;
+  });
+}
+
+function mustBeNonNegU64(name: string, value: unknown): bigint {
+  if (typeof value === "bigint") {
+    if (value < 0n || value > U64_MAX) {
+      throw new RustSnapshotArtifactError("malformed-artifact", `${name} must be within u64 range`);
+    }
+    return value;
+  }
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    throw new RustSnapshotArtifactError(
+      "malformed-artifact",
+      `${name} must be a non-negative u64 integer`,
+    );
+  }
+  return BigInt(value);
+}
+
+function mustBePosU64(name: string, value: unknown): bigint {
+  const bi = mustBeNonNegU64(name, value);
+  if (bi <= 0n) {
+    throw new RustSnapshotArtifactError(
+      "malformed-artifact",
+      `${name} must be a positive u64 integer`,
+    );
+  }
+  return bi;
+}
+
 function mustBeNonNegSafeInt(name: string, value: unknown): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     throw new RustSnapshotArtifactError(
@@ -537,8 +598,9 @@ export function verifyRustSnapshotArtifact(
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(rawBuf.toString("utf8"));
-  } catch {
+    parsed = parseArtifactJsonExact(rawBuf.toString("utf8"));
+  } catch (err) {
+    if (err instanceof RustSnapshotArtifactError) throw err;
     throw new RustSnapshotArtifactError("malformed-artifact", "artifact is not valid JSON");
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
@@ -556,11 +618,8 @@ export function verifyRustSnapshotArtifact(
   const poolPubkey = mustBePubkey("pool_address", a.pool_address);
   mustBePubkey("amm_program_id", a.amm_program_id);
   const lpMintPubkey = mustBePubkey("lp_mint", a.lp_mint);
-  const snapshotSlot = mustBePosSafeInt("snapshot_slot", a.snapshot_slot);
-  const totalSupply = mustBePosSafeInt(
-    "lp_total_supply_at_snapshot",
-    a.lp_total_supply_at_snapshot,
-  );
+  const snapshotSlot = mustBePosU64("snapshot_slot", a.snapshot_slot);
+  const totalSupply = mustBePosU64("lp_total_supply_at_snapshot", a.lp_total_supply_at_snapshot);
   const rootBytes = mustBeLowercaseHexBytes("merkle_root", a.merkle_root, 32);
   const leafCount = mustBePosSafeInt("leaf_count", a.leaf_count);
   const declaredTreeDepth = mustBeNonNegSafeInt("tree_depth", a.tree_depth);
@@ -590,6 +649,7 @@ export function verifyRustSnapshotArtifact(
 
   // Validate entries: canonical strictly-ascending owner bytes, positive balance
   const treeInputs: Array<{ owner: PublicKey; lpBalance: bigint }> = [];
+  const entryOwnerKeys = new Set<string>();
   let sumEntries = 0n;
   let prevOwnerBytes: Uint8Array | null = null;
 
@@ -607,8 +667,9 @@ export function verifyRustSnapshotArtifact(
       );
     }
     prevOwnerBytes = ownerBytes;
+    entryOwnerKeys.add(owner.toBase58());
 
-    const bal = mustBePosSafeInt(`entries[${i}].lp_balance`, entry.lp_balance);
+    const bal = mustBePosU64(`entries[${i}].lp_balance`, entry.lp_balance);
     mustBeLowercaseHexBytes(`entries[${i}].leaf`, entry.leaf, 32);
     if (!Array.isArray(entry.proof)) {
       throw new RustSnapshotArtifactError(
@@ -620,25 +681,22 @@ export function verifyRustSnapshotArtifact(
       mustBeLowercaseHexBytes(`entries[${i}].proof[${j}]`, entry.proof[j], 32);
     }
 
-    sumEntries += BigInt(bal);
-    treeInputs.push({ owner, lpBalance: BigInt(bal) });
+    sumEntries += bal;
+    treeInputs.push({ owner, lpBalance: bal });
   }
 
   // Validate exclusions & reconciliation conservation identity
   if (!a.reconciliation || typeof a.reconciliation !== "object") {
     throw new RustSnapshotArtifactError("malformed-artifact", "reconciliation is required");
   }
-  const enumeratedTotal = BigInt(
-    mustBePosSafeInt("reconciliation.enumerated_total", a.reconciliation.enumerated_total),
+  const enumeratedTotal = mustBePosU64(
+    "reconciliation.enumerated_total",
+    a.reconciliation.enumerated_total,
   );
-  const entriesTotal = BigInt(
-    mustBePosSafeInt("reconciliation.entries_total", a.reconciliation.entries_total),
-  );
-  const sinkExclusionsTotal = BigInt(
-    mustBeNonNegSafeInt(
-      "reconciliation.sink_exclusions_total",
-      a.reconciliation.sink_exclusions_total,
-    ),
+  const entriesTotal = mustBePosU64("reconciliation.entries_total", a.reconciliation.entries_total);
+  const sinkExclusionsTotal = mustBeNonNegU64(
+    "reconciliation.sink_exclusions_total",
+    a.reconciliation.sink_exclusions_total,
   );
 
   if (!Array.isArray(a.exclusions)) {
@@ -646,6 +704,7 @@ export function verifyRustSnapshotArtifact(
   }
   let sumExplicitSinks = 0n;
   let explicitSinkCount = 0;
+  let prevExclOwnerBytes: Uint8Array | null = null;
   for (let i = 0; i < a.exclusions.length; i++) {
     const ex = a.exclusions[i];
     if (!ex || typeof ex !== "object") {
@@ -654,17 +713,32 @@ export function verifyRustSnapshotArtifact(
         `exclusions[${i}] must be an object`,
       );
     }
-    mustBePubkey(`exclusions[${i}].owner`, ex.owner);
-    const bal = mustBeNonNegSafeInt(`exclusions[${i}].lp_balance`, ex.lp_balance);
+    const exOwner = mustBePubkey(`exclusions[${i}].owner`, ex.owner);
+    const exOwnerBytes = exOwner.toBytes();
+    if (prevExclOwnerBytes !== null && compareBytesLex(prevExclOwnerBytes, exOwnerBytes) >= 0) {
+      throw new RustSnapshotArtifactError(
+        "ordering-violation",
+        `exclusions[${i}].owner (${exOwner.toBase58()}) violates strict ascending canonical owner order`,
+      );
+    }
+    prevExclOwnerBytes = exOwnerBytes;
+
+    const bal = mustBeNonNegU64(`exclusions[${i}].lp_balance`, ex.lp_balance);
     if (ex.reason === "zero_balance") {
-      if (bal !== 0) {
+      if (bal !== 0n) {
         throw new RustSnapshotArtifactError(
           "reconciliation-mismatch",
           `exclusions[${i}] has reason=zero_balance but lp_balance=${bal}`,
         );
       }
     } else if (ex.reason === "explicit_sink") {
-      sumExplicitSinks += BigInt(bal);
+      if (bal <= 0n) {
+        throw new RustSnapshotArtifactError(
+          "reconciliation-mismatch",
+          `exclusions[${i}] has reason=explicit_sink but lp_balance=${bal}`,
+        );
+      }
+      sumExplicitSinks += bal;
       explicitSinkCount++;
     } else {
       throw new RustSnapshotArtifactError(
@@ -678,7 +752,7 @@ export function verifyRustSnapshotArtifact(
     sumEntries !== entriesTotal ||
     sumExplicitSinks !== sinkExclusionsTotal ||
     entriesTotal + sinkExclusionsTotal !== enumeratedTotal ||
-    enumeratedTotal !== BigInt(totalSupply)
+    enumeratedTotal !== totalSupply
   ) {
     throw new RustSnapshotArtifactError(
       "reconciliation-mismatch",
@@ -688,15 +762,12 @@ export function verifyRustSnapshotArtifact(
     );
   }
 
-  // Validate locked report structure
+  // Validate locked report structure (parity with snapshotter/src/artifact.rs)
   if (!a.locked || typeof a.locked !== "object") {
     throw new RustSnapshotArtifactError("malformed-artifact", "locked report is required");
   }
-  const lockRecordsSeen = mustBeNonNegSafeInt(
-    "locked.lock_records_seen",
-    a.locked.lock_records_seen,
-  );
-  const totalLocked = mustBeNonNegSafeInt("locked.total_locked", a.locked.total_locked);
+  const lockRecordsSeen = mustBeNonNegU64("locked.lock_records_seen", a.locked.lock_records_seen);
+  const totalLocked = mustBeNonNegU64("locked.total_locked", a.locked.total_locked);
   if (!Array.isArray(a.locked.attributions)) {
     throw new RustSnapshotArtifactError(
       "malformed-artifact",
@@ -704,6 +775,7 @@ export function verifyRustSnapshotArtifact(
     );
   }
   let sumLockedAttributions = 0n;
+  let prevAttrOwnerBytes: Uint8Array | null = null;
   for (let i = 0; i < a.locked.attributions.length; i++) {
     const attr = a.locked.attributions[i];
     if (!attr || typeof attr !== "object") {
@@ -712,15 +784,65 @@ export function verifyRustSnapshotArtifact(
         `locked.attributions[${i}] must be an object`,
       );
     }
-    mustBePubkey(`locked.attributions[${i}].owner`, attr.owner);
-    sumLockedAttributions += BigInt(
-      mustBePosSafeInt(`locked.attributions[${i}].lp_balance`, attr.lp_balance),
-    );
+    const attrOwner = mustBePubkey(`locked.attributions[${i}].owner`, attr.owner);
+    const attrOwnerBytes = attrOwner.toBytes();
+    if (prevAttrOwnerBytes !== null && compareBytesLex(prevAttrOwnerBytes, attrOwnerBytes) >= 0) {
+      throw new RustSnapshotArtifactError(
+        "ordering-violation",
+        `locked.attributions[${i}].owner (${attrOwner.toBase58()}) violates strict ascending canonical owner order`,
+      );
+    }
+    prevAttrOwnerBytes = attrOwnerBytes;
+
+    sumLockedAttributions += mustBePosU64(`locked.attributions[${i}].lp_balance`, attr.lp_balance);
   }
-  if (sumLockedAttributions !== BigInt(totalLocked)) {
+  if (sumLockedAttributions !== totalLocked) {
     throw new RustSnapshotArtifactError(
       "reconciliation-mismatch",
       `locked.attributions sum (${sumLockedAttributions}) != locked.total_locked (${totalLocked})`,
+    );
+  }
+
+  // Validate locked.custody invariants matching snapshotter/src/artifact.rs
+  if (totalLocked > 0n) {
+    const custody = a.locked.custody;
+    if (!custody || typeof custody !== "object") {
+      throw new RustSnapshotArtifactError(
+        "reconciliation-mismatch",
+        "locked.custody is required when locked.total_locked > 0",
+      );
+    }
+    const custodyTokenAccount = mustBePubkey("locked.custody.token_account", custody.token_account);
+    const custodyOwner = mustBePubkey("locked.custody.owner", custody.owner);
+    const custodyBalance = mustBePosU64("locked.custody.balance", custody.balance);
+    if (custody.method !== "exact_balance_match" && custody.method !== "explicit_override") {
+      throw new RustSnapshotArtifactError(
+        "malformed-artifact",
+        `locked.custody.method must be "exact_balance_match" or "explicit_override"`,
+      );
+    }
+    if (custodyBalance !== totalLocked) {
+      throw new RustSnapshotArtifactError(
+        "reconciliation-mismatch",
+        `locked.custody.balance (${custodyBalance}) != locked.total_locked (${totalLocked})`,
+      );
+    }
+    if (custodyTokenAccount.equals(custodyOwner)) {
+      throw new RustSnapshotArtifactError(
+        "reconciliation-mismatch",
+        "locked.custody.token_account must differ from locked.custody.owner",
+      );
+    }
+    if (entryOwnerKeys.has(custodyOwner.toBase58())) {
+      throw new RustSnapshotArtifactError(
+        "reconciliation-mismatch",
+        "locked.custody.owner must not hold a claimable Merkle leaf",
+      );
+    }
+  } else if (a.locked.custody !== null && a.locked.custody !== undefined) {
+    throw new RustSnapshotArtifactError(
+      "reconciliation-mismatch",
+      "locked.custody must be null when locked.total_locked == 0",
     );
   }
 
@@ -809,25 +931,49 @@ export function verifyRustSnapshotArtifact(
         `unsupported provenance.lock_evidence.commitment "${String(lockProv.commitment)}"`,
       );
     }
-    mustBePubkey("provenance.lock_evidence.program_id", lockProv.program_id);
-    if (lockProv.anchor_slot !== snapshotSlot) {
+    const lockProgramId = mustBePubkey("provenance.lock_evidence.program_id", lockProv.program_id);
+    if (lockProgramId.toBase58() !== UNCX_RAYDIUM_V4_LOCKER_PROGRAM_ID) {
       throw new RustSnapshotArtifactError(
         "provenance-invalid",
-        `provenance.lock_evidence.anchor_slot (${lockProv.anchor_slot}) != snapshot_slot (${snapshotSlot})`,
+        `provenance.lock_evidence.program_id (${lockProgramId.toBase58()}) != UNCX locker program (${UNCX_RAYDIUM_V4_LOCKER_PROGRAM_ID})`,
       );
     }
-    if (lockProv.records_seen !== lockRecordsSeen || lockProv.total_locked !== totalLocked) {
+    const lockAnchorSlot = mustBePosU64(
+      "provenance.lock_evidence.anchor_slot",
+      lockProv.anchor_slot,
+    );
+    if (lockAnchorSlot !== snapshotSlot) {
+      throw new RustSnapshotArtifactError(
+        "provenance-invalid",
+        `provenance.lock_evidence.anchor_slot (${lockAnchorSlot}) != snapshot_slot (${snapshotSlot})`,
+      );
+    }
+    const lockProvRecords = mustBeNonNegU64(
+      "provenance.lock_evidence.records_seen",
+      lockProv.records_seen,
+    );
+    const lockProvTotal = mustBeNonNegU64(
+      "provenance.lock_evidence.total_locked",
+      lockProv.total_locked,
+    );
+    if (lockProvRecords !== lockRecordsSeen || lockProvTotal !== totalLocked) {
       throw new RustSnapshotArtifactError(
         "provenance-invalid",
         "provenance.lock_evidence totals disagree with locked report",
       );
     }
-    if (explicitSinkCount > 0) {
-      const sinkProv = a.provenance.sink_ledger;
-      if (!sinkProv || typeof sinkProv !== "object") {
+    const sinkProv = a.provenance.sink_ledger;
+    if (explicitSinkCount > 0 && (!sinkProv || typeof sinkProv !== "object")) {
+      throw new RustSnapshotArtifactError(
+        "provenance-invalid",
+        "explicit_sink exclusions present without governed provenance.sink_ledger",
+      );
+    }
+    if (sinkProv !== null && sinkProv !== undefined) {
+      if (typeof sinkProv !== "object") {
         throw new RustSnapshotArtifactError(
           "provenance-invalid",
-          "explicit_sink exclusions present without governed provenance.sink_ledger",
+          "provenance.sink_ledger must be an object or null",
         );
       }
       if (
@@ -841,20 +987,21 @@ export function verifyRustSnapshotArtifact(
         );
       }
       mustBeLowercaseHexBytes("provenance.sink_ledger.input_sha256", sinkProv.input_sha256, 32);
-      if (
-        typeof sinkProv.entry_count !== "number" ||
-        !Number.isSafeInteger(sinkProv.entry_count) ||
-        sinkProv.entry_count < 0 ||
-        typeof sinkProv.sink_exclusions_total !== "number" ||
-        !Number.isSafeInteger(sinkProv.sink_exclusions_total) ||
-        sinkProv.sink_exclusions_total < 0
-      ) {
+      const provEntryCount = mustBeNonNegSafeInt(
+        "provenance.sink_ledger.entry_count",
+        sinkProv.entry_count,
+      );
+      const provSinkTotal = mustBeNonNegU64(
+        "provenance.sink_ledger.sink_exclusions_total",
+        sinkProv.sink_exclusions_total,
+      );
+      if (provEntryCount !== explicitSinkCount) {
         throw new RustSnapshotArtifactError(
           "provenance-invalid",
-          "provenance.sink_ledger entry_count and sink_exclusions_total must be non-negative safe integers",
+          `provenance.sink_ledger.entry_count (${provEntryCount}) != explicit_sink count (${explicitSinkCount})`,
         );
       }
-      if (BigInt(sinkProv.sink_exclusions_total) !== sinkExclusionsTotal) {
+      if (provSinkTotal !== sinkExclusionsTotal) {
         throw new RustSnapshotArtifactError(
           "provenance-invalid",
           "provenance.sink_ledger.sink_exclusions_total disagrees with reconciliation",

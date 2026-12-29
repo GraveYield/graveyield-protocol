@@ -195,7 +195,11 @@ export function loadConfig(): IndexerConfig {
 
   const oraclePubkeyEnv = process.env.ACTIVITY_ORACLE_PUBLIC_KEY?.trim();
   if (oraclePubkeyEnv) {
-    activityOraclePublicKey = new PublicKey(oraclePubkeyEnv);
+    const parsedOracle = new PublicKey(oraclePubkeyEnv);
+    if (parsedOracle.equals(PublicKey.default)) {
+      throw new Error("ACTIVITY_ORACLE_PUBLIC_KEY must not be the default all-zero pubkey");
+    }
+    activityOraclePublicKey = parsedOracle;
   }
 
   const oracleKeyEnv = process.env.ACTIVITY_ORACLE_KEY;

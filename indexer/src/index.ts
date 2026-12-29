@@ -302,8 +302,14 @@ export function buildScanner(config: IndexerConfig): GraveScannerV2 {
 async function main(): Promise<void> {
   const config = loadConfig();
 
+  let safeRpc: string;
+  try {
+    safeRpc = new URL(config.rpcUrl).origin;
+  } catch {
+    safeRpc = "[REDACTED_URL]";
+  }
   console.log(
-    `graveyield-indexer: cluster=${config.cluster} rpc=${config.rpcUrl} scanner=${config.scannerProgramId.toBase58()}`,
+    `graveyield-indexer: cluster=${config.cluster} rpc=${safeRpc} scanner=${config.scannerProgramId.toBase58()}`,
   );
   if (config.canonicalC1EvidenceDir) {
     console.log(`  Q-05 canonical C1 evidence dir=${config.canonicalC1EvidenceDir}`);
