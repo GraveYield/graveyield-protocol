@@ -24,7 +24,7 @@
 
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import { resolve, sep } from "node:path";
 
 import { PublicKey } from "@solana/web3.js";
 import {
@@ -99,11 +99,7 @@ export class DirectoryArtifactStore implements ArtifactStore {
   }
 
   private pathFor(pool: string, snapshotSlot: number): string {
-    if (
-      typeof pool !== "string" ||
-      pool.length === 0 ||
-      !/^[1-9A-HJ-NP-Za-km-z]+$/.test(pool)
-    ) {
+    if (typeof pool !== "string" || pool.length === 0 || !/^[1-9A-HJ-NP-Za-km-z]+$/.test(pool)) {
       throw new Error("DirectoryArtifactStore: invalid pool identifier");
     }
     if (!Number.isSafeInteger(snapshotSlot) || snapshotSlot < 0) {
@@ -542,7 +538,10 @@ function mustBeNonNegU64(name: string, value: unknown): bigint {
 function mustBePosU64(name: string, value: unknown): bigint {
   const bi = mustBeNonNegU64(name, value);
   if (bi <= 0n) {
-    throw new RustSnapshotArtifactError("malformed-artifact", `${name} must be a positive u64 integer`);
+    throw new RustSnapshotArtifactError(
+      "malformed-artifact",
+      `${name} must be a positive u64 integer`,
+    );
   }
   return bi;
 }
@@ -620,10 +619,7 @@ export function verifyRustSnapshotArtifact(
   mustBePubkey("amm_program_id", a.amm_program_id);
   const lpMintPubkey = mustBePubkey("lp_mint", a.lp_mint);
   const snapshotSlot = mustBePosU64("snapshot_slot", a.snapshot_slot);
-  const totalSupply = mustBePosU64(
-    "lp_total_supply_at_snapshot",
-    a.lp_total_supply_at_snapshot,
-  );
+  const totalSupply = mustBePosU64("lp_total_supply_at_snapshot", a.lp_total_supply_at_snapshot);
   const rootBytes = mustBeLowercaseHexBytes("merkle_root", a.merkle_root, 32);
   const leafCount = mustBePosSafeInt("leaf_count", a.leaf_count);
   const declaredTreeDepth = mustBeNonNegSafeInt("tree_depth", a.tree_depth);
@@ -697,10 +693,7 @@ export function verifyRustSnapshotArtifact(
     "reconciliation.enumerated_total",
     a.reconciliation.enumerated_total,
   );
-  const entriesTotal = mustBePosU64(
-    "reconciliation.entries_total",
-    a.reconciliation.entries_total,
-  );
+  const entriesTotal = mustBePosU64("reconciliation.entries_total", a.reconciliation.entries_total);
   const sinkExclusionsTotal = mustBeNonNegU64(
     "reconciliation.sink_exclusions_total",
     a.reconciliation.sink_exclusions_total,
@@ -773,10 +766,7 @@ export function verifyRustSnapshotArtifact(
   if (!a.locked || typeof a.locked !== "object") {
     throw new RustSnapshotArtifactError("malformed-artifact", "locked report is required");
   }
-  const lockRecordsSeen = mustBeNonNegU64(
-    "locked.lock_records_seen",
-    a.locked.lock_records_seen,
-  );
+  const lockRecordsSeen = mustBeNonNegU64("locked.lock_records_seen", a.locked.lock_records_seen);
   const totalLocked = mustBeNonNegU64("locked.total_locked", a.locked.total_locked);
   if (!Array.isArray(a.locked.attributions)) {
     throw new RustSnapshotArtifactError(
@@ -948,7 +938,10 @@ export function verifyRustSnapshotArtifact(
         `provenance.lock_evidence.program_id (${lockProgramId.toBase58()}) != UNCX locker program (${UNCX_RAYDIUM_V4_LOCKER_PROGRAM_ID})`,
       );
     }
-    const lockAnchorSlot = mustBePosU64("provenance.lock_evidence.anchor_slot", lockProv.anchor_slot);
+    const lockAnchorSlot = mustBePosU64(
+      "provenance.lock_evidence.anchor_slot",
+      lockProv.anchor_slot,
+    );
     if (lockAnchorSlot !== snapshotSlot) {
       throw new RustSnapshotArtifactError(
         "provenance-invalid",

@@ -252,8 +252,16 @@ describe("M1 Stage 10 / §7.4 Rust SnapshotArtifact v2 verification", () => {
     try {
       const store = new DirectoryArtifactStore(dir);
       const { artifact } = await buildValidRustArtifact();
-      await assert.rejects(() => store.save({ ...artifact, pool: "../escape", snapshotSlot: 1 } as never));
-      await assert.rejects(() => store.save({ ...artifact, pool: "So11111111111111111111111111111111111111112", snapshotSlot: -1 } as never));
+      await assert.rejects(() =>
+        store.save({ ...artifact, pool: "../escape", snapshotSlot: 1 } as never),
+      );
+      await assert.rejects(() =>
+        store.save({
+          ...artifact,
+          pool: "So11111111111111111111111111111111111111112",
+          snapshotSlot: -1,
+        } as never),
+      );
       await assert.rejects(() => store.load("../../etc/passwd", 1));
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -265,12 +273,19 @@ describe("M1 Stage 10 / §7.4 Rust SnapshotArtifact v2 verification", () => {
 
     // (a) explicit_sink with lp_balance <= 0
     const zeroSink = structuredClone(artifact);
-    zeroSink.exclusions = [{ owner: (await Keypair.generate()).publicKey.toBase58(), lp_balance: 0, reason: "explicit_sink" } as never];
+    zeroSink.exclusions = [
+      {
+        owner: (await Keypair.generate()).publicKey.toBase58(),
+        lp_balance: 0,
+        reason: "explicit_sink",
+      } as never,
+    ];
     assert.throws(() => verifyRustSnapshotArtifact(JSON.stringify(zeroSink)));
 
     // (b) non-canonical UNCX lock program_id
     const badProg = structuredClone(artifact);
-    if (badProg.provenance) badProg.provenance.lock_evidence.program_id = (await Keypair.generate()).publicKey.toBase58();
+    if (badProg.provenance)
+      badProg.provenance.lock_evidence.program_id = (await Keypair.generate()).publicKey.toBase58();
     assert.throws(() => verifyRustSnapshotArtifact(JSON.stringify(badProg)));
 
     // (c) locked > 0 with null custody
@@ -311,7 +326,9 @@ describe("M1 Stage 10 / §7.4 Rust SnapshotArtifact v2 verification", () => {
     // Should fail conservation/supply reconciliation rather than silently rounding to 9007199254740992
     assert.throws(
       () => verifyRustSnapshotArtifact(mutated),
-      (err: unknown) => err instanceof RustSnapshotArtifactError && (err.message.includes("9007199254740993") || err.code === "reconciliation-mismatch"),
+      (err: unknown) =>
+        err instanceof RustSnapshotArtifactError &&
+        (err.message.includes("9007199254740993") || err.code === "reconciliation-mismatch"),
     );
   });
 });

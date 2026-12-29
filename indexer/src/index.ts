@@ -302,7 +302,7 @@ export function buildScanner(config: IndexerConfig): GraveScannerV2 {
 async function main(): Promise<void> {
   const config = loadConfig();
 
-  let safeRpc = "[REDACTED_URL]";
+  let safeRpc: string;
   try {
     safeRpc = new URL(config.rpcUrl).origin;
   } catch {
