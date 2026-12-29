@@ -17,6 +17,7 @@
 
 ## Deployments & Developers
 
+* [Running a Salvor](developers/running-a-salvor.md)
 * [Network Deployments](developers/deployments.md)
 * [Quickstart & Toolchain](developers/quickstart.md)
 * [Error Codes Reference](developers/error-codes.md)
