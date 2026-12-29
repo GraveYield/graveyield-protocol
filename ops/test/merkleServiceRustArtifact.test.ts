@@ -21,6 +21,7 @@ import { AlertManager } from "../src/alerts.js";
 import { loadOpsConfig } from "../src/config.js";
 import { HealthRegistry } from "../src/health.js";
 import {
+  DirectoryArtifactStore,
   MerkleService,
   RUST_SNAPSHOT_ARTIFACT_FORMAT_VERSION,
   RustSnapshotArtifactError,
@@ -44,7 +45,7 @@ async function buildValidRustArtifact(opts?: {
   const pool = (await Keypair.generate()).publicKey;
   const amm = new PublicKey("675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8");
   const lpMint = (await Keypair.generate()).publicKey;
-  const uncxProgram = (await Keypair.generate()).publicKey;
+  const uncxProgram = new PublicKey("GsSCS3vPWrtJ5Y9aEVVT65fmrex5P5RGHXdZvsdbWgfo");
 
   const rawHolders = [
     { owner: (await Keypair.generate()).publicKey, lpBalance: 500_000n },
@@ -64,6 +65,8 @@ async function buildValidRustArtifact(opts?: {
   const sinkTotal = opts?.sinkBalance ?? 0;
   const totalSupply = entriesTotal + sinkTotal;
   const lockedTotal = opts?.lockedTotal ?? 0;
+  const custodyOwner = (await Keypair.generate()).publicKey;
+  const custodyTokenAccount = (await Keypair.generate()).publicKey;
 
   const exclusions: RustSnapshotArtifact["exclusions"] = [];
   if (sinkTotal > 0) {
@@ -98,7 +101,15 @@ async function buildValidRustArtifact(opts?: {
         lockedTotal > 0
           ? [{ owner: rawHolders[0]!.owner.toBase58(), lp_balance: lockedTotal }]
           : [],
-      custody: null,
+      custody:
+        lockedTotal > 0
+          ? {
+              token_account: custodyTokenAccount.toBase58(),
+              owner: custodyOwner.toBase58(),
+              balance: lockedTotal,
+              method: "exact_balance_match",
+            }
+          : null,
     },
     provenance: {
       sink_ledger:
@@ -234,6 +245,74 @@ describe("M1 Stage 10 / §7.4 Rust SnapshotArtifact v2 verification", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("rejects DirectoryArtifactStore path traversal and invalid pool/slot inputs (GY-LOW-06)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "gy-store-trav-"));
+    try {
+      const store = new DirectoryArtifactStore(dir);
+      const { artifact } = await buildValidRustArtifact();
+      await assert.rejects(() => store.save({ ...artifact, pool: "../escape", snapshotSlot: 1 } as never));
+      await assert.rejects(() => store.save({ ...artifact, pool: "So11111111111111111111111111111111111111112", snapshotSlot: -1 } as never));
+      await assert.rejects(() => store.load("../../etc/passwd", 1));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects Rust parity violations: explicit_sink<=0, unsorted exclusions, non-UNCX lock program, missing custody, sink_ledger mismatch (GY-MED-11)", async () => {
+    const { artifact } = await buildValidRustArtifact({ lockedTotal: 100_000 });
+
+    // (a) explicit_sink with lp_balance <= 0
+    const zeroSink = structuredClone(artifact);
+    zeroSink.exclusions = [{ owner: (await Keypair.generate()).publicKey.toBase58(), lp_balance: 0, reason: "explicit_sink" } as never];
+    assert.throws(() => verifyRustSnapshotArtifact(JSON.stringify(zeroSink)));
+
+    // (b) non-canonical UNCX lock program_id
+    const badProg = structuredClone(artifact);
+    if (badProg.provenance) badProg.provenance.lock_evidence.program_id = (await Keypair.generate()).publicKey.toBase58();
+    assert.throws(() => verifyRustSnapshotArtifact(JSON.stringify(badProg)));
+
+    // (c) locked > 0 with null custody
+    const noCustody = structuredClone(artifact);
+    noCustody.locked.custody = null;
+    assert.throws(() => verifyRustSnapshotArtifact(JSON.stringify(noCustody)));
+
+    // (d) duplicate/unsorted exclusions
+    const dupOwner = (await Keypair.generate()).publicKey.toBase58();
+    const dupExcl = structuredClone(artifact);
+    dupExcl.exclusions = [
+      { owner: dupOwner, lp_balance: 10, reason: "explicit_sink" },
+      { owner: dupOwner, lp_balance: 10, reason: "explicit_sink" },
+    ] as never;
+    assert.throws(() => verifyRustSnapshotArtifact(JSON.stringify(dupExcl)));
+
+    // (e) non-null provenance.sink_ledger entry_count mismatch
+    const badSinkLedger = structuredClone(artifact);
+    if (badSinkLedger.provenance) {
+      badSinkLedger.provenance.sink_ledger = {
+        schema_version: 1,
+        ledger_id: "test-ledger",
+        input_sha256: "0".repeat(64),
+        entry_count: 99,
+        sink_exclusions_total: 0,
+      } as never;
+    }
+    assert.throws(() => verifyRustSnapshotArtifact(JSON.stringify(badSinkLedger)));
+  });
+
+  it("preserves exact u64 integers > Number.MAX_SAFE_INTEGER (GY-LOW-07)", async () => {
+    const { json } = await buildValidRustArtifact();
+    const bigSupply = "9007199254740993"; // 2^53 + 1
+    const mutated = json.replace(
+      /"lp_total_supply_at_snapshot":\s*\d+/,
+      `"lp_total_supply_at_snapshot":${bigSupply}`,
+    );
+    // Should fail conservation/supply reconciliation rather than silently rounding to 9007199254740992
+    assert.throws(
+      () => verifyRustSnapshotArtifact(mutated),
+      (err: unknown) => err instanceof RustSnapshotArtifactError && (err.message.includes("9007199254740993") || err.code === "reconciliation-mismatch"),
+    );
   });
 });
 

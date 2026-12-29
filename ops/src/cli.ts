@@ -112,6 +112,7 @@ export function wireOps(config: OpsConfig): OpsWiring {
     alerts,
     store: new DirectoryArtifactStore(`${config.stateDir}/merkle`),
     pollIntervalMs: config.merkleIntervalMs || 300_000,
+    m1RustSnapshotOnly: true,
   });
 
   return { config, health, alerts, indexerService, observer, merkle };

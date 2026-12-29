@@ -139,13 +139,17 @@ export async function snapshotLpHolders(
     byOwner.set(ownerKey, prev + amount);
   }
 
-  // 4. Completeness gate: Σ balances == supply.
+  // 4. Completeness gate: Σ balances (entries + explicit sinks) == supply.
   const entriesTotal = [...byOwner.values()].reduce((a, b) => a + b, 0n);
-  if (entriesTotal !== totalSupply) {
+  const sinkTotal = exclusions.reduce(
+    (a, e) => (e.reason === "sink" ? a + BigInt(e.balance.toString(10)) : a),
+    0n,
+  );
+  if (entriesTotal + sinkTotal !== totalSupply || enumeratedTotal !== totalSupply) {
     throw new Error(
       `snapshot completeness gate failed: Σ enumerated balances (${enumeratedTotal}) ` +
         `!= lp_mint.supply (${totalSupply}); Σ entries=${entriesTotal}, ` +
-        `Σ exclusions=${enumeratedTotal - entriesTotal}`,
+        `Σ sinks=${sinkTotal}`,
     );
   }
 
@@ -195,14 +199,10 @@ export async function snapshotLpHolders(
   //    TokenLock evidence.)
   const uncxMarkerPresent = false; // Phase 9 indexer concern; default-safe.
 
-  // 8. Best-effort served slot (the on-chain supply pin at salvage is
-  //    the final anchor, not the snapshot slot — see snapshotter crate
-  //    "SNAPSHOT POINT" doc).
-  let snapshotSlot = 0;
-  try {
-    snapshotSlot = Number(await connection.getSlot());
-  } catch {
-    /* best-effort; default to 0 */
+  // 8. Served slot — fail closed rather than recording fabricated slot 0.
+  const snapshotSlot = Number(await connection.getSlot());
+  if (!Number.isSafeInteger(snapshotSlot) || snapshotSlot <= 0) {
+    throw new Error(`snapshot getSlot returned invalid slot: ${String(snapshotSlot)}`);
   }
 
   const snapshot: LpSnapshot = {
