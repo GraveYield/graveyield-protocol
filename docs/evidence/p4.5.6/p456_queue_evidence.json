@@ -1,0 +1,73 @@
+{
+  "status": "QUEUED_72H_DR015",
+  "phase": "queue",
+  "genesisHash": "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY",
+  "minRentExemptLamports": "329600",
+  "signatures": {
+    "scannerPauseOn": "23cYVZhAHcgiaVXYDngeha9T4Lrp1huUh5wziFTqcctFKa88hjNeVjfSnDEbTZbrD25JmKf593xh6kS6eHe1iDBK",
+    "vaultPauseOn": "5XcU2ySKVM7LSf8efaqbU63ouER7Z5uyK5HxHh6Uv56ftC38YKijHm76aQQmRK31jRrbH4wJ5mvL9oPNtnYc6Bj6",
+    "scannerPauseOff": "3Z5QYoRWF42kk2vEJgbvn5rFmMdh4aL5BKRqu9pfmDHtxZUEEDXJprfDNCPeEBx7YgJJ34p9GZJXyPuKhgEpaWqX",
+    "vaultPauseOff": "54FBVSj1QuBPko29WYpNNYbFdyXJ4h4AsHpKdbifqwcuscjdHdUQsr4erDjyBASz4tdGXvKLfi5auybVy4y8kSxc",
+    "treasuryTopup": "2MRyyQ8EB6qZmu6fsHm3ryWjMLXikYhnguEepQhNrXGzTZ1Ljy3kL1jCshwgMiKGAvnJUhBt1cw5r7EpsbCVk2vG",
+    "treasuryWithdraw": "5dswnuPcRVScX8FQtBHukuo7fX9iLcugDYqVEyLXfXXGmHzB5PGX5KCyZhVEWTFyhsweEFtMxdwvpQpYPebN77LX",
+    "scannerDrillQueue": "5dZ4HVobLPt5bRrHikBdkGbfLV5qucVr9rKMYWRCjCs2ZPvVe6twYmKRHhpFrpmUkDxoXTT9bUpnZbtY6Dea4v2n",
+    "scannerDrillCancel": "52UHyfQTs3gu91dxAFQJzsgBqa7eqeE67EH3SZCsatviQMLX77NVFkapVQpPPfih4qVkRCvY4VDuwRmHodesWHzL",
+    "vaultDrillQueue": "5YboNffjqcj7Ci6AMYkAuTh1iWqatrFyiHFeQxSjBaDYWXhMFXTjJaGdUqKrYsjU7UeJTUwg4dHaSV5oZjxQWxZx",
+    "vaultDrillCancel": "23wTZi4aBAwa4tPTo54AEm4sGtXtN9b8TDmtnFCnRnKyyyz1CSLFoQmX2ukHdL8q4KA7sEvmsnQUeCDA9LRdkSbN",
+    "scannerQueueFinal": "47Taqe5Kgiw8xpbL5CuvM95xf23qkgsCC1KGWASCWjfRQYPVV77bUAGTsuH1RCFD7Zqjv5qVx3sDURBKFN4hP8cE",
+    "vaultQueueFinal": "2UutP57WWhhBsjQEygUQJydVwBQRYnBi1oLabpp4bCNhYE4haNwMQsRDtmmarNzt9vQto8Cx3qtZCCmRezxKVWwM"
+  },
+  "negativeChecks": {
+    "intruderScannerRejected": true,
+    "intruderVaultRejected": true,
+    "treasuryOverWithdrawRejected": true
+  },
+  "postStatus": {
+    "status": "OK",
+    "phase": "status",
+    "environment": "solana-testnet",
+    "genesisHash": "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY",
+    "slot": 481775656,
+    "clusterTimeUnix": 1798456342,
+    "clusterTimeIso": "2026-12-28T11:12:22.000Z",
+    "treasury": {
+      "pda": "5zreeAZHd15UPdRUPjgAGA7Mi5trHvHff71Q2sCUE8oM",
+      "lamports": "329600",
+      "minRentExemptLamports": "329600",
+      "meetsRentFloor": true
+    },
+    "scanner": {
+      "programId": "HdQCYsmsBunyhDjEadwREY9enkp8iLGETYpPgkT1DdcG",
+      "authority": "8zFoYgqbjaPhg73H51dM9WJjromkSkrDdQsHMPZkRJzW",
+      "paused": false,
+      "activityOracle": "8zFoYgqbjaPhg73H51dM9WJjromkSkrDdQsHMPZkRJzW",
+      "launchPriceOracle": "8zFoYgqbjaPhg73H51dM9WJjromkSkrDdQsHMPZkRJzW",
+      "oraclesRotated": false,
+      "pendingUpdate": {
+        "proposer": "8zFoYgqbjaPhg73H51dM9WJjromkSkrDdQsHMPZkRJzW",
+        "queuedAt": 1798456341,
+        "eta": 1798715541,
+        "queuedAtIso": "2026-12-28T11:12:21.000Z",
+        "etaIso": "2026-12-31T11:12:21.000Z",
+        "remainingSec": 259199,
+        "readyToExecute": false
+      }
+    },
+    "vault": {
+      "programId": "5hsG8qUiRv1hhYo9L9eLPXB1nH4MXpiHUjjASftqMH5o",
+      "authority": "8zFoYgqbjaPhg73H51dM9WJjromkSkrDdQsHMPZkRJzW",
+      "paused": false,
+      "snapshotOracle": "8zFoYgqbjaPhg73H51dM9WJjromkSkrDdQsHMPZkRJzW",
+      "oraclesRotated": false,
+      "pendingUpdate": {
+        "proposer": "8zFoYgqbjaPhg73H51dM9WJjromkSkrDdQsHMPZkRJzW",
+        "queuedAt": 1798456341,
+        "eta": 1798715541,
+        "queuedAtIso": "2026-12-28T11:12:21.000Z",
+        "etaIso": "2026-12-31T11:12:21.000Z",
+        "remainingSec": 259199,
+        "readyToExecute": false
+      }
+    }
+  }
+}
