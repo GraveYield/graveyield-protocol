@@ -260,7 +260,7 @@ jobs:
           # and every build compiles with the same hash-verified v1.54
           # bytes on every invocation path.
           # Also detect whatever built-in platform-tools version cargo-build-sbf
-          # 4.5.1 defaults to, and seed it alongside v1.54/v1.57 so no path hits
+          # 4.5.0 defaults to, and seed it alongside v1.54/v1.57 so no path hits
           # GitHub /releases/latest.
           DEFAULT_PT="$(cargo build-sbf --version 2>/dev/null | grep -oE 'platform-tools v[0-9]+\.[0-9]+' | awk '{print $2}' || true)"
           SEED_VERSIONS=("v1.51" "v1.54" "v1.57")

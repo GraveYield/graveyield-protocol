@@ -128,6 +128,11 @@ export function loadTestnetProvenanceManifest(manifestPath = DEFAULT_TESTNET_MAN
       `toolchain.solana_cli must be a semver string (got ${JSON.stringify(t.solana_cli)})`,
     );
   }
+  if (typeof t.deploy_cli !== "string" || !/^\d+\.\d+\.\d+$/.test(t.deploy_cli)) {
+    throw new Error(
+      `toolchain.deploy_cli must be a semver string (got ${JSON.stringify(t.deploy_cli)})`,
+    );
+  }
   const pt = t.platform_tools ?? {};
   if (typeof pt !== "object" || pt === null) {
     throw new Error("testnet provenance manifest missing toolchain.platform_tools");
@@ -302,20 +307,35 @@ export function checkTestnetProvenance({
 function parseArgs(argv) {
   const out = { allowPendingUpgrade: [] };
   for (let i = 2; i < argv.length; i++) {
-    if (argv[i] === "--allow-pending-upgrade") {
-      const raw = argv[++i] ?? "";
-      for (const item of raw.split(",").filter(Boolean)) {
-        out.allowPendingUpgrade.push(item);
+    const arg = argv[i];
+    if (!arg.startsWith("--")) {
+      throw new Error(`unexpected positional argument: ${arg}`);
+    }
+    const next = argv[++i];
+    if (!next || next.startsWith("--")) {
+      throw new Error(`missing value for ${arg}`);
+    }
+    if (arg === "--allow-pending-upgrade") {
+      const items = next.split(",").filter(Boolean);
+      if (items.length === 0) {
+        throw new Error("empty value for --allow-pending-upgrade");
       }
-    } else if (argv[i].startsWith("--")) {
-      out[argv[i].slice(2)] = argv[++i];
+      out.allowPendingUpgrade.push(...items);
+    } else {
+      out[arg.slice(2)] = next;
     }
   }
   return out;
 }
 
 function main() {
-  const args = parseArgs(process.argv);
+  let args;
+  try {
+    args = parseArgs(process.argv);
+  } catch (err) {
+    console.error(`REFUSED: ${err.message}`);
+    process.exit(2);
+  }
   const wantElfs = Boolean(
     args["scanner-so"] || args["vault-so"] || args["scanner-id"] || args["vault-id"],
   );

@@ -40,6 +40,7 @@ import {
   decodePendingConfigUpdateHeader,
 } from "./testnet_governance_drill.mjs";
 import {
+  TESTNET_GENESIS_HASH as VERIFY_TESTNET_GENESIS_HASH,
   checkTestnetProvenance,
   loadTestnetProvenanceManifest,
 } from "./verify_testnet_provenance.mjs";
@@ -457,6 +458,7 @@ function buildSyntheticElf({ idBase58, eMachine = 247, eFlags = 3, injectBytes =
 }
 
 test("verify_testnet_provenance enforces SIMD-0500 v3, DR-018 isolation, and fail-closed digests", () => {
+  assert.equal(VERIFY_TESTNET_GENESIS_HASH, TESTNET_GENESIS_HASH);
   const committed = loadTestnetProvenanceManifest();
   assert.equal(committed.toolchain.sbpf_arch, "v3");
   assert.equal(committed.toolchain.solana_cli, "4.5.1");
