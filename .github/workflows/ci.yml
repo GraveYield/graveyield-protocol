@@ -421,7 +421,7 @@ jobs:
       # fails the job if solana/anchor/rust/node/pnpm drift from their pins.
       - name: Install cargo-build-sbf (unbundled in Agave v4.5+)
         run: |
-          cargo install --locked --version ${CARGO_BUILD_SBF_VERSION} cargo-build-sbf
+          cargo +nightly install --locked --version ${CARGO_BUILD_SBF_VERSION} cargo-build-sbf
           cargo build-sbf --version
       - name: Verify pinned toolchain versions
         run: bash scripts/check-toolchain.sh

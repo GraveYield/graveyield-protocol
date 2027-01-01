@@ -223,7 +223,8 @@ jobs:
       # ci.yml's anchor-build does — see the rationale block there.
       - name: Install cargo-build-sbf (unbundled in Agave v4.5+)
         run: |
-          cargo install --locked --version ${CARGO_BUILD_SBF_VERSION} cargo-build-sbf
+          rustup toolchain install nightly --profile minimal
+          cargo +nightly install --locked --version ${CARGO_BUILD_SBF_VERSION} cargo-build-sbf
           cargo build-sbf --version
       - name: Pin platform-tools v1.54 (edition2024 fix + offline tools-version resolution)
         run: |
