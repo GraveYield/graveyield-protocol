@@ -65,7 +65,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  SOLANA_VERSION: 3.0.10
+  SOLANA_VERSION: 4.5.1
   RUST_TOOLCHAIN: 1.91.1
   NODE_VERSION: 24
 
@@ -253,15 +253,22 @@ jobs:
           # reached, install_if_missing skips its per-run v1.54 download,
           # and every build compiles with the same hash-verified v1.54
           # bytes on every invocation path.
-          for CACHE_DEST in \
-            "$HOME/.cache/solana/v1.51/platform-tools" \
-            "$HOME/.cache/solana/v1.54/platform-tools"; do
+          # Also detect whatever built-in platform-tools version cargo-build-sbf
+          # 4.5.1 defaults to, and seed it alongside v1.54/v1.57 so no path hits
+          # GitHub /releases/latest.
+          DEFAULT_PT="$(cargo build-sbf --version 2>/dev/null | grep -oE 'platform-tools v[0-9]+\.[0-9]+' | awk '{print $2}' || true)"
+          SEED_VERSIONS=("v1.51" "v1.54" "v1.57")
+          if [ -n "$DEFAULT_PT" ]; then
+            SEED_VERSIONS+=("$DEFAULT_PT")
+          fi
+          for VER in $(printf '%s\n' "${SEED_VERSIONS[@]}" | sort -u); do
+            CACHE_DEST="$HOME/.cache/solana/${VER}/platform-tools"
             rm -rf "$CACHE_DEST"
             mkdir -p "$CACHE_DEST"
             tar xjf /tmp/platform-tools.tar.bz2 -C "$CACHE_DEST"
           done
-          "$HOME/.cache/solana/v1.51/platform-tools/rust/bin/cargo" --version
-          "$HOME/.cache/solana/v1.51/platform-tools/rust/bin/rustc" --version
+          "$HOME/.cache/solana/v1.54/platform-tools/rust/bin/cargo" --version
+          "$HOME/.cache/solana/v1.54/platform-tools/rust/bin/rustc" --version
       # Cheap regression gate before the expensive harness work: the
       # fork_support skip-integrity contract (host-built, no fixtures or
       # network needed — absence handling uses isolated temp dirs) and the
