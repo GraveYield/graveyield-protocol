@@ -106,7 +106,7 @@ const W2_RECORDED_PD = {
 // reviewed Phase 1 P1.2 WSOL-orientation rebuild of grave_scanner and PR #197
 // reviewed Phase 1 P1.3 snapshot-attestation security rebuild of grave_vault).
 const APPROVED_DIGESTS = {
-  grave_scanner: "9c203bfd36daf53db394905ae3ccca7b3326dc0c1d5d0051219b5bc6316beecc",
+  grave_scanner: "31d6ded4101a61288498062427a303eded5f6b3c6a372f4ec6b212aeabd31186",
   grave_vault: "9148c6f7bac33c2bff226d58ae4549315bc3d74c1f3af9ec56eefc26b267d543",
 };
 
