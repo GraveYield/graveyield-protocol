@@ -113,11 +113,14 @@ pub fn evaluate(
         inputs.current_unix_ts >= inputs.last_swap_unix_ts,
         GraveScannerError::InvalidClock
     );
-    let elapsed_seconds = (inputs.current_unix_ts as i128)
-        .checked_sub(inputs.last_swap_unix_ts as i128)
-        .ok_or(GraveScannerError::MathOverflow)? as u128;
+    let elapsed_seconds = u128::try_from(
+        i128::from(inputs.current_unix_ts)
+            .checked_sub(i128::from(inputs.last_swap_unix_ts))
+            .ok_or(GraveScannerError::MathOverflow)?,
+    )
+    .map_err(|_| GraveScannerError::MathOverflow)?;
     require!(
-        elapsed_seconds >= thresholds.inactivity_seconds as u128,
+        elapsed_seconds >= u128::from(thresholds.inactivity_seconds),
         GraveScannerError::PoolNotEligible
     );
     bitmap |= CRITERION_INACTIVITY;
@@ -205,7 +208,10 @@ pub fn compute_drop_bps(launch_q64x64: u128, current_q64x64: u128) -> Result<u16
     let bps = scaled
         .checked_div(launch_q64x64)
         .ok_or(GraveScannerError::MathOverflow)?;
-    Ok(if bps > 10_000 { 10_000 } else { bps as u16 })
+    if bps > 10_000 {
+        return Ok(10_000);
+    }
+    u16::try_from(bps).map_err(|_| GraveScannerError::MathOverflow.into())
 }
 
 // =====================================================================

@@ -96,12 +96,22 @@ import {
 /**
  * NS-3 devnet program IDs — the assigned GraveYield devnet deployment
  * (DR-002, owner-generated owner-held keypairs). Deployment and on-chain
- * acceptance are PENDING (docs/DEVNET.md NS-3 record); the NS-2 deployment
+ * acceptance completed on 2026-11-12 (56/56 W2 acceptance; see
+ * docs/DEVNET.md and docs/w2-ns3-acceptance/); the NS-2 deployment
  * (CuQZes…/Bd5smh…) is preserved as a legacy record in
  * docs/LEGACY_DEPLOYMENTS.md.
  */
 export const DEVNET_SCANNER_PROGRAM_ID = "EFJpKtWx5gDnc4Hh6GEEgPLUrPh377E4Nfic8jsJAQJL";
 export const DEVNET_VAULT_PROGRAM_ID = "7VxUGJNgi1bZ8x4rTtLBNdgLs9sCLmUTpVE3on1nshya";
+
+/**
+ * Scope A Solana Testnet program IDs and network identity — pinned to
+ * `scripts/testnet/testnet_identities.mjs` (Phase 4.5).
+ */
+export const TESTNET_SCANNER_PROGRAM_ID = "HdQCYsmsBunyhDjEadwREY9enkp8iLGETYpPgkT1DdcG";
+export const TESTNET_VAULT_PROGRAM_ID = "5hsG8qUiRv1hhYo9L9eLPXB1nH4MXpiHUjjASftqMH5o";
+export const TESTNET_GENESIS_HASH = "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY";
+export const TESTNET_RPC_URL = "https://api.testnet.solana.com";
 
 /** Result of `evaluatePool` — the criteria bitmap + per-criterion pass/fail + PDAs. */
 export interface EvaluatePoolOutcome {

@@ -326,9 +326,11 @@ pub fn verify_ed25519_offsets_at(
         GraveScannerError::InvalidAttestationOffsets
     );
 
-    // The covered public key MUST be the protocol oracle.
+    // Reject a zeroed oracle key defensively and require exact match with the
+    // configured protocol oracle.
     require!(
-        &d[pk_offset..pk_offset + ED25519_PK_LEN] == oracle.as_array(),
+        *oracle != Pubkey::default()
+            && &d[pk_offset..pk_offset + ED25519_PK_LEN] == oracle.as_array(),
         GraveScannerError::AttestationOracleMismatch
     );
 
@@ -1062,6 +1064,20 @@ mod tests {
     }
 
     #[test]
+    fn zero_oracle_rejected() {
+        let zero = Pubkey::default();
+        let amm = Pubkey::new_unique();
+        let pool = Pubkey::new_unique();
+        let msg = build_msg(&amm, &pool, 1_700_000_000, 30_000_000, &[0x42u8; 32]);
+        let scanner_ix = ok_scanner_ix(&amm, &pool, &msg);
+        let ix = ok_ed25519_ix(zero.as_array(), 1);
+        assert_eq!(
+            verify_ed25519_offsets(&ix, 1, &scanner_ix, &msg, &zero).unwrap_err(),
+            GraveScannerError::AttestationOracleMismatch.into()
+        );
+    }
+
+    #[test]
     fn slot_hashes_lookup_finds_entry_and_fails_closed_on_malformed_data() {
         let hash = [5u8; 32];
         let entries = [(100u64, hash), (200u64, [6u8; 32])];
@@ -1281,6 +1297,28 @@ mod launch_price_tests {
         )
         .unwrap();
         assert_eq!(scanner_ix.data.len(), LAUNCH_PRICE_IX_MIN_LEN);
+    }
+
+    #[test]
+    fn c2_zero_oracle_rejected() {
+        let f = valid_fixture();
+        let zero = Pubkey::default();
+        let scanner_ix = ok_record_ix(&f);
+        let ix = ok_precompile_ix(zero.as_array(), 1);
+        assert_eq!(
+            verify_ed25519_offsets_at(
+                &ix,
+                1,
+                &scanner_ix,
+                &f.msg,
+                &zero,
+                LAUNCH_PRICE_MSG_OFFSET,
+                LAUNCH_PRICE_MSG_LEN,
+                LAUNCH_PRICE_IX_MIN_LEN,
+            )
+            .unwrap_err(),
+            GraveScannerError::AttestationOracleMismatch.into()
+        );
     }
 
     #[test]
@@ -1709,6 +1747,7 @@ mod proptests {
             let foreign_prog = Pubkey::new_from_array(foreign_prog_bytes);
             prop_assume!(foreign_prog != crate::ID);
             let oracle = Pubkey::new_from_array(oracle_bytes);
+            prop_assume!(oracle != Pubkey::default());
 
             let mut precompile_data = Vec::with_capacity(PRECOMPILE_MIN_LEN);
             precompile_data.push(1u8);

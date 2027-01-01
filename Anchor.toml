@@ -27,6 +27,10 @@ grave_vault   = "7VxUGJNgi1bZ8x4rTtLBNdgLs9sCLmUTpVE3on1nshya"
 grave_scanner = "EFJpKtWx5gDnc4Hh6GEEgPLUrPh377E4Nfic8jsJAQJL"
 grave_vault   = "7VxUGJNgi1bZ8x4rTtLBNdgLs9sCLmUTpVE3on1nshya"
 
+[programs.testnet]
+grave_scanner = "HdQCYsmsBunyhDjEadwREY9enkp8iLGETYpPgkT1DdcG"
+grave_vault   = "5hsG8qUiRv1hhYo9L9eLPXB1nH4MXpiHUjjASftqMH5o"
+
 [registry]
 url = "https://api.apr.dev"
 
