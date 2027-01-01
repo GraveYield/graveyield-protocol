@@ -66,6 +66,7 @@ concurrency:
 
 env:
   SOLANA_VERSION: 4.5.1
+  CARGO_BUILD_SBF_VERSION: 4.5.0
   RUST_TOOLCHAIN: 1.91.1
   NODE_VERSION: 24
 
@@ -220,6 +221,10 @@ jobs:
       # which can't parse edition2024 manifests (blake3 0.12 et al.).
       # Replace the cached platform-tools with v1.54 contents exactly as
       # ci.yml's anchor-build does — see the rationale block there.
+      - name: Install cargo-build-sbf (unbundled in Agave v4.5+)
+        run: |
+          cargo install --locked --version ${CARGO_BUILD_SBF_VERSION} cargo-build-sbf
+          cargo build-sbf --version
       - name: Pin platform-tools v1.54 (edition2024 fix + offline tools-version resolution)
         run: |
           set -euo pipefail

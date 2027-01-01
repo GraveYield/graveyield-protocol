@@ -33,6 +33,10 @@ env:
   # provenance stays unbroken while the primary Testnet/Mainnet-forward build
   # enforces SIMD-0500 sBPF v3 (e_machine 247 / e_flags 3).
   SOLANA_VERSION: 4.5.1
+  # Agave v4.5+ unbundled cargo-build-sbf from the Solana CLI release tarball
+  # (anza-xyz/cargo-build-sbf). Pin 4.5.0 (4.6.0 bumps MSRV to Rust 1.95;
+  # our pinned host toolchain is 1.91.1).
+  CARGO_BUILD_SBF_VERSION: 4.5.0
   ANCHOR_VERSION: 1.2.2
   ANCHOR_BUILD_SBF_ARCH: v3
   # Host toolchain. Must match rust-toolchain.toml.
@@ -415,6 +419,10 @@ jobs:
       # pins only when a developer remembered to run it locally. Here it has
       # all five tools available (see the setup-node/pnpm steps above) and
       # fails the job if solana/anchor/rust/node/pnpm drift from their pins.
+      - name: Install cargo-build-sbf (unbundled in Agave v4.5+)
+        run: |
+          cargo install --locked --version ${CARGO_BUILD_SBF_VERSION} cargo-build-sbf
+          cargo build-sbf --version
       - name: Verify pinned toolchain versions
         run: bash scripts/check-toolchain.sh
       # Capture anchor build's full output to a file and upload it as a
