@@ -15,7 +15,7 @@
   "programs": {
     "grave_scanner": {
       "artifact": "target/deploy/grave_scanner.so",
-      "sha256": "9c203bfd36daf53db394905ae3ccca7b3326dc0c1d5d0051219b5bc6316beecc"
+      "sha256": "31d6ded4101a61288498062427a303eded5f6b3c6a372f4ec6b212aeabd31186"
     },
     "grave_vault": {
       "artifact": "target/deploy/grave_vault.so",

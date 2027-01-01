@@ -42,8 +42,14 @@ export const LEGACY_IDS = {
 export const PROTOCOL_ACTIVE_SURFACES = [
   ["programs/grave-scanner/src/lib.rs", /declare_id!\("([1-9A-HJ-NP-Za-km-z]{43,44})"\)/],
   ["programs/grave-vault/src/lib.rs", /declare_id!\("([1-9A-HJ-NP-Za-km-z]{43,44})"\)/],
-  ["Anchor.toml", /grave_scanner\s*=\s*"([1-9A-HJ-NP-Za-km-z]{43,44})"/g],
-  ["Anchor.toml", /grave_vault\s*=\s*"([1-9A-HJ-NP-Za-km-z]{43,44})"/g],
+  [
+    "Anchor.toml",
+    /\[programs\.(?:localnet|devnet)\][^\[]*?grave_scanner\s*=\s*"([1-9A-HJ-NP-Za-km-z]{43,44})"/g,
+  ],
+  [
+    "Anchor.toml",
+    /\[programs\.(?:localnet|devnet)\][^\[]*?grave_vault\s*=\s*"([1-9A-HJ-NP-Za-km-z]{43,44})"/g,
+  ],
   ["scripts/devnet/deploy_devnet.sh", /EXPECTED_SCANNER="([1-9A-HJ-NP-Za-km-z]{43,44})"/],
   ["scripts/devnet/deploy_devnet.sh", /EXPECTED_VAULT="([1-9A-HJ-NP-Za-km-z]{43,44})"/],
   [
