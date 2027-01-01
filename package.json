@@ -29,7 +29,7 @@
     "test:m1-fork": "node --test 'scripts/m1_fork/*.test.mjs'"
   },
   "devDependencies": {
-    "@types/node": "^24.19.4",
+    "@types/node": "^24.19.5",
     "eslint": "10.16.0",
     "eslint-config-prettier": "10.1.8",
     "prettier": "3.10.2",
@@ -38,7 +38,7 @@
   },
   "pnpm": {
     "overrides": {
-      "@types/node": "^24.19.4",
+      "@types/node": "^24.19.5",
       "@types/bn.js": "^5.1.5",
       "toml": ">=5.0.1",
       "uuid": ">=11.1.1",
