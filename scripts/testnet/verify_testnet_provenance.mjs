@@ -26,7 +26,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { NS3 } from "../devnet/ns3_identities.mjs";
 import { NS3_LEGACY_IDS, verifyElfIdentity } from "../devnet/ns3_verify_elf.mjs";
-import { TESTNET_GENESIS_HASH } from "./cluster_guard.mjs";
+export const TESTNET_GENESIS_HASH = "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY";
 
 export const TESTNET_PROVENANCE_SCHEMA = "graveyield.testnet.provenance/1";
 
