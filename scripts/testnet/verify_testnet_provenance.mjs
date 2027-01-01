@@ -174,7 +174,7 @@ export function checkTestnetElfProvenance(
   }
 
   const eMachine = buf.length >= 20 ? buf.readUInt16LE(18) : -1;
-  const eFlags = buf.length >= 40 ? buf.readUInt32LE(36) : -1;
+  const eFlags = buf.length >= 52 ? buf.readUInt32LE(48) : -1;
   const archOk =
     eMachine === REQUIRED_TESTNET_SBPF.e_machine && eFlags === REQUIRED_TESTNET_SBPF.e_flags;
   push(

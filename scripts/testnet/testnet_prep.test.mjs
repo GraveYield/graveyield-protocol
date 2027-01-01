@@ -432,7 +432,7 @@ function buildSyntheticElf({ idBase58, eMachine = 247, eFlags = 3, injectBytes =
   buf.writeUInt16LE(eMachine, 18);
   buf.writeUInt32LE(1, 20);
   buf.writeBigUInt64LE(0x1000n, 24);
-  buf.writeUInt32LE(eFlags, 36);
+  buf.writeUInt32LE(eFlags, 48);
   buf.writeBigUInt64LE(BigInt(shoff), 40);
   buf.writeUInt16LE(ehsz, 52);
   buf.writeUInt16LE(shentsz, 58);
