@@ -1,0 +1,41 @@
+{
+  "status": "EXECUTED_ORACLES_ROTATED",
+  "phase": "execute",
+  "genesisHash": "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY",
+  "signatures": {
+    "scannerExecuteSig": "46rsjFu5tMUz8NeFVBGCJyRazrsmLZyaxR5NMWREFyJBACRUdsXN8gnBU7pzptsj9yLpNU2fkXuFKg3U7Jk2UsGo",
+    "vaultExecuteSig": "5j9xNBaXZRrToz1iKf2PLqBmHGscA8UjqL4Zk9UXLTgNPpw47kK6uGcXd6Nwnji6Zseo8kZutsWdbEbQMTDNxSoh"
+  },
+  "postStatus": {
+    "status": "OK",
+    "phase": "status",
+    "environment": "solana-testnet",
+    "genesisHash": "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY",
+    "slot": 483156437,
+    "clusterTimeUnix": 1798754699,
+    "clusterTimeIso": "2026-12-31T22:04:59.000Z",
+    "treasury": {
+      "pda": "5zreeAZHd15UPdRUPjgAGA7Mi5trHvHff71Q2sCUE8oM",
+      "lamports": "329600",
+      "minRentExemptLamports": "329600",
+      "meetsRentFloor": true
+    },
+    "scanner": {
+      "programId": "HdQCYsmsBunyhDjEadwREY9enkp8iLGETYpPgkT1DdcG",
+      "authority": "8zFoYgqbjaPhg73H51dM9WJjromkSkrDdQsHMPZkRJzW",
+      "paused": false,
+      "activityOracle": "EqAY39BwnaiXW5VaFVYusF61nMctkGrpDL8McfpsaPK3",
+      "launchPriceOracle": "5tx2FsKa43frKYow267TUzkD99KKBuSGmYHWsxyC4ziH",
+      "oraclesRotated": true,
+      "pendingUpdate": null
+    },
+    "vault": {
+      "programId": "5hsG8qUiRv1hhYo9L9eLPXB1nH4MXpiHUjjASftqMH5o",
+      "authority": "8zFoYgqbjaPhg73H51dM9WJjromkSkrDdQsHMPZkRJzW",
+      "paused": false,
+      "snapshotOracle": "BeZZXzomHbk4N8Hdig2ibRwXfXHggkTq4SunfJHYyRGu",
+      "oraclesRotated": true,
+      "pendingUpdate": null
+    }
+  }
+}
