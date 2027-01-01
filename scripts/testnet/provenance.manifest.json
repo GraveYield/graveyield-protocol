@@ -45,7 +45,7 @@
       "e_machine": 247,
       "e_flags": 3
     },
-    "solana_cli": "3.0.10",
+    "solana_cli": "4.5.1",
     "deploy_cli": "4.5.1",
     "platform_tools": {
       "version": "1.54",

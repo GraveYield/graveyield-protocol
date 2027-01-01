@@ -13,7 +13,7 @@
 # All SEVEN suites run here. (Pre-baseline, this script only ran the first
 # five — scanner_windows_fork and security_negative_fork were added later
 # and silently never wired in; found in the Phase 0 audit, NS-5.)
-# Requires: rustup (1.91.1 per rust-toolchain.toml), the Solana CLI 3.0.10
+# Requires: rustup (1.91.1 per rust-toolchain.toml), the Solana CLI 4.5.1
 # (cargo-build-sbf) with platform-tools >= v1.54, node (for the fixture
 # fetcher), and network access to a mainnet RPC (env RPC_URL, default
 # https://api.mainnet-beta.solana.com).
@@ -30,14 +30,19 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-echo "==> [1/7] building grave_scanner.so (cargo build-sbf)"
-(cd programs/grave-scanner && cargo build-sbf)
+# Explicit sBPF arch for the 7 solana-program-test 3.1 fork suites (default v0
+# so upgrading Agave CLI to 4.5.1 cannot silently shift ELF arch under the 3.1
+# test runtime; override via FORK_SBPF_ARCH=v3 to probe v3 execution).
+FORK_SBPF_ARCH="${FORK_SBPF_ARCH:-v0}"
 
-echo "==> [2/7] building grave_vault.so (cargo build-sbf)"
-(cd programs/grave-vault && cargo build-sbf)
+echo "==> [1/7] building grave_scanner.so (cargo build-sbf --arch ${FORK_SBPF_ARCH})"
+(cd programs/grave-scanner && cargo build-sbf --arch "${FORK_SBPF_ARCH}")
 
-echo "==> [3/7] building the test-only Jupiter stand-in (jupiter_v6_stub)"
-(cd programs/grave-vault/tests/jupiter_v6_stub && cargo build-sbf)
+echo "==> [2/7] building grave_vault.so (cargo build-sbf --arch ${FORK_SBPF_ARCH})"
+(cd programs/grave-vault && cargo build-sbf --arch "${FORK_SBPF_ARCH}")
+
+echo "==> [3/7] building the test-only Jupiter stand-in (jupiter_v6_stub, --arch ${FORK_SBPF_ARCH})"
+(cd programs/grave-vault/tests/jupiter_v6_stub && cargo build-sbf --arch "${FORK_SBPF_ARCH}")
 
 echo "==> [4/7] copying the programs into the fixture directory"
 mkdir -p programs/grave-vault/tests/fixtures

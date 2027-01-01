@@ -5,7 +5,7 @@ set -euo pipefail
 
 # Expected versions reflect what's pinned in Anchor.toml, rust-toolchain.toml,
 # and package.json. Bump these together when the workspace toolchain moves.
-EXPECTED_SOLANA_MAJOR_MINOR="3.0"
+EXPECTED_SOLANA_MAJOR_MINOR="4.5"
 EXPECTED_ANCHOR_MAJOR_MINOR="1.2"
 EXPECTED_RUST_MIN="1.91"
 EXPECTED_NODE_MAJOR="24"
