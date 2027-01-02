@@ -45,7 +45,13 @@
       "stream-json": ">=3.6.0",
       "@solana/web3.js": "3.1.1",
       "minimatch": ">=11.0.1 <12",
-      "ws": ">=8.23.4"
+      "ws": ">=8.23.4",
+      "minimatch@>=11.0.0 <11.0.25": ">=11.0.25",
+      "minimatch@>=11.0.3 <=11.0.11": ">=11.0.12",
+      "minimatch@>=11.0.6 <=11.0.10": ">=11.0.11",
+      "@isaacs/nonrecursive-glob-match@>=1.0.1 <=1.1.10": ">=1.1.11",
+      "minimatch@>=11.0.0 <=11.0.22": ">=11.0.23",
+      "minimatch@>=11.0.8 <11.0.14": ">=11.0.14"
     },
     "peerDependencyRules": {
       "allowedVersions": {
